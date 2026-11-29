@@ -13,10 +13,12 @@ import type {
   RememberProfileResponse,
   RunEvent,
   RevisionId,
+  SpendSummary,
   RunStarted,
 } from './generated';
 import { createEditEndpoints, type RunSubscription } from './edit';
 export type { RunSubscription } from './edit';
+import { newAppHttp } from './newapp';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 /** The header every write must carry; the server refuses writes without it (CSRF guard). */
@@ -133,6 +135,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     getPosting: edit.getPosting,
     estimateRun: edit.estimateRun,
     runStatus: edit.runStatus,
+    ...newAppHttp(request),
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
@@ -195,10 +198,12 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
       if (!result.saved) throw new Error(result.warning ?? 'The preference could not be saved.');
     },
 
-    async getStatus(_profileId: string): Promise<StatusLine> {
-      // No service reports month-to-date spend yet, and the API must not invent one
-      // (ADR 0031: pricing stays on the server). The shell hides the status line on rejection.
-      throw new ApiError(501, 'not_available', 'Status-line figures are not available from the API yet.');
+    async getStatus(profileId: string): Promise<StatusLine> {
+      // Month-to-date spend, read from the saved manifests (GET /profiles/{id}/spend). The page,
+      // spare-line and word figures belong to a document, so this screen-independent call leaves
+      // them null; the run's own cost is supplied by the screen that is running it.
+      const spend = await request<SpendSummary>('GET', `/profiles/${enc(profileId)}/spend`);
+      return { cv_pages: null, lines_spare: null, letter_words: null, run_cost_usd: null, month_label: spend.month_label, month_spend_usd: spend.month_spend_usd };
     },
 
     startRun(profileId: string, body: GenerationRequest): Promise<RunStarted> {

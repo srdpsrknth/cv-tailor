@@ -4,6 +4,7 @@ import workspace from './fixtures/workspace.json';
 import type { ApplicationDetail, ApplicationSummary, Claim, ClaimAcceptance } from './generated';
 import { createEditMock } from './edit-mock';
 import { ApiError } from './http';
+import { createNewAppMock } from './newapp-mock';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -147,6 +148,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
   return {
     ...createWorkspaceMock(options, wait),
     ...createEditMock(options, wait),
+    ...createNewAppMock(wait),
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

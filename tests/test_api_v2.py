@@ -204,6 +204,12 @@ COVERED = {
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/restore"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/limits"),
+    # WP6: New application helpers (routes_newapp.py, tested in test_api_newapp.py)
+    ("POST", "/api/v2/profiles/{profile_id}/new/parse"),
+    ("GET", "/api/v2/profiles/{profile_id}/new/options"),
+    ("GET", "/api/v2/profiles/{profile_id}/new/work-rule"),
+    ("POST", "/api/v2/profiles/{profile_id}/new/estimate"),
+    ("GET", "/api/v2/profiles/{profile_id}/spend"),
 }
 
 

@@ -77,7 +77,7 @@ describe('createHttpApi', () => {
   });
 
   it('is the default since WP5; the mock needs ?api=mock or a ?mock= scenario', async () => {
-    // Only the real client has the generic `request`; the mock serves fixtures.
+    // Only the real client has the generic `request`; the mock serves fixtures and also streams runs.
     expect('request' in createApi('')).toBe(true);
     expect('request' in createApi('?api=v2')).toBe(true);
     for (const search of ['?api=mock', '?mock=single']) {

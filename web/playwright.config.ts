@@ -2,9 +2,13 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-// Ports can be moved (CVTAILOR_E2E_PORT, CVTAILOR_E2E_API_PORT) so parallel worktrees do not collide.
-const PORT = Number(process.env.CVTAILOR_E2E_PORT ?? 4173);
-const API_PORT = Number(process.env.CVTAILOR_E2E_API_PORT ?? 8765);
+// Parallel worktrees share one machine: CVTAILOR_E2E_PORT_OFFSET moves every port at once, and
+// CVTAILOR_E2E_PORT / CVTAILOR_E2E_API_PORT / CVTAILOR_E2E_NEWAPP_PORT move one port each.
+const env = process.env;
+const OFFSET = Number(env.CVTAILOR_E2E_PORT_OFFSET ?? 0);
+const PORT = Number(env.CVTAILOR_E2E_PORT ?? 4173 + OFFSET);
+const API_PORT = Number(env.CVTAILOR_E2E_API_PORT ?? 8765 + OFFSET);
+const NEWAPP_PORT = Number(env.CVTAILOR_E2E_NEWAPP_PORT ?? 8766 + OFFSET);
 
 // The workspace tests run the real FastAPI app over a fresh synthetic store (web/tests/e2e/server).
 // Python: $CVTAILOR_PYTHON, else the repository's .venv, else python3 on PATH.
@@ -39,6 +43,13 @@ export default defineConfig({
       fullyParallel: false,
       use: { baseURL: `http://localhost:${API_PORT}/app/` },
     },
+    // New application (WP6): its own server and store, with country rules and a stub for the paid run.
+    {
+      name: 'newapp',
+      testMatch: /newapp\.spec\.ts$/,
+      fullyParallel: false,
+      use: { baseURL: `http://localhost:${NEWAPP_PORT}/app/` },
+    },
   ],
   // Tests run against fresh builds in scratch folders, so they never depend on a stale web/dist.
   webServer: [
@@ -51,6 +62,12 @@ export default defineConfig({
     {
       command: `npx vite build --outDir test-results/dist-api --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-api --port ${API_PORT}`,
       url: `http://localhost:${API_PORT}/app/`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: `npx vite build --outDir test-results/dist-newapp --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --newapp --dist test-results/dist-newapp --port ${NEWAPP_PORT}`,
+      url: `http://localhost:${NEWAPP_PORT}/app/`,
       reuseExistingServer: false,
       timeout: 180_000,
     },

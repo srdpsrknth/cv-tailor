@@ -1,0 +1,253 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../src/api/http';
+import { createMockApi } from '../../src/api/mock';
+import type { ApiClient } from '../../src/api/types';
+import { cacheLine, capLine, freshnessLine, isFree, rangeLabel, scaleBand, triggerLabel } from '../../src/lib/estimate';
+import { NewAppStore } from '../../src/lib/newapp.svelte';
+import { runSpend } from '../../src/lib/runspend.svelte';
+import type { EstimateView } from '../../src/api/newapp';
+
+const POSTING = 'Analytics Engineer, Nordwind Analytics GmbH (Berlin, Germany)\n\nWe need an engineer to own the dbt project and tests.';
+const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
+
+function make(api: ApiClient = createMockApi()) {
+  const store = new NewAppStore(api, 'analyst_a', 1, { parse: 0, estimate: 0, rule: 0 });
+  return { api, store };
+}
+async function ready(store: NewAppStore) {
+  await store.init();
+  store.setText(POSTING);
+  await vi.waitFor(() => expect(store.estimateStatus).toBe('ready'));
+}
+
+beforeEach(() => { vi.useRealTimers(); runSpend.clear(); });
+afterEach(() => { runSpend.clear(); });
+
+describe('the posting fields', () => {
+  it('fills company, role and country from the posting until the person edits them', async () => {
+    const { store } = make();
+    await store.init();
+    store.setText(POSTING);
+    await vi.waitFor(() => expect(store.reading?.valid).toBe(true));
+    expect([store.role, store.company, store.country]).toEqual(['Analytics Engineer', 'Nordwind Analytics GmbH (Berlin', 'Germany']);
+    store.setField('company', 'Nordwind Analytics GmbH');
+    store.setText(POSTING + ' More text.');
+    await vi.waitFor(() => expect(store.reading?.characters).toBeGreaterThan(POSTING.length - 5));
+    expect(store.company).toBe('Nordwind Analytics GmbH');
+  });
+
+  it('refuses a short posting and a pasted command, with the server wording, and shows no estimate', async () => {
+    const { store } = make();
+    await store.init();
+    store.setText('too short');
+    await vi.waitFor(() => expect(store.reading).not.toBeNull());
+    expect(store.reading?.valid).toBe(false);
+    expect(store.reading?.message).toMatch(/too short/);
+    expect(store.blocker).toMatch(/too short/);
+    expect(store.estimate).toBeNull();
+    store.setText('python cvtailor.py generate --job-file posting.txt --profile-id analyst_a');
+    await vi.waitFor(() => expect(store.reading?.message).toMatch(/command/));
+    expect(store.reading?.company).toBeNull();
+  });
+
+  it('reads the work rule from the API when the country changes', async () => {
+    const { store } = make();
+    await store.init();
+    store.setCountry('Netherlands');
+    await vi.waitFor(() => expect(store.rule?.kind).toBe('override'));
+    expect(store.rule?.cv).toMatch(/Blue Card/);
+  });
+});
+
+describe('the paid trigger', () => {
+  it('is blocked, with a reason, until a valid posting has an estimate', async () => {
+    const { store } = make();
+    await store.init();
+    expect(store.blocker).toBe('Paste a posting to continue.');
+    store.openConfirm();
+    expect(store.confirming).toBe(false);
+    await ready(store);
+    expect(store.blocker).toBeNull();
+  });
+
+  it('does not call startRun until the confirm group is open, and always sends confirm_paid: true', async () => {
+    const { api, store } = make();
+    const start = vi.spyOn(api, 'startRun');
+    await ready(store);
+    await store.startPaid();
+    expect(start).not.toHaveBeenCalled(); // nothing is sent before the confirm step
+    store.openConfirm();
+    expect(store.confirming).toBe(true);
+    await store.startPaid();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0][1]).toMatchObject({ confirm_paid: true, job_description: POSTING, work_country: 'Germany', model: null, balance_cv_pages: false });
+  });
+
+  it('closes the confirm group when anything it describes changes', async () => {
+    const { store } = make();
+    await ready(store);
+    store.openConfirm();
+    store.setCountry('Ireland');
+    expect(store.confirming).toBe(false);
+    store.setLayout('balanced');
+    expect(store.balanceCvPages).toBe(true);
+  });
+
+  it('a second start while a run is active does nothing', async () => {
+    const { api, store } = make();
+    const start = vi.spyOn(api, 'startRun');
+    await ready(store);
+    store.openConfirm();
+    await store.startPaid();
+    store.openConfirm();
+    await store.startPaid();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('following a run', () => {
+  it('goes from the posting through stages to done, and asks the shell to refresh the month', async () => {
+    const { store } = make();
+    await ready(store);
+    store.openConfirm();
+    const before = runSpend.version;
+    await store.startPaid();
+    expect(['starting', 'running']).toContain(store.run.phase);
+    await vi.waitFor(() => expect(store.run.phase).toBe('done'), { timeout: 8000 });
+    expect(store.run.jobId).toBe('mock_job');
+    expect(store.run.spendUsd).toBeCloseTo(0.12);
+    expect(runSpend.version).toBeGreaterThan(before);
+    expect(runSpend.usd).toBeCloseTo(0.12);
+    store.dispose();
+  }, 12000);
+
+  it('cancels, and ends cancelled with what was spent', async () => {
+    const { store } = make();
+    await ready(store);
+    store.openConfirm();
+    await store.startPaid();
+    await vi.waitFor(() => expect(store.run.phase).toBe('running'), { timeout: 4000 });
+    await store.cancel();
+    expect(store.run.cancelRequested).toBe(true);
+    await vi.waitFor(() => expect(store.run.phase).toBe('cancelled'), { timeout: 4000 });
+    expect(store.run.spendUsd).toBeCloseTo(0.07);
+    store.dispose();
+  }, 12000);
+
+  it('reattaches after a reload: a new store finds the stored run and replays its events', async () => {
+    const api = createMockApi();
+    const first = make(api).store;
+    await ready(first);
+    first.openConfirm();
+    await first.startPaid();
+    await vi.waitFor(() => expect(first.run.stages.some((r) => r.state === 'run')).toBe(true), { timeout: 4000 });
+    first.dispose(); // the page goes away; the run does not
+    const second = new NewAppStore(api, 'analyst_a', 2, { parse: 0, estimate: 0, rule: 0 });
+    await second.init();
+    expect(second.run.runId).toBe(first.run.runId);
+    expect(['starting', 'running', 'done']).toContain(second.run.phase);
+    await vi.waitFor(() => expect(second.run.phase).toBe('done'), { timeout: 8000 });
+    second.dispose();
+  }, 14000);
+
+  it('a stored run the server no longer has becomes "lost" and is forgotten', async () => {
+    localStorage.setItem('cvtailor.newapp.run', JSON.stringify({ analyst_a: 'f'.repeat(32) }));
+    const { store } = make();
+    await store.init();
+    expect(store.run.phase).toBe('lost');
+    expect(localStorage.getItem('cvtailor.newapp.run')).toBe('{}');
+  });
+
+  it('shows the designed failed and cap states', async () => {
+    for (const [marker, phase] of [['FAIL-RUN', 'failed'], ['CAP-REACHED', 'capped']] as const) {
+      localStorage.clear();
+      const { store } = make();
+      await store.init();
+      store.setText(`${POSTING}\n${marker}`);
+      await vi.waitFor(() => expect(store.estimateStatus).toBe('ready'));
+      store.openConfirm();
+      await store.startPaid();
+      await vi.waitFor(() => expect(store.run.phase).toBe(phase), { timeout: 8000 });
+      expect(store.run.draftsSaved).toBe(phase === 'capped');
+      store.dispose();
+    }
+  }, 20000);
+
+  it('follows an already-active run when a second start is refused with run_active', async () => {
+    const api = createMockApi();
+    const { store: a } = make(api);
+    await ready(a);
+    a.openConfirm();
+    await a.startPaid();
+    localStorage.clear();
+    const b = new NewAppStore(api, 'analyst_a', 3, { parse: 0, estimate: 0, rule: 0 });
+    await ready(b);
+    vi.spyOn(api, 'startRun').mockRejectedValueOnce(new ApiError(409, 'run_active', 'A generation is already running'));
+    b.openConfirm();
+    await b.startPaid();
+    expect(b.run.runId).toBe(a.run.runId);
+    a.dispose();
+    b.dispose();
+  }, 12000);
+
+  it('reports a failed start without leaving the screen in a running state', async () => {
+    const { api, store } = make();
+    await ready(store);
+    vi.spyOn(api, 'startRun').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    store.openConfirm();
+    await store.startPaid();
+    await flush();
+    expect(store.run.phase).toBe('idle');
+    expect(store.startError).toMatch(/did not answer/);
+  });
+});
+
+describe('drafts and the candidate switch', () => {
+  it('keeps the text for the same candidate across screens, and drops it when the epoch changed', async () => {
+    const { store } = make();
+    await store.init();
+    store.setText(POSTING);
+    expect(store.dirty).toBe(true);
+    store.dispose();
+    const back = new NewAppStore(createMockApi(), 'analyst_a', 1);
+    expect(back.text).toBe(POSTING);
+    back.dispose();
+    const switched = new NewAppStore(createMockApi(), 'analyst_a', 2);
+    expect(switched.text).toBe('');
+  });
+});
+
+describe('estimate wording', () => {
+  const base: EstimateView = {
+    label: '', is_estimate: true,
+    cost_usd: { low: 0.0028, high: 0.0785 },
+    expected_cost_usd: { low: 0.0028, high: 0.0785 },
+    cache: { hit: false, use_cache: true, reason: 'No stored generation matches.' },
+    cap: { configured: true, usd: 2, low_exceeds: false, high_exceeds: false },
+    prices: { verified_on: '2026-10-26', age_days: 34, stale: false, message: null },
+    notes: [],
+  };
+  it('states a range and a trigger price from the server figures', () => {
+    expect(rangeLabel(0.18, 0.24)).toBe('$0.18 to $0.24');
+    expect(rangeLabel(0.0028, 0.0785)).toBe('$0.003 to $0.08');
+    expect(rangeLabel(0, 0)).toBe('free');
+    expect(triggerLabel(base)).toBe('Draft CV and cover letter (paid, about $0.04)');
+  });
+  it('a stored result is free and says so', () => {
+    const hit = { ...base, expected_cost_usd: { low: 0, high: 0 }, cache: { hit: true, use_cache: true, reason: 'A stored, validated generation would be reused: no paid calls.' } };
+    expect(isFree(hit)).toBe(true);
+    expect(triggerLabel(hit)).toBe('Reuse the stored draft (free)');
+    expect(cacheLine(hit)).toMatch(/^Cache: match/);
+  });
+  it('places the band on the cap scale and warns when the worst case reaches the cap', () => {
+    const band = scaleBand({ ...base, cost_usd: { low: 0.5, high: 1 } })!;
+    expect(band).toEqual({ left: 25, width: 25 });
+    expect(scaleBand({ ...base, cap: { configured: false, usd: null, low_exceeds: false, high_exceeds: false } })).toBeNull();
+    expect(capLine({ ...base, cap: { configured: true, usd: 2, low_exceeds: false, high_exceeds: true } })).toMatch(/worst case/);
+    expect(capLine({ ...base, cap: { configured: false, usd: null, low_exceeds: false, high_exceeds: false } })).toMatch(/No cost cap/);
+  });
+  it('says how old the prices are, and when they are stale', () => {
+    expect(freshnessLine(base)).toBe('Prices last checked 2026-10-26 (34 days ago).');
+    expect(freshnessLine({ ...base, prices: { ...base.prices, stale: true } })).toMatch(/recheck/);
+  });
+});

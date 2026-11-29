@@ -18,6 +18,7 @@ from fastapi import FastAPI  # noqa: E402
 
 from .routes import PREFIX, router  # noqa: E402
 from .routes_workspace import router as workspace_router  # noqa: E402
+from .routes_newapp import router as newapp_router  # noqa: E402
 
 __all__ = ["PREFIX", "install_api_v2", "router"]
 
@@ -26,3 +27,4 @@ def install_api_v2(app: FastAPI) -> None:
     """Register the ``/api/v2`` router. No CORS middleware is added, deliberately."""
     app.include_router(router)
     app.include_router(workspace_router)
+    app.include_router(newapp_router)  # WP6: New application helpers

@@ -144,3 +144,18 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
   - Each accept now records the SHA-256 of the profile it wrote. If the profile differs, or an older accept recorded none, the route answers 409 `profile_changed`; the UI asks, then sends `force: true`.
   - Restoring a backup also removes every addition made after it, so every suggestion of that application accepted in the same write or later goes back to pending (`reverted`). Additions accepted from other applications are not visible here; the safety backup keeps them.
 - **`lines_spare`** is a new field of each CV PDF's quality report (`document_quality[<pdf>]`, with `?include_quality=true`): whole body lines of the measured leading left on the last page, or `null` when the PDF has no layout data or is over its page limit. `web/src/lib/sheetfit.ts` reads it and converts nothing.
+
+### New application helpers (WP6, `backend/api_v2/routes_newapp.py`)
+
+Read-only routes for the New application screen. None calls a model or writes anything.
+
+| Method | Path | Source | Notes |
+|---|---|---|---|
+| POST | `{p}/new/parse` | `services.posting.validate_posting` | The server's own validation (minimum length, pasted `cvtailor` command refused), always 200 with `valid` and `message`. Also reads company, role and a country only when the posting names one; never guesses a country from a city |
+| GET | `{p}/new/options` | profile rules | Countries (the candidate's rule countries first, then common ones) and the CV layout choices |
+| GET | `{p}/new/work-rule?country=` | `ProfileRules` | The candidate's own rule for a country, with the pipeline's precedence: country override, then home country, then the profile's visa label |
+| POST | `{p}/new/estimate` | `estimate_generation` | `/estimate` for the chosen curated model (`/estimate` prices the configured one). Its `cache` is the `would_hit_cache` result for the same request |
+| GET | `{p}/spend?job_id=` | `services/spend_summary.py` | This run's cost and this calendar month's spend (UTC), summed from the `generation_result.json` manifests. It excludes paid claim and answer drafts, which write no manifest, and says so in `scope_note` |
+
+The status line reads `{p}/spend` through `getStatus`. The generated types are in `web/src/api/generated.ts`.
+

@@ -206,6 +206,13 @@ export interface Configuration {
   provider?: string | null;
 }
 
+export interface CountryOption {
+  name: string;
+  code?: string | null;
+  /** `profile` when the candidate's rules mention it, else `common`. */
+  source: string;
+}
+
 export interface CuratedModelOut {
   id: string;
   tier: string;
@@ -316,6 +323,13 @@ export interface JobSourcesResponse {
   sources: string[];
 }
 
+export interface LayoutOption {
+  id: string;
+  label: string;
+  balance_cv_pages: boolean;
+  help: string;
+}
+
 export interface LayoutPreset {
   id: string;
   label: string;
@@ -344,11 +358,42 @@ export interface ModelsResponse {
   models: CuratedModelOut[];
 }
 
+export interface NewEstimateInput {
+  job_description: string;
+  company?: string | null;
+  role?: string | null;
+  work_country?: string | null;
+  use_cache?: boolean;
+  /** A curated model id, or null for the configured model. */
+  model?: string | null;
+}
+
+export interface NewOptions {
+  countries: CountryOption[];
+  layouts: LayoutOption[];
+}
+
+export interface PostingCheck {
+  job_description: string;
+}
+
 export interface PostingProvenance {
   url?: string | null;
   source?: string | null;
   posted_at?: string | null;
   transferred_at?: string | null;
+}
+
+export interface PostingReading {
+  valid: boolean;
+  message?: string | null;
+  characters: number;
+  lines: number;
+  minimum: number;
+  company?: string | null;
+  role?: string | null;
+  /** A country name, only when the posting states one. */
+  work_country?: string | null;
 }
 
 export interface PostingText {
@@ -554,6 +599,15 @@ export interface SourceId {
   source_id: string;
 }
 
+export interface SpendSummary {
+  month_label: string;
+  month_spend_usd: number;
+  applications_counted: number;
+  run_job_id?: string | null;
+  run_cost_usd?: number | null;
+  scope_note: string;
+}
+
 export interface SplitQuestionsRequest {
   text: string;
 }
@@ -570,6 +624,19 @@ export interface UploadCvResponse {
 
 export interface WordLayoutResponse {
   reports: Record<string, Record<string, unknown>>;
+}
+
+export interface WorkRule {
+  country: string;
+  /** `override`, `home`, `other` or `unspecified`. */
+  kind: string;
+  headline: string;
+  cv: string;
+  letter: string;
+  basis?: string | null;
+  guidance?: string | null;
+  requires_employer_support?: boolean | null;
+  [key: string]: unknown;
 }
 
 /** Every /api/v2 operation: method, path template and its JSON request/response types. */
@@ -850,6 +917,30 @@ export interface Operations {
     request: JobSearchRequest;
     response: JobSearchResponse;
   };
+  "new_estimate": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/new/estimate";
+    request: NewEstimateInput;
+    response: Estimate;
+  };
+  "new_options": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/new/options";
+    request: never;
+    response: NewOptions;
+  };
+  "new_parse_posting": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/new/parse";
+    request: PostingCheck;
+    response: PostingReading;
+  };
+  "new_work_rule": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/new/work-rule";
+    request: never;
+    response: WorkRule;
+  };
   "list_runs": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/runs";
@@ -885,6 +976,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/sidecars";
     request: never;
     response: SidecarsResponse;
+  };
+  "new_spend": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/spend";
+    request: never;
+    response: SpendSummary;
   };
   "setup": {
     method: "GET";

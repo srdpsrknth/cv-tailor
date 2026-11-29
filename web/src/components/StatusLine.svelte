@@ -58,7 +58,7 @@
     <span data-seg="run" data-pri="5">This run <b class="num">{money(status.run_cost_usd)}</b></span>
   {/if}
   {#if status}
-    <span data-seg="month" data-pri="6">{status.month_label} <b class="num">{money(status.month_spend_usd)}</b></span>
+    <span data-seg="month" data-pri="6">Spent in {status.month_label} <b class="num">{money(status.month_spend_usd)}</b></span>
   {/if}
   <button class="muted shortcuts" data-seg="keys" data-pri="0" onclick={onShowShortcuts}><kbd>?</kbd> shortcuts</button>
 </div>
