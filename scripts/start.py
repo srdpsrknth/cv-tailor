@@ -160,6 +160,7 @@ def start() -> None:
             processes.append(subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, creationflags=flags))
         write_pids(ROOT, {'backend': processes[0].pid, 'streamlit': processes[1].pid})
         print(f'UI:  http://localhost:{ports[1]}', flush=True)
+        print(f'App: http://localhost:{ports[0]}/app/', flush=True)
         print(f'API: http://localhost:{ports[0]}/docs', flush=True)
         print('Keep this terminal open. Ctrl+C stops both services.', flush=True)
         while all(process.poll() is None for process in processes):
