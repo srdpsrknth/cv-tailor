@@ -35,15 +35,31 @@
   - The real API is now the default; mock data needs `?api=mock`. Web CI installs Python and TeX Live.
   - **Verification on the merged branch (macOS):** full suite 2,020 passed, 3 skipped. After a clean `npm ci`: `npm run check` clean, 81 unit tests, 53 Playwright tests, `check:dist` and API types current.
   - **Open API gaps:** an undo route for an accepted addition (it should restore the backup), an "un-dismiss" route (Restore survives only until reload), a `lines_spare` field, and status-line spend.
-  - **Next:** wave 3 (WP6–WP11), which waits on the owner's go-ahead. Close the API gaps in the first wave 3 package that needs them.
-- **WP7 (edit and re-render) is built, uncommitted** (2026-11-29, wave 3, not merged). In the application workspace:
-  - Bullets and cover-letter paragraphs edit in place (Enter keeps, Esc restores the earlier wording, "M" marker, the shared counter with the server's limits). "Re-render (free)" saves a new version with the density preset; validator problems show as an alert and nothing is saved. Versions list with preview and downloads; the original is never changed.
-  - "Regenerate (paid, about $X)" sits in Profile changes behind a confirm group (`confirm_paid`, never the cache).
-  - **Closed API gaps:** undo of an accepted addition, un-dismiss, and `lines_spare` (see [API_V2](API_V2.md#undo-restore-and-lines_spare-wp7)). Status-line spend is still open.
-- **WP5 (workspace spike) is built, awaiting the owner's go/no-go** (2026-11-29, not merged). The Library and the application workspace run on the real `/api/v2`; the mock is for tests and `?api=mock`.
-  - Suggestion review with the two separate approvals, edit, dismiss and restore, keyboard and live announcements. The measured sheet is drawn from `content.json` (a PDF in a frame cannot be anchored); its fit readout comes from the PDF report, with `page_limit` added server-side (one line in `application_review.py`).
-  - **API gaps:** no route to undo an accepted claim (restore its backup) or to un-reject a claim; no `lines_spare` field (the UI converts the measured blank tail to lines in one module, `web/src/lib/sheetfit.ts`).
-  - **Verification (macOS):** full suite 2,020 passed, 3 skipped. `npm run check` clean, 81 unit tests, 53 Playwright tests (12 against uvicorn on a synthetic store), `check:dist` current.
+  - The open API gaps were closed in wave 3 (WP7 and WP6).
+- **Wave 3 (WP6–WP11) is merged into `ui/redesign`** (2026-11-29, owner-approved integration). Streamlit is still the default UI.
+  - **WP7, edit and re-render:** inline edit of bullets and letter paragraphs, "Re-render (free)" as a new version, versions with preview, and "Regenerate (paid)" behind a confirm group. Closed API gaps: undo of an accepted addition, un-dismiss, and `lines_spare`.
+  - **WP6, New application:** paste, the read fields, a model-aware estimate, a paid run with SSE progress and cancel, and month spend in the status line (closes the status-line spend gap).
+  - **WP9, Portal answers:** questions, editor, evidence, a free estimate and a confirmed paid draft (stub provider in tests).
+  - **WP8, Library and Desk:** a health-checked Library table with preview, and the Desk ("Needs you", setup, recent applications).
+  - **WP10, Profile and Settings:** the profile editor with the plan, review and apply flow, Settings with free key verification and setup checks, and the single-key shortcut setting.
+  - **WP11, Jobs:** search with sample boards labelled, match details, and "Use this posting", which now fills New application (see [API_V2](API_V2.md#posting-hand-off-from-jobs-wp11--wp6)).
+  - **Integration fixes:**
+    - New application now reads the Jobs hand-off. It never replaces typed text without asking.
+    - An answers-only application no longer requests re-render data, which caused a 400. It also no longer shows re-render controls.
+    - The e2e servers got their own ports and stores: profile 8767 and answers 8768, besides newapp 8766. WP9's synthetic company is renamed so that it no longer clashes with WP8's.
+    - The two stub providers are now one module.
+  - **Verification on the merged branch (macOS, 2026-11-29):**
+    - full suite 2,079 passed, 3 skipped
+    - after `npm ci`: `npm run check` clean, 236 unit tests
+    - 131 Playwright tests passed; none were flaky in the final run
+    - `check:dist` and the API types are current
+    - a visual pass at 390, 1440 and 2560px in both themes covered Desk, New application, Jobs, Library, the workspace (CV, Cover letter and Portal answers), Profile and Settings. It found no horizontal scroll, no hidden nav links, no overlapping controls and no console errors.
+  - **Open items:**
+    - The Jobs hand-off's provenance (source URL, posting date) stays in the browser. `GenerationRequest` has no field for it, so the saved application does not record where the posting came from.
+    - The CV tab of an answers-only application still draws a profile-only sheet ("Not measured"). It needs a design decision: hide the tab, or show an empty state.
+    - Month spend counts only saved-application manifests. Paid claim and answers drafts are excluded and are named in `scope_note`.
+    - Settings' setup checks show local absolute paths (virtualenv, store). The Desk redacts them. Decide whether Settings should too.
+  - **Next:** WP12 (hardening), then WP13 (switching the default UI). WP13 needs the owner's approval and a real end-to-end check.
 
 ## Verification
 

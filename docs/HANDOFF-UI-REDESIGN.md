@@ -9,7 +9,8 @@ Read this first to resume the UI redesign on any device or with any coding assis
 - **Wave 1 is merged** (WP0 bridge consolidation and render service; WP1 progress, cancel and estimate; WP2 profile edits; WP4 web shell at `/app/`). The full suite passes. See [PROJECT_STATE](PROJECT_STATE.md#current-work) for details.
 - **WP3 is merged** (2026-11-29): `/api/v2`, documented in [API_V2.md](API_V2.md).
 - **WP5 is merged and the Svelte gate passed** (2026-11-29): the Library and workspace review work against the real API.
-- **Next step:** wave 3 (WP6–WP11), as parallel sessions after the owner's go-ahead. Open API gaps are listed in [PROJECT_STATE](PROJECT_STATE.md#current-work).
+- **Wave 3 is merged** (2026-11-29): New application (WP6), edit and re-render (WP7), Library and Desk (WP8), Portal answers (WP9), Profile and Settings (WP10) and Jobs (WP11). Every `/api/v2` route is in [API_V2.md](API_V2.md). The verification results and open items are in [PROJECT_STATE](PROJECT_STATE.md#current-work).
+- **Next step:** WP12 (hardening) then WP13 (switching the default UI). **WP13 needs the owner's approval** and a real end-to-end check. Until then Streamlit stays the default and `master` is untouched.
 - **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It now uses the real API; add `?api=mock` for mock data.
 
 ## Read in this order
@@ -71,6 +72,18 @@ python -m pytest -q -m "not requires_latex"
 ### Brief template for a work-package session
 
 > You are implementing WP`<N>` of `docs/UI_REDESIGN_PLAN.md` on a worktree branch `ui/wp<N>-<slug>` cut from `ui/redesign`. Read `AGENTS.md`, `docs/HANDOFF-UI-REDESIGN.md`, ADR 0031 and the WP`<N>` row (its "depends on" and "done when" columns). Touch only the files that WP owns. Use synthetic data and a temporary `CVTAILOR_STORE`; make no paid calls. Add regression tests and run `python -m pytest -q`. Report what passed, failed and was not run. Do not commit, push or merge without the owner's explicit approval.
+
+### End-to-end test servers
+
+`npm run test:e2e` starts five servers, each with a fresh synthetic store, so specs that change state never share one:
+
+- `shell`, on 4173, uses the mock
+- `workspace`, on 8765, has WP8's library applications
+- `newapp`, on 8766, has a stubbed paid run
+- `profile`, on 8767, has a stubbed key check
+- `answers`, on 8768, has answers-only applications
+
+`CVTAILOR_E2E_PORT_OFFSET` moves all the ports at once. `CVTAILOR_E2E_*_PORT` moves one. For a manual look, run `python web/tests/e2e/server/serve.py --answers --dist web/dist --port 8790`.
 
 ### Wave 1 (done, merged 2026-11-29)
 
