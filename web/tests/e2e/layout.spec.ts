@@ -8,7 +8,7 @@ const LONG_NAME = 'María Fernanda de los Ángeles Okonkwo-Lindqvist';
 async function open(page: Page, theme: 'light' | 'dark', width: number, candidate: string) {
   await page.addInitScript((t) => localStorage.setItem('cvtailor.theme', t), theme);
   await page.setViewportSize({ width, height: 900 });
-  await page.goto('./#desk');
+  await page.goto('./?api=mock#desk');
   await page.getByLabel('Active candidate').selectOption({ label: candidate });
   await expect(page.locator('.cand-id')).not.toBeEmpty();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

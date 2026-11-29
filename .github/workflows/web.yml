@@ -3,9 +3,9 @@ name: Web UI
 # Frontend checks (ADR 0031). Python-only users never need Node: web/dist is committed.
 on:
   push:
-    paths: ['web/**', 'docs/design/tokens.css', '.github/workflows/web.yml']
+    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'docs/design/tokens.css', '.github/workflows/web.yml']
   pull_request:
-    paths: ['web/**', 'docs/design/tokens.css', '.github/workflows/web.yml']
+    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'docs/design/tokens.css', '.github/workflows/web.yml']
 
 jobs:
   web:
@@ -26,7 +26,21 @@ jobs:
       - run: npm run test
       # Fails if a fresh build differs from the committed web/dist.
       - run: npm run check:dist
+      # The workspace end-to-end tests run the real FastAPI app over a synthetic store
+      # (web/tests/e2e/server); approving a CV revision renders it with pdflatex.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra
+      - run: python -m pip install -r ../requirements.lock.txt
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
           CI: 'true'
+          CVTAILOR_PYTHON: python

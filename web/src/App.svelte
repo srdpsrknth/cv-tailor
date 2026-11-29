@@ -10,9 +10,11 @@
   import { CandidateStore } from './lib/candidate.svelte';
   import type { Command } from './lib/palette';
   import { Router } from './lib/router.svelte';
-  import { pageTitle, ROUTES } from './lib/routes';
+  import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
   import { Theme } from './lib/theme.svelte';
   import ChooseCandidate from './screens/ChooseCandidate.svelte';
+  import Library from './screens/Library.svelte';
+  import Workspace from './screens/Workspace.svelte';
   import NewApplication from './screens/NewApplication.svelte';
   import NotFound from './screens/NotFound.svelte';
   import Stub from './screens/Stub.svelte';
@@ -31,7 +33,7 @@
   let status = $state<StatusLine | null>(null);
   let main: HTMLElement;
 
-  const route = $derived(ROUTES.find((r) => r.id === router.current) ?? null);
+  const route = $derived([...ROUTES, ...INNER_ROUTES].find((r) => r.id === router.current) ?? null);
   const screenName = $derived(route ? route.label : 'Page not found');
 
   $effect(() => {
@@ -93,7 +95,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <a class="skip" href="#main" onclick={skip}>Skip to main content</a>
-<Header current={router.current} {candidates} {theme} onOpenPalette={() => (paletteOpen = true)} />
+<Header current={navCurrent(router.current)} {candidates} {theme} onOpenPalette={() => (paletteOpen = true)} />
 
 <main id="main" tabindex="-1" bind:this={main}>
   <CandidateBanner store={candidates} />
@@ -109,7 +111,11 @@
     {:else if router.current === 'jobs'}
       <Stub title="Jobs" lead="Job search uses the employer boards you add for this profile." wp={11} />
     {:else if router.current === 'library'}
-      <Stub title="Library" lead="Every application saved for this candidate. Status is yours to set; health is checked against the current rules." wp={8} />
+      <Library {api} profileId={candidates.selected.id} candidateName={candidates.selected.name} />
+    {:else if router.current === 'workspace' && router.param}
+      {#key router.param}
+        <Workspace {api} profileId={candidates.selected.id} jobId={router.param} />
+      {/key}
     {:else if router.current === 'profile'}
       <Stub title="Profile" lead="Your roles, skills, languages and country rules. The structured editor is planned for version 1." wp={10} />
     {:else if router.current === 'settings'}

@@ -366,6 +366,7 @@ def inspect_application_pdfs(folder, content, snapshot, manifest):
             report["layout"] = layout
             report["bullet_lines"] = inspect_cv_bullets(path)
         limit = 1 if scope == "cover_letter" else 2
+        report["page_limit"] = limit  # WP5: the web UI shows the limit from here, never its own
         if isinstance(report.get("page_count"), int) and report["page_count"] > limit:
             report["warnings"].append(
                 f"This {scope.replace('_', ' ')} PDF has {report['page_count']} pages; the target is {limit}."

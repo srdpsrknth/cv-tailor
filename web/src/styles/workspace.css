@@ -1,0 +1,221 @@
+/* Workspace and library (WP5). Ported from the Bench mock-up (docs/design/redesign/bench-mockup.html).
+   Tokens only, from docs/design/tokens.css. Zones are chosen from the measured workspace width
+   (lib/zones.ts) and set as data-zone, so CSS and the leader-line script always agree. */
+
+.small { font-size: var(--text-xs) }
+.err { color: var(--bad); font-size: var(--text-sm); font-weight: 600 }
+.warnline { color: var(--warn); font-size: var(--text-sm) }
+.inline-skip { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; z-index: 5 }
+.inline-skip:focus { width: auto; height: auto; clip: auto; overflow: visible; top: -8px }
+.ws { position: relative }
+
+/* Workspace header */
+.wshead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 32px; align-items: end; padding-bottom: 16px; border-bottom: 1px solid var(--line); margin-bottom: 24px }
+.ws[data-zone="one"] .wshead { grid-template-columns: minmax(0, 1fr) }
+@container (min-width: 2300px) { .wshead { grid-template-columns: minmax(0, max-content) auto; justify-content: start; column-gap: 48px } }
+.crumb { font-size: var(--text-sm); color: var(--muted); margin-bottom: 4px }
+.crumb a { color: inherit }
+.wshead .sub { color: var(--muted); margin-top: 4px; max-width: 80ch }
+.seg { display: inline-flex; border: 1px solid var(--ctl); border-radius: var(--radius); overflow: hidden; background: var(--panel); max-width: 100% }
+.seg button { border: 0; background: transparent; min-height: 32px; padding: 0 12px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--line); white-space: nowrap }
+.seg button:last-child { border-right: 0 }
+.seg button:focus-visible { outline-offset: -2px }
+.seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); font-weight: 600 }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end }
+.ws[data-zone="one"] .tools { justify-content: flex-start }
+/* Narrow: the document switch becomes a 2x2 grid; nothing scrolls away. */
+.ws[data-zone="one"] .doc-switch { display: grid; grid-template-columns: 1fr 1fr; width: 100% }
+.ws[data-zone="one"] .doc-switch button { border-bottom: 1px solid var(--line) }
+.ws[data-zone="one"] .doc-switch button:nth-child(2n) { border-right: 0 }
+.ws[data-zone="one"] .doc-switch button:nth-child(n+3) { border-bottom: 0 }
+.field-inline { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--muted); flex-wrap: wrap }
+.field-inline select { min-height: 32px; border: 1px solid var(--ctl); background: var(--panel); border-radius: var(--radius); padding: 0 8px; color: var(--ink); max-width: 100% }
+
+/* Bench: one to four zones */
+.bench { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px 0 }
+.leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2 }
+.gutter, .inspector { display: none }
+.src-h { padding: 16px 16px 0 }
+.bench[data-zone="two"] { grid-template-columns: clamp(300px, 34%, 360px) minmax(0, 1fr); column-gap: 24px }
+.bench[data-zone="three"] { grid-template-columns: clamp(340px, 28%, 380px) 56px minmax(0, 1fr); column-gap: 0 }
+.bench[data-zone="four"] { grid-template-columns: clamp(320px, 20%, 380px) 56px minmax(0, 1fr) clamp(300px, 18%, 480px); column-gap: 0 }
+/* A capped page cannot use the whole document zone: the Inspector takes the rest. */
+.bench[data-zone="four"][data-capped="true"] { grid-template-columns: clamp(320px, 20%, 380px) 56px minmax(0, var(--doc-max)) minmax(clamp(300px, 18%, 480px), 504px); justify-content: center }
+.bench[data-zone="three"] .gutter, .bench[data-zone="four"] .gutter { display: block; align-self: stretch; background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 8px); background-size: 8px 100%; background-repeat: repeat-y; background-position: center top }
+.bench[data-zone="four"] .inspector { display: grid; grid-template-columns: minmax(0, 1fr); max-width: var(--inspector-max); gap: 16px; align-content: start; margin-left: 24px; position: sticky; top: calc(var(--top-h, var(--header-h)) + 16px); max-height: calc(100vh - var(--top-h, var(--header-h)) - 64px); overflow: auto; align-self: start }
+.insp-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0 }
+.insp-sec > h2 { padding: 12px 16px 0; font-size: var(--text-md) }
+.insp-sec .pane { padding-top: 8px }
+.mini { width: 100%; min-width: 0; font-size: var(--text-xs); border-collapse: collapse }
+.mini td, .mini th { height: 32px; padding: 0 8px; white-space: normal; border-bottom: 1px solid var(--line) }
+.mini td:first-child { padding-left: 0 }
+.mini tfoot td { font-weight: 600; border-top: 1px solid var(--ctl); border-bottom: 0 }
+.n { text-align: right; font-family: var(--num); font-variant-numeric: tabular-nums; font-size: var(--text-xs); font-stretch: 87.5% }
+
+.src { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); container: src / inline-size }
+.src:focus-visible { outline-offset: 2px }
+.tabs { display: flex; border-bottom: 1px solid var(--line) }
+.tabs button { flex: 1; border: 0; background: transparent; min-height: 40px; padding: 0 8px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; font-size: var(--text-sm) }
+.tabs button:focus-visible { outline-offset: -2px }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--signal); font-weight: 600 }
+.tabs .count { font-family: var(--num); font-size: 11px; font-stretch: 87.5%; margin-left: 4px }
+/* Review tabs never hide behind a scroll: below 400px of panel width they become a 2x2 grid. */
+@container src (max-width: 399px) {
+  .tabs { display: grid; grid-template-columns: 1fr 1fr }
+  .tabs button { border-bottom: 1px solid var(--line) }
+  .tabs button[aria-selected="true"] { border-bottom: 2px solid var(--signal) }
+  .claim header { grid-template-columns: 32px minmax(0, 1fr) }
+  .claim header .state { grid-column: 2; justify-content: flex-start; text-align: left }
+}
+.pane { padding: 16px }
+.progress-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 16px; font-size: var(--text-sm); color: var(--muted) }
+.progress-line strong { color: var(--ink); font-weight: 600 }
+.meter { height: 8px; border: 1px solid var(--ctl); display: grid; gap: 1px; background: var(--ctl); margin-bottom: 16px }
+.meter i { background: var(--panel) }
+.meter i.on { background: var(--signal) }
+
+/* Suggestion cards */
+.claims { display: grid; gap: 16px; list-style: none; margin: 0; padding: 0 }
+.claim { position: relative; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; background: var(--panel); min-width: 0 }
+.claim:focus-visible { outline-offset: -1px }
+.claim:focus-within { border-color: var(--ctl) }
+.claim header { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; margin-bottom: 12px }
+.balloon { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--signal); color: var(--signal); display: grid; place-items: center; font-family: var(--num); font-size: var(--text-xs); font-weight: 500; font-stretch: 87.5%; background: var(--panel) }
+.balloon.small { width: 24px; height: 24px; border-color: var(--ctl); color: var(--muted); border-style: dashed }
+.claim[data-phase="incv"] .balloon { background: var(--signal); color: var(--on-signal) }
+.req { font-size: var(--text-sm); line-height: 20px; min-width: 0 }
+.req .from { color: var(--muted); display: block }
+.req .what { font-weight: 600 }
+.state { font-size: var(--text-xs); line-height: 20px; color: var(--muted); text-align: right; display: flex; align-items: center; gap: 6px; white-space: nowrap }
+.state svg { flex: none }
+.state.ok { color: var(--ok) }
+.proposed { font-family: var(--doc); font-size: 15px; line-height: 22px; margin: 0 0 12px; padding-left: 12px; border-left: 2px dashed var(--signal); overflow-wrap: anywhere }
+.proposed .tag { display: block; font-family: var(--ui); font-size: var(--text-xs); color: var(--signal); margin-bottom: 2px }
+.claim:is([data-phase="inprofile"], [data-phase="cvedit"], [data-phase="cv-loading"], [data-phase="cv-saving"], [data-phase="incv"], [data-phase="undo-confirm"], [data-phase="undoing"]) .proposed { border-left-style: solid; border-left-color: var(--ok) }
+.claim:is([data-phase="inprofile"], [data-phase="cvedit"], [data-phase="cv-loading"], [data-phase="cv-saving"], [data-phase="incv"], [data-phase="undo-confirm"], [data-phase="undoing"]) .proposed .tag { color: var(--ok) }
+dl.facts { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 4px 12px; margin: 0 0 16px; font-size: var(--text-sm) }
+dl.facts dt { color: var(--muted) }
+dl.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+dl.facts .has { margin: 0; padding-left: 16px; display: grid; gap: 2px }
+.acts { display: flex; flex-wrap: wrap; gap: 8px }
+.acts .btn { white-space: normal; text-align: left; min-height: 32px; padding-block: 4px }
+.step { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; display: grid; gap: 12px }
+.step:focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.step p { font-size: var(--text-sm); color: var(--muted) }
+.step .label { font-size: var(--text-sm); color: var(--ink); font-weight: 600 }
+.confirm { background: var(--desk); border: 1px solid var(--ctl); border-radius: var(--radius); padding: 12px; display: grid; gap: 12px; margin-bottom: 4px }
+.confirm:focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.confirm p { font-size: var(--text-sm) }
+pre.diff { margin: 0; font-family: var(--num); font-size: 11.5px; font-stretch: 87.5%; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); padding: 8px }
+pre.diff .add { color: var(--ok); display: block; font-weight: 600 }
+.editor { display: grid; gap: 8px; margin-bottom: 12px }
+.editor label { font-size: var(--text-sm); font-weight: 600 }
+.editor textarea { width: 100%; min-height: 88px; resize: vertical; border: 1px solid var(--ctl); border-radius: var(--radius); padding: 8px; background: var(--panel); font-family: var(--doc); font-size: 15px; line-height: 22px }
+.editor textarea[aria-invalid="true"] { border-color: var(--bad); box-shadow: inset 3px 0 0 var(--bad) }
+.editor .hint { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: var(--text-xs); color: var(--muted) }
+.counter.over { color: var(--bad); font-weight: 600 }
+.radio-row { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: var(--text-sm); border: 0; margin: 0; padding: 0 }
+.radio-row.invalid { box-shadow: inset 3px 0 0 var(--bad); padding-left: 8px }
+.radio-row label { display: inline-flex; gap: 6px; align-items: center; min-height: 24px }
+.f select { width: 100%; min-height: 32px; border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 0 8px }
+.dismissed-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--text-sm); color: var(--muted) }
+.dismissed-line .what { color: var(--ink) }
+.dismissed-line .why { flex-basis: 100% }
+.claim[data-phase="dismissed"] { padding: 8px 16px }
+.done-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: var(--text-sm); color: var(--muted); margin-top: 8px }
+.done-line .what { color: var(--ink) }
+
+/* Review lists */
+.checks { list-style: none; margin: 0; padding: 0; display: grid }
+.checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: start; font-size: var(--text-sm) }
+.checks li:last-child { border-bottom: 0 }
+.checks .t { font-weight: 600; overflow-wrap: anywhere }
+.checks .d { color: var(--muted) }
+.st-word.warn { color: var(--warn) }
+.change { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); display: grid; gap: 4px; white-space: pre-line; overflow-wrap: anywhere }
+.change:last-child { border-bottom: 0 }
+.change .k { color: var(--muted) }
+.change del { color: var(--muted); text-decoration-color: var(--bad) }
+.change ins { text-decoration: none; background: var(--signal-wash) }
+.fresh { display: grid; gap: 12px; font-size: var(--text-sm) }
+
+/* Document zone */
+.out { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; position: relative }
+.readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; width: 100% }
+.readout .big { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: var(--text-xl); font-weight: 500; font-stretch: 87.5% }
+.readout .big.over { color: var(--bad) }
+.readout .note { font-size: var(--text-sm); color: var(--muted); min-width: 0; flex: 1 1 200px }
+.readout .edits { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+
+/* Pages: fixed 600px sheets plus a 64px ruler, scaled as one unit by --k. */
+.pages { position: relative; display: flex; flex-direction: column; gap: 24px; max-width: 100%; padding: 8px 0 8px 8px }
+.pages[data-view="spread"], .pages[data-view="cvletter"] { flex-direction: row; align-items: flex-start }
+.sheet-vars { display: contents }
+.measure-host { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none }
+.measure-host .sheet { box-shadow: none }
+.leaf { position: relative; flex: none; width: calc(664px * var(--k)); height: calc(849px * var(--k)) }
+.unit { width: 664px; height: 849px; display: grid; grid-template-columns: 600px 64px; transform: scale(var(--k)); transform-origin: 0 0 }
+.sheet { position: relative; width: 600px; height: 849px; box-shadow: var(--shadow); background: var(--sheet); color: var(--sheet-ink); padding: var(--pad, 43px); border: 1px solid var(--line) }
+.sheet::before, .sheet::after { content: ""; position: absolute; width: 16px; height: 16px; border-color: var(--ctl); border-style: solid; pointer-events: none }
+.sheet::before { top: -9px; left: -9px; border-width: 0 1px 1px 0 }
+.sheet::after { bottom: -9px; right: -9px; border-width: 1px 0 0 1px }
+.sheet .folio { position: absolute; bottom: 12px; right: var(--pad, 43px); font-family: var(--num); font-size: 10px; font-stretch: 87.5%; color: var(--sheet-muted) }
+.sheet .body { position: relative; height: 100%; overflow: visible; font-family: var(--doc); font-size: var(--doc-px, 10.6px); line-height: var(--pitch, 12.7px) }
+.measure-host .sheet .body { height: auto }
+.sheet .spare { position: absolute; left: var(--pad, 43px); right: var(--pad, 43px); bottom: var(--pad, 43px); background-image: repeating-linear-gradient(135deg, var(--sheet-wash) 0 2px, transparent 2px 7px); border-top: 1px dashed var(--sheet-signal); pointer-events: none }
+.sheet .spare span { position: absolute; right: 0; top: 4px; font-family: var(--num); font-size: 10px; font-stretch: 87.5%; color: var(--sheet-signal); background: var(--sheet); padding: 0 4px }
+.ruler { position: relative; height: 849px; border-left: 1px solid var(--ctl); margin-left: 12px;
+  background-image: repeating-linear-gradient(to bottom, var(--ctl) 0 1px, transparent 1px var(--pitch)), repeating-linear-gradient(to bottom, var(--ctl) 0 1px, transparent 1px calc(var(--pitch) * 5));
+  background-size: 6px calc(100% - var(--pad) * 2), 12px calc(100% - var(--pad) * 2); background-position: 0 var(--pad), 0 var(--pad); background-repeat: no-repeat }
+.ruler .lbl { position: absolute; left: 16px; font-family: var(--num); font-size: 10px; font-stretch: 87.5%; color: var(--muted); line-height: 14px; white-space: nowrap }
+.ruler .lbl.spare-lbl { color: var(--signal) }
+.ruler .lim { position: absolute; left: -6px; width: 40px; border-top: 2px solid var(--ink) }
+.ruler .sp { position: absolute; left: -1px; width: 8px; background: var(--signal) }
+
+/* CV typography inside the sheet (sizes are relative to the measured body size). */
+.cv-name { font-size: 2.2em; line-height: 1.3; font-weight: 600; letter-spacing: -.01em }
+.cv-name.small { font-size: 1.6em }
+.cv-contact { color: var(--sheet-muted) }
+.cv-p { margin-top: calc(var(--pitch) * .5); margin-bottom: calc(var(--pitch) * .25) }
+.cv-h { font-family: var(--ui); font-size: .9em; font-weight: 700; font-stretch: 112%; letter-spacing: .04em; text-transform: uppercase; color: var(--sheet-ink); border-bottom: 1px solid var(--sheet-rule); margin-top: calc(var(--pitch) * .6); margin-bottom: calc(var(--pitch) * .25); padding-bottom: 1px }
+.cv-role { position: relative; display: flex; justify-content: space-between; gap: 12px; font-weight: 600; margin-top: calc(var(--pitch) * .25) }
+.cv-role span:last-of-type { font-weight: 400; color: var(--sheet-muted); white-space: nowrap }
+.cv-label { position: relative; font-style: italic; padding-left: 14px }
+.cv-b { position: relative; padding-left: 14px }
+.cv-b::before { content: ""; position: absolute; left: 3px; top: calc(var(--pitch) / 2 - 2px); width: 4px; height: 4px; background: var(--sheet-ink) }
+.cv-b.rev, .cv-sk .rev { background: var(--sheet-wash) }
+.cv-sk { position: relative; padding-left: 14px }
+.cv-sk b { font-weight: 600 }
+.cmark { position: absolute; left: -40px; width: 26px; height: 26px; border-radius: 50%; border: 1.5px dashed var(--sheet-signal); color: var(--sheet-signal); background: var(--sheet); font-family: var(--num); font-size: 10px; font-weight: 500; font-stretch: 87.5%; display: grid; place-items: center; line-height: 1; z-index: 1 }
+.cv-b .cmark, .cv-sk .cmark, .cv-label .cmark { left: -40px }
+.cmark.solid { border-style: solid; background: var(--sheet-signal); color: #FFFFFF } /* literal: white on the page blue in both themes (5.10:1 minimum) */
+.letter .body p { margin: 0 0 var(--pitch) }
+.letter .to { margin-top: calc(var(--pitch) * 2) }
+
+.pdf-frame { max-width: 100%; border: 1px solid var(--line); background: var(--sheet); box-shadow: var(--shadow) }
+.pdf-frame iframe { width: 100%; height: 100%; border: 0; display: block }
+.word-view { display: grid; gap: 12px; max-width: 70ch }
+.files { margin: 0; padding-left: 20px; display: grid; gap: 4px }
+
+/* Letter, answers, cost */
+.single { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 32px; align-items: start }
+.ws:not([data-zone="one"]) .single { grid-template-columns: clamp(300px, 34%, 360px) minmax(0, 1fr) }
+.rules { background: var(--panel); border: 1px solid var(--line); padding: 16px; border-radius: var(--radius); display: grid; gap: 8px }
+.readonly-doc { display: grid; gap: 16px; max-width: 1200px }
+.qa { background: var(--panel); border: 1px solid var(--line); padding: 16px; border-radius: var(--radius); display: grid; gap: 12px }
+.qa .q { font-weight: 600 }
+.qa .answer { font-family: var(--doc); font-size: 15px; line-height: 22px; white-space: pre-wrap }
+.manual { border-left: 3px solid var(--warn); padding-left: 12px; font-size: var(--text-sm) }
+
+/* Tables (library, cost) */
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); max-width: 100% }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-sm) }
+th, td { text-align: left; padding: 0 16px; height: 40px; border-bottom: 1px solid var(--line) }
+th { font-weight: 600; color: var(--muted); font-size: var(--text-xs) }
+th.n, td.n { text-align: right }
+tbody tr:last-child td { border-bottom: 0 }
+tfoot td { font-weight: 600; border-top: 1px solid var(--ctl); border-bottom: 0 }
+.lib-table { min-width: 560px }
+.lib-table td:first-child a { color: var(--signal); font-weight: 600; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 32px }
+@media (max-width: 999px) { .lib-table :is(th, td):nth-child(3) { display: none } }
+@media (max-width: 560px) { .lib-table { min-width: 0 } .lib-table :is(th, td):nth-child(5) { display: none } th, td { padding: 0 8px; white-space: normal } }

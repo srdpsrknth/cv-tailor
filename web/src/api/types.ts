@@ -30,7 +30,44 @@ export interface StatusLine {
   month_spend_usd: number;
 }
 
-export interface ApiClient {
+import type {
+  AnswerSheet,
+  ApplicationDetail,
+  ApplicationSummary,
+  Claim,
+  ClaimAcceptance,
+  ClaimCvOptions,
+  ClaimCvRevisions,
+} from './generated';
+
+/**
+ * The application library and workspace (WP5). Every limit, label and measurement the
+ * workspace shows arrives in these responses; the UI never computes its own.
+ */
+export interface WorkspaceApi {
+  listApplications(profileId: string): Promise<ApplicationSummary[]>;
+  /** The saved application with the local PDF quality report (free, never calls a model). */
+  getApplication(profileId: string, jobId: string): Promise<ApplicationDetail>;
+  getClaims(profileId: string, jobId: string): Promise<Claim[]>;
+  /** What accepting would change in the profile. Writes nothing. `wording` only when edited. */
+  planClaim(profileId: string, jobId: string, number: number, wording: string | null): Promise<ClaimAcceptance>;
+  /** Writes the profile, after a backup. Never touches a document. */
+  acceptClaim(profileId: string, jobId: string, number: number, wording: string | null): Promise<ClaimAcceptance>;
+  rejectClaim(profileId: string, jobId: string, number: number): Promise<void>;
+  /** Restore the profile backup taken when this claim was accepted. Not in /api/v2 yet: rejects with 501. */
+  undoClaim(profileId: string, jobId: string, number: number, backup: string): Promise<void>;
+  claimCvOptions(profileId: string, jobId: string, number: number): Promise<ClaimCvOptions>;
+  /** Approve wording and save a new CV revision. Returns the revision id. */
+  saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string }): Promise<string>;
+  claimRevisions(profileId: string, jobId: string): Promise<ClaimCvRevisions>;
+  getAnswers(profileId: string, jobId: string): Promise<AnswerSheet>;
+  /** Same-origin URL of a listed document; `inline` only matters for PDFs. */
+  artifactUrl(profileId: string, jobId: string, name: string, inline?: boolean): string;
+  revisionArtifactUrl(profileId: string, jobId: string, revision: string, label: string, inline?: boolean): string;
+}
+
+/** What the shell needs: profiles, the remembered choice and the status line. */
+export interface ShellApi {
   /** All profiles in the store, usable or not. */
   listProfiles(): Promise<ProfileSummary[]>;
   /** The profile id remembered from the last session, if any (ADR 0022). */
@@ -40,3 +77,6 @@ export interface ApiClient {
   /** Status-line values for one candidate. */
   getStatus(profileId: string): Promise<StatusLine>;
 }
+
+/** The full client the app runs on: the shell plus the workspace. */
+export interface ApiClient extends ShellApi, WorkspaceApi {}

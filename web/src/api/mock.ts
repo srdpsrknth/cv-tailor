@@ -1,5 +1,8 @@
 import scenarios from './fixtures/scenarios.json';
 import status from './fixtures/status.json';
+import workspace from './fixtures/workspace.json';
+import type { ApplicationDetail, ApplicationSummary, Claim, ClaimAcceptance } from './generated';
+import { ApiError } from './http';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -11,6 +14,103 @@ export interface MockOptions {
   delayMs?: number;
   /** Make rememberProfile reject, to exercise the write-failure warning. */
   failRemember?: boolean;
+  /** Claim numbers whose accept fails, to exercise the error path. */
+  failAccept?: number[];
+}
+
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/**
+ * Workspace data from a synthetic store (captured from the real /api/v2, see
+ * web/tests/e2e/server/make_store.py), held in memory so writes behave like the server.
+ */
+function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
+  const claims: Claim[] = clone(workspace.claims as Claim[]);
+  const revisions: { id: string; claim: number; pages: number }[] = [];
+  let backups = 0;
+  const find = (n: number) => {
+    const claim = claims.find((c) => c.number === n);
+    if (!claim) throw new ApiError(422, 'claim_error', `No suggestion ${n}.`);
+    return claim;
+  };
+  const plan = (n: number, wording: string | null, dryRun: boolean): ClaimAcceptance => {
+    const claim = find(n);
+    const text = wording ?? claim.proposed_text;
+    if (claim.status === 'accepted') {
+      return { accepted: [], skipped: [{ number: n, reason: 'already accepted' }], changes: [], approach: 'targeted-insert', warnings: [], backup: null, dry_run: dryRun };
+    }
+    return { accepted: [n], skipped: [], changes: [`#${n}: add '${text}' to ${claim.target_label}`], approach: 'targeted-insert', warnings: [], backup: null, dry_run: dryRun };
+  };
+  return {
+    async listApplications() {
+      await wait();
+      return clone(workspace.applications as ApplicationSummary[]);
+    },
+    async getApplication(_p: string, jobId: string) {
+      await wait();
+      if (jobId !== workspace.detail.job_id) throw new ApiError(404, 'unknown_application', 'Application not found.');
+      return clone(workspace.detail as unknown as ApplicationDetail);
+    },
+    async getClaims() {
+      await wait();
+      return clone(claims);
+    },
+    async planClaim(_p: string, _j: string, n: number, wording: string | null) {
+      await wait();
+      return plan(n, wording, true);
+    },
+    async acceptClaim(_p: string, _j: string, n: number, wording: string | null) {
+      await wait();
+      if (options.failAccept?.includes(n)) throw new ApiError(422, 'claim_error', 'Writing the profile failed; the original was restored from the backup.');
+      const result = plan(n, wording, false);
+      backups += 1;
+      const claim = find(n);
+      claim.status = 'accepted';
+      claim.accepted_text = wording ?? claim.proposed_text;
+      claim.write = { approach: 'targeted-insert', backup: `profile.backup-20261128-1012${String(backups).padStart(2, '0')}.yaml` };
+      return { ...result, backup: (claim.write as { backup: string }).backup };
+    },
+    async rejectClaim(_p: string, _j: string, n: number) {
+      await wait();
+      const claim = find(n);
+      if (claim.status !== 'accepted') claim.status = 'rejected';
+    },
+    async undoClaim(_p: string, _j: string, n: number) {
+      await wait();
+      const claim = find(n);
+      claim.status = 'pending';
+      delete claim.write;
+    },
+    async claimCvOptions(_p: string, _j: string, n: number) {
+      await wait();
+      const claim = find(n);
+      if (claim.status !== 'accepted') throw new ApiError(400, 'invalid_request', 'Confirm the claim and save it to the profile first.');
+      const type = (claim.attach_to as { type?: string }).type;
+      const entries = type === 'skill' ? [] : ['Own end-to-end batch pipelines from ingestion through warehouse transformations to reporting consumption.'];
+      return { source_id: `mock-source-${revisions.length}`, entries };
+    },
+    async saveClaimCvRevision(_p: string, _j: string, n: number, body: { source_id: string }) {
+      await wait();
+      if (body.source_id !== `mock-source-${revisions.length}`) throw new ApiError(409, 'stale_source', 'The saved CV changed. Review your edit against the latest revision.');
+      const id = `17959465244729${String(revisions.length).padStart(5, '0')}-mock`;
+      revisions.unshift({ id, claim: n, pages: 1 });
+      return id;
+    },
+    async claimRevisions() {
+      await wait();
+      return { formats: ['PDF', 'Word', 'Text'], revisions: clone(revisions) };
+    },
+    async getAnswers() {
+      await wait();
+      return { questions: [], public_sources: [], revision: null, warnings: [], max_questions: 12 };
+    },
+    artifactUrl(p: string, j: string, name: string, inline = false) {
+      return `/api/v2/profiles/${p}/applications/${j}/artifacts/${name}${inline ? '?inline=true' : ''}`;
+    },
+    revisionArtifactUrl(p: string, j: string, rev: string, label: string, inline = false) {
+      return `/api/v2/profiles/${p}/applications/${j}/claim-revisions/${rev}/artifacts/${label}${inline ? '?inline=true' : ''}`;
+    },
+  };
 }
 
 const MEMORY_KEY = 'cvtailor.mock.remembered-profile';
@@ -30,6 +130,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
   const wait = () => new Promise<void>((resolve) => setTimeout(resolve, options.delayMs ?? 0));
 
   return {
+    ...createWorkspaceMock(options, wait),
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

@@ -76,10 +76,13 @@ describe('createHttpApi', () => {
     expect(close).toHaveBeenCalled();
   });
 
-  it('is selected only by ?api=v2; the mock stays the default', async () => {
-    const mock = createApi('');
-    expect((await mock.listProfiles()).length).toBeGreaterThan(0);
+  it('is the default since WP5; the mock needs ?api=mock or a ?mock= scenario', async () => {
+    expect('subscribeRun' in createApi('')).toBe(true);
     expect('subscribeRun' in createApi('?api=v2')).toBe(true);
-    expect('subscribeRun' in mock).toBe(false);
+    for (const search of ['?api=mock', '?mock=single']) {
+      const mock = createApi(search);
+      expect('subscribeRun' in mock).toBe(false);
+      expect((await mock.listProfiles()).length).toBeGreaterThan(0);
+    }
   });
 });
