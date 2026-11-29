@@ -51,6 +51,20 @@ describe('the posting fields', () => {
     expect(store.reading?.company).toBeNull();
   });
 
+  it('blocks the paid trigger as soon as the posting changes, not once the re-read starts', async () => {
+    // With the real debounce the old estimate stayed "ready" for 350ms after an edit, so a
+    // quick click could confirm against it and a later re-estimate swallowed "Start".
+    const { store: live } = make();
+    await ready(live);
+    expect(live.blocker).toBeNull();
+    live.setText(POSTING + ' More text.');
+    expect(live.blocker).toBe('Working out the estimate.');
+    live.openConfirm();
+    expect(live.confirming).toBe(false);
+    await vi.waitFor(() => expect(live.estimateStatus).toBe('ready'));
+    expect(live.blocker).toBeNull();
+  });
+
   it('reads the work rule from the API when the country changes', async () => {
     const { store } = make();
     await store.init();

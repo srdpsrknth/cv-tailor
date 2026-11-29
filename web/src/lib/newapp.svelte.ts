@@ -283,6 +283,9 @@ export class NewAppStore {
       this.estimateStatus = 'idle';
       return;
     }
+    // The estimate on screen was for the old text: block the paid trigger now, not only
+    // once the debounced re-read starts, so it cannot be confirmed against a stale figure.
+    this.estimateStatus = 'loading';
     this.later('parse', this.debounce.parse, () => this.runParse());
   }
 

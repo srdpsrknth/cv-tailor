@@ -95,7 +95,7 @@
         {#if !isFree(estimate)}{estimate.cache.hit ? '' : 'The cache has no match for this request.'}{/if}
       </p>
       <div class="acts">
-        <button class="btn primary" data-act="start" onclick={() => void store.startPaid()}>{isFree(estimate) ? 'Start draft' : 'Start paid draft'}</button>
+        <button class="btn primary" data-act="start" disabled={blocker !== null || store.busy} onclick={() => void store.startPaid()}>{isFree(estimate) ? 'Start draft' : 'Start paid draft'}</button>
         <button class="btn quiet" data-act="back" onclick={() => void back()}>Back to edit</button>
       </div>
     </div>
