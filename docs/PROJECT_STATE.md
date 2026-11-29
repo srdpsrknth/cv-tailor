@@ -17,6 +17,14 @@
 
   [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md) are **Approved** (2026-11-28). The [design system](design/DESIGN_SYSTEM.md) is written. No code has changed yet, and Streamlit is unchanged. **Next:** wave 1 of the build plan, which waits on the owner's go-ahead. To resume on another device or with another model, read the [handoff](HANDOFF-UI-REDESIGN.md).
 
+- **WP1 (generation progress, cancel and estimate)** is implemented in worktree branch `claude/wp1-progress-7a3e02`, uncommitted, and awaits owner review. It adds:
+  - structured progress events alongside the unchanged `status_callback` strings
+  - a cooperative cancel, checked before each paid call
+  - `estimate_generation` and `would_hit_cache` in `services/generation_estimate.py`
+  - additive functions in the bridge
+
+  Cache keys are pinned byte-identical to the pre-WP1 formula, and the CLI is untouched. Offline tests: 33 new; the full suite gave 1,826 passed, 3 skipped (macOS, 2026-11-29).
+
 ## Verification
 
 - For the dated full-suite results, OS requirements and test commands, use [Testing](TESTING.md).

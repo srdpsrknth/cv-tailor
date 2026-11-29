@@ -884,3 +884,151 @@ def render_revision_artifact(config, profile_id, job_id, revision, name) -> byte
     from services.application_render import read_render_artifact
 
     return read_render_artifact(config, profile_id, job_id, revision, name)
+
+
+# --- WP1: pre-run estimate, cache check, progress and cancel ---------------------------
+#
+# Added, not edited: WP0 changes other parts of this module in parallel. Every value
+# returned here is plain data (dicts, lists, strings, numbers) so an API layer can
+# serialise it unchanged. Nothing here makes a paid call except
+# ``run_generation_with_progress``, which is ``run_generation`` with events attached.
+
+
+def estimate_generation(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    company: Optional[str] = None,
+    role: Optional[str] = None,
+    work_country: Optional[str] = None,
+    use_cache: bool = True,
+) -> dict:
+    """A pre-run cost range, cap and price freshness. Free; never calls a model.
+
+    Returns ``{"ok": True, **estimate}`` (see
+    :func:`services.generation_estimate.estimate_generation`) or
+    ``{"ok": False, "error": message}`` for a bad id, posting or profile.
+    """
+    from services.generation_estimate import estimate_generation as _estimate
+
+    try:
+        validate_profile_id(profile_id)
+        estimate = _estimate(
+            config, profile_id, job_description,
+            company_name=company or None, role_title=role or None,
+            work_country=work_country or None, use_cache=use_cache,
+        )
+    except (ProfileStoreError, ValueError) as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, **estimate}
+
+
+def would_hit_cache(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    company: Optional[str] = None,
+    role: Optional[str] = None,
+    work_country: Optional[str] = None,
+    use_cache: bool = True,
+) -> dict:
+    """Whether this request would reuse a stored generation. Free; never calls a model.
+
+    Returns ``{"ok": True, "hit": ..., "reason": ..., ...}`` (see
+    :func:`services.generation_estimate.would_hit_cache`) or ``{"ok": False, "error"}``.
+    """
+    from services.generation_estimate import would_hit_cache as _would_hit
+
+    try:
+        validate_profile_id(profile_id)
+        check = _would_hit(
+            config, profile_id, job_description,
+            company_name=company or None, role_title=role or None,
+            work_country=work_country or None, use_cache=use_cache,
+        )
+    except (ProfileStoreError, ValueError) as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, **check}
+
+
+def generation_event_types() -> dict:
+    """The progress-event vocabulary (types, stages, fields) as plain data."""
+    from services.generation_progress import describe_events
+
+    return describe_events()
+
+
+def new_cancel_token():
+    """A fresh cancel token for one run. Call ``.cancel()`` on it from any thread."""
+    from services.generation_progress import CancelToken
+
+    return CancelToken()
+
+
+def run_generation_with_progress(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    on_event: Optional[Callable[[dict], None]] = None,
+    cancel_token=None,
+    **options,
+) -> GenerationOutcome:
+    """:func:`run_generation`, plus structured events and a cooperative cancel.
+
+    **Paid**, like ``run_generation``; the caller must have the user's confirmation.
+    ``on_event`` receives each event as a plain dict (``ProgressEvent.as_dict``). The
+    last event is always terminal (``done``, ``failed`` or ``cancelled``): a failure
+    that happens before the pipeline starts emitting (a bad posting or id) is reported
+    as a synthesised ``failed`` event. ``options`` are ``run_generation``'s keyword
+    arguments (``company``, ``role``, ``work_country``, ``use_cache``,
+    ``balance_cv_pages``, ``status``).
+
+    On a cancel the outcome has ``ok=False`` and ``details["cancelled"] = True``; on
+    any stop ``details["spend"]`` is the spend snapshot from the terminal event.
+    """
+    from services.generation_progress import TERMINAL_TYPES, observe
+
+    seen: List[dict] = []
+
+    def forward(event) -> None:
+        data = event.as_dict()
+        seen.append(data)
+        if on_event:
+            on_event(data)
+
+    with observe(forward, cancel_token):
+        outcome = run_generation(config, profile_id, job_description, **options)
+
+    if not seen or seen[-1]["type"] not in TERMINAL_TYPES:
+        synthetic = {
+            "type": "failed" if not outcome.ok else "done",
+            "seq": (seen[-1]["seq"] + 1) if seen else 1,
+            "at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "stage": None,
+            "label": "",
+            "attempt": None,
+            "max_attempts": None,
+            "spend": None,
+            "data": (
+                {"job_id": None, "drafts_saved": outcome.drafts_saved, "error": outcome.error}
+                if not outcome.ok
+                else {"job_id": outcome.job_id}
+            ),
+        }
+        seen.append(synthetic)
+        if on_event:
+            on_event(synthetic)
+
+    last = seen[-1]
+    outcome.details = {
+        **outcome.details,
+        "cancelled": last["type"] == "cancelled",
+        "spend": last.get("spend"),
+        "terminal_event": last,
+    }
+    if last["type"] == "cancelled":
+        outcome.drafts_saved = bool(last["data"].get("drafts_saved"))
+    return outcome

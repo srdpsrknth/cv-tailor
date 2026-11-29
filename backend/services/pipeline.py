@@ -28,6 +28,7 @@ from services.prompts import cv_body_words, layout_budget, layout_retry_instruct
 # a re-export on the `services.generation` facade would not intercept the call, because
 # the facade is an alias rather than a lookup path.
 from services import validation
+from services.generation_progress import ProgressReporter
 from services.validation import ProfileRules
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ class DocumentGenerator:
         status_callback: Optional[Callable[[str], None]] = None,
         *,
         layout_guidance: str = "",
+        progress: Optional[ProgressReporter] = None,
     ):
         self.service = service
         self.profile = profile
@@ -101,6 +103,7 @@ class DocumentGenerator:
         self.rules = rules or ProfileRules.from_profile(profile)
         self.status_callback = status_callback
         self.layout_guidance = layout_guidance
+        self.progress = progress or ProgressReporter()  # WP1 events and cancel; no-op by default
         self.counts = {"cv": TokenCounts(), "cover_letter": TokenCounts()}
         self.drafts: list = []
         #: Raw ``suggested_claims`` of the first CV draft (questions, never CV content).
@@ -137,7 +140,9 @@ class DocumentGenerator:
         """
         last_error = ""
         previous = ""
-        for _ in range(MAX_VALIDATION_ATTEMPTS):
+        for number in range(1, MAX_VALIDATION_ATTEMPTS + 1):
+            # Cancel is checked before every paid call and never during one (WP1).
+            self.progress.before_call(kind, base_cv is not None, number, MAX_VALIDATION_ATTEMPTS)
             feedback = (
                 f"\nCORRECTION REQUIRED: {last_error}\nPREVIOUS RESPONSE:\n{previous}\n"
                 "Return the corrected complete JSON document."
@@ -149,6 +154,7 @@ class DocumentGenerator:
             )
             self.counts[kind].add(inputs, outputs)
             self.drafts.append({"component": kind, "response": response})
+            self.progress.after_call(kind, base_cv is not None, number, MAX_VALIDATION_ATTEMPTS)
             try:
                 data = parse_json_response(response, accept_delta=base_cv is not None)
                 if base_cv is not None and looks_like_cv_delta(data):
@@ -386,6 +392,7 @@ class DocumentGenerator:
         supersedes the draft's.
         """
         self._status(f"CV is {page_count} pages; shortening content...")
+        self.progress.start_shortening(attempt + 1, MAX_LAYOUT_ATTEMPTS, page_count)
         budget = layout_budget(cv_body_words(cv, self.profile))
         cv, data = self.generate(
             layout_retry_instruction(

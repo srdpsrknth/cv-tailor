@@ -16,9 +16,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from pypdf import PdfReader
 
@@ -39,6 +40,13 @@ from services.cache_store import (
 )
 from services.candidate_guidance import load_candidate_guidance
 from services import suggested_claims
+from services.generation_progress import (
+    CancelToken,
+    GenerationCancelled,
+    ProgressEvent,
+    ProgressReporter,
+    bound as bound_progress,
+)
 from services.pipeline_fingerprint import pipeline_fingerprint
 from services.llm_service import LLMService
 from services.profile_store import (
@@ -67,6 +75,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 #: Kept for backwards compatibility: tests and callers reference these directly.
 __all__ = [
     "tailor_documents",
+    "prepare_generation",
+    "generation_cache_key",
+    "PreparedGeneration",
+    "GenerationCancelled",
+    "CancelToken",
     "parse_json_response",
     "validate_cv",
     "validate_cover_letter",
@@ -254,7 +267,160 @@ def _cache_write(
     )
 
 
+# --- the inputs a generation is built from ----------------------------------------------
+#
+# Extracted (WP1) so the pre-run estimate and the cache check build **exactly** the
+# prompts and the key a real run would, from one code path. The statements are the
+# ones ``tailor_documents`` always ran, in the same order; a test pins the key
+# byte-for-byte against the pre-extraction formula.
+
+
+@dataclass(frozen=True)
+class PreparedGeneration:
+    """Everything a run sends to the model, and what its cache key is made of."""
+
+    job_description: str
+    company_name: Optional[str]
+    role_title: Optional[str]
+    work_country: Optional[str]
+    profile_bytes: str
+    guidance: Any
+    rules: ProfileRules
+    cv_prompt_source: str
+    cl_prompt_source: str
+    layout_guidance: str
+    cv_prompt: str
+    cl_prompt: str
+
+
+def prepare_generation(
+    config: Config,
+    resolved_profile_id: str,
+    profile: Profile,
+    job_description: str,
+    *,
+    company_name: Optional[str] = None,
+    role_title: Optional[str] = None,
+    work_country: Optional[str] = None,
+    rules: Optional[ProfileRules] = None,
+) -> PreparedGeneration:
+    """Build the prompts for one generation without calling a model.
+
+    ``job_description`` must already be the validated posting text and
+    ``resolved_profile_id`` the fail-closed id; ``tailor_documents`` guarantees both.
+    Reads the candidate's private guidance and writing voice, so a malformed file
+    fails here -- before any paid call -- exactly as it always did.
+    """
+    work_country = (work_country or "").strip() or None
+    # The profile is serialized exactly once per application, and those **same bytes**
+    # are used twice: they are emitted into the prompt context, and they are hashed
+    # into the cache key. One string, so the key cannot describe a prompt the model
+    # was not shown.
+    profile_bytes = serialize_profile_bytes(profile)
+    guidance = load_candidate_guidance(config, resolved_profile_id)
+    effective_rules = rules or ProfileRules.from_profile(profile)
+    cv_prompt_source = PROMPT_CV_PATH.read_text(encoding="utf-8")
+    cl_prompt_source = PROMPT_CL_PATH.read_text(encoding="utf-8")
+    # Keep provider inputs identical when a private clause is already in the brief.
+    cv_prompt_source += candidate_guidance_block(guidance.cv, existing=cv_prompt_source)
+    cl_prompt_source += candidate_guidance_block(guidance.cover_letter, existing=cl_prompt_source)
+    layout_guidance = candidate_guidance_block(
+        guidance.layout, existing=pinned_project_clause(effective_rules)
+    )
+    from services.writing_voice import writing_voice_context
+
+    # Hash the exact effective letter brief, including optional private voice guidance.
+    # Changing voice must invalidate a prior draft just as changing the prompt does.
+    cl_prompt_source += writing_voice_context(config, resolved_profile_id)
+    context = build_context(
+        job_description,
+        profile,
+        company_name,
+        role_title,
+        work_country,
+        profile_bytes=profile_bytes,
+    )
+    return PreparedGeneration(
+        job_description=job_description,
+        company_name=company_name,
+        role_title=role_title,
+        work_country=work_country,
+        profile_bytes=profile_bytes,
+        guidance=guidance,
+        rules=effective_rules,
+        cv_prompt_source=cv_prompt_source,
+        cl_prompt_source=cl_prompt_source,
+        layout_guidance=layout_guidance,
+        cv_prompt=build_cv_prompt(cv_prompt_source, context),
+        cl_prompt=cl_prompt_source + context,
+    )
+
+
+def generation_cache_key(prepared: PreparedGeneration, config: Config) -> str:
+    """The cache key of a prepared generation (ADR 0015/0029). Unchanged by WP1."""
+    return cache_key(
+        profile_bytes=prepared.profile_bytes,
+        job_description=prepared.job_description,
+        company_name=prepared.company_name,
+        role_title=prepared.role_title,
+        work_country=prepared.work_country,
+        prompt_cv=prepared.cv_prompt_source,
+        prompt_cl=prepared.cl_prompt_source,
+        prompt_layout=prepared.layout_guidance,
+        prompt_version=_source_digest(PROMPT_CV_PATH),
+        schema_version=_schema_digest(),
+        provider=config.provider_name,
+        model_cv=config.model_for("cv"),
+        model_cl=config.model_for("cover_letter"),
+        rules_fingerprint=rules_fingerprint(prepared.rules),
+        format_version=CACHE_FORMAT_VERSION,
+        pipeline_version=pipeline_fingerprint(),
+    )
+
+
+def generation_cache(config: Config, resolved_profile_id: str) -> GenerationCache:
+    """The candidate's generation cache (read-only use is free and writes nothing)."""
+    return GenerationCache(_cache_root(config) / resolved_profile_id)
+
+
 # --- orchestration --------------------------------------------------------------------
+
+
+def _stop_metadata(error: BaseException) -> dict:
+    """Extra failure-manifest fields for a cancelled run; empty for a real failure.
+
+    The manifest keeps ``status: failed`` -- an unfinished run is not a usable
+    application, and every reader already handles that status -- and adds
+    ``cancelled: true`` so the library can say why.
+    """
+    return {"cancelled": True} if isinstance(error, GenerationCancelled) else {}
+
+
+def _report_stop(progress: ProgressReporter, error: BaseException, *, job_id, drafts_saved):
+    """Emit the terminal ``failed``/``cancelled`` event, and annotate a cancel."""
+    spend = progress.spend()
+    if isinstance(error, GenerationCancelled):
+        error.spend = spend
+        error.job_id = job_id
+        error.drafts_saved = drafts_saved
+        progress.emit(
+            "cancelled",
+            stage=error.stage,
+            label="Cancelled",
+            spend=spend,
+            data={"job_id": job_id, "drafts_saved": drafts_saved, "message": str(error)},
+        )
+        return
+    progress.emit(
+        "failed",
+        spend=spend,
+        data={
+            "job_id": job_id,
+            "drafts_saved": drafts_saved,
+            "error": f"{type(error).__name__}: {error}",
+        },
+    )
+
 
 
 def tailor_documents(
@@ -271,6 +437,8 @@ def tailor_documents(
     service: Optional["LLMService"] = None,
     *,
     balance_cv_pages: bool = False,
+    progress_callback: Optional[Callable[[ProgressEvent], None]] = None,
+    cancel_token: Optional[CancelToken] = None,
 ) -> TailorResponse:
     """Produce a two-page CV and a one-page cover letter, and persist them.
 
@@ -286,6 +454,13 @@ def tailor_documents(
     Raises ValueError when the job description is empty, when a document cannot be
     validated within three attempts, or when the CV will not fit two pages. In every
     failure case the editable drafts are written and a failure manifest recorded.
+
+    ``progress_callback`` receives structured :class:`ProgressEvent` objects alongside
+    the unchanged ``status_callback`` strings (WP1). ``cancel_token`` is checked before
+    each paid provider call and each layout attempt; once set, the run raises
+    :class:`GenerationCancelled` without making another call, keeps whatever it had
+    already saved, and records the spend on the exception. Both default to whatever
+    :func:`services.generation_progress.observe` bound, else nothing.
     """
     if not job_description or not job_description.strip():
         raise ValueError("Job description is empty.")
@@ -316,6 +491,14 @@ def tailor_documents(
     # must not leave a half-written folder behind.
     resolved_profile_id = resolve_profile_id(config, profile_id)
     calendar_zone(config.timezone_name)
+
+    ambient_callback, ambient_token = bound_progress()
+    progress = ProgressReporter(
+        progress_callback if progress_callback is not None else ambient_callback,
+        cancel_token if cancel_token is not None else ambient_token,
+        service=service,
+        config=config,
+    )
 
     # A well-formed id is not the same as a real one. Without this check a typo would
     # happily create `outputs/typo/...` and generate documents for an unnamed
@@ -352,41 +535,25 @@ def tailor_documents(
                 "store (`config.load_profile()`), or use that candidate's own id."
             )
 
-    work_country = (work_country or "").strip() or None
-    # The profile is serialized exactly once per application, and those **same bytes**
-    # are used twice: they are emitted into the prompt context, and they are hashed
-    # into the cache key. One string, so the key cannot describe a prompt the model
-    # was not shown.
-    profile_bytes = serialize_profile_bytes(profile)
-    guidance = load_candidate_guidance(config, resolved_profile_id)
-    effective_rules = rules or ProfileRules.from_profile(profile)
-    cv_prompt_source = PROMPT_CV_PATH.read_text(encoding="utf-8")
-    cl_prompt_source = PROMPT_CL_PATH.read_text(encoding="utf-8")
-    # Keep provider inputs identical when a private clause is already in the brief.
-    cv_prompt_source += candidate_guidance_block(guidance.cv, existing=cv_prompt_source)
-    cl_prompt_source += candidate_guidance_block(guidance.cover_letter, existing=cl_prompt_source)
-    layout_guidance = candidate_guidance_block(
-        guidance.layout, existing=pinned_project_clause(effective_rules)
-    )
-    from services.writing_voice import writing_voice_context
-
-    # Hash the exact effective letter brief, including optional private voice guidance.
-    # Changing voice must invalidate a prior draft just as changing the prompt does.
-    cl_prompt_source += writing_voice_context(config, resolved_profile_id)
-    context = build_context(
-        job_description,
+    progress.stage("reading_posting", characters=len(job_description))
+    prepared = prepare_generation(
+        config,
+        resolved_profile_id,
         profile,
-        company_name,
-        role_title,
-        work_country,
-        profile_bytes=profile_bytes,
+        job_description,
+        company_name=company_name,
+        role_title=role_title,
+        work_country=work_country,
+        rules=rules,
     )
-    cv_prompt = build_cv_prompt(cv_prompt_source, context)
-    cl_prompt = cl_prompt_source + context
+    work_country = prepared.work_country
+    guidance = prepared.guidance
+    cv_prompt = prepared.cv_prompt
+    cl_prompt = prepared.cl_prompt
 
     generator = DocumentGenerator(
-        service=service, profile=profile, rules=effective_rules, status_callback=status_callback,
-        layout_guidance=layout_guidance,
+        service=service, profile=profile, rules=prepared.rules, status_callback=status_callback,
+        layout_guidance=prepared.layout_guidance, progress=progress,
     )
 
     # The job folder is rooted in the *store* when the store is authoritative. ADR 0011
@@ -418,31 +585,37 @@ def tailor_documents(
     # reads nothing and writes nothing here: the entry is written only once a
     # *validated* result exists (see below), which is what keeps this item's call
     # counts identical to the pre-item baseline.
-    key = cache_key(
-        profile_bytes=profile_bytes,
-        job_description=job_description,
-        company_name=company_name,
-        role_title=role_title,
-        work_country=work_country,
-        prompt_cv=cv_prompt_source,
-        prompt_cl=cl_prompt_source,
-        prompt_layout=layout_guidance,
-        prompt_version=_source_digest(PROMPT_CV_PATH),
-        schema_version=_schema_digest(),
-        provider=config.provider_name,
-        model_cv=config.model_for("cv"),
-        model_cl=config.model_for("cover_letter"),
-        rules_fingerprint=rules_fingerprint(generator.rules),
-        format_version=CACHE_FORMAT_VERSION,
-        pipeline_version=pipeline_fingerprint(),
-    )
-    cache = GenerationCache(_cache_root(config) / resolved_profile_id)
+    key = generation_cache_key(prepared, config)
+    cache = generation_cache(config, resolved_profile_id)
     entry = None
     cv = cl = explanation = None
     if use_cache:
+        progress.stage("checking_cache")
         cv, cl, entry = _cache_read(
             cache, key, generator, work_country, company_name, role_title
         )
+    progress.emit(
+        "cache",
+        data={
+            "hit": entry is not None,
+            "requested": bool(use_cache),
+            "reason": (
+                "stored generation reused"
+                if entry is not None
+                else ("no usable stored generation" if use_cache else "fresh draft requested")
+            ),
+            "original_created_at": entry.created_at if entry is not None else None,
+        },
+    )
+
+    if entry is not None:
+        # A hit makes no paid call, so its first cancel point would otherwise be the
+        # layout loop -- after a folder exists. Stop here instead, leaving nothing.
+        try:
+            progress.check_cancel("layout_attempt")
+        except GenerationCancelled as error:
+            _report_stop(progress, error, job_id=None, drafts_saved=False)
+            raise
 
     def failure_metadata():
         records = getattr(service, "call_records", [])
@@ -496,6 +669,12 @@ def tailor_documents(
         except Exception as error:
             # Validation/provider failures can happen before renderable content exists.
             # Preserve raw drafts and received replies without claiming a usable CV.
+            #
+            # A cancel before the first paid call has nothing to preserve, so it leaves
+            # no folder behind (nothing was bought, nothing is lost).
+            if isinstance(error, GenerationCancelled) and not generator.drafts:
+                _report_stop(progress, error, job_id=None, drafts_saved=False)
+                raise
             failed_id = make_job_id(
                 company_name or "incomplete",
                 role_title or "application",
@@ -508,14 +687,19 @@ def tailor_documents(
                 job_id=failed_id,
                 profile_id=resolved_profile_id,
             )
+            drafts_saved = False
             try:
                 failed.create(profile.model_dump(), job_description)
                 failed.save_drafts(generator.drafts)
-                failed.save_failure(str(error), [], **failure_metadata())
+                drafts_saved = True
+                failed.save_failure(
+                    str(error), [], **failure_metadata(), **_stop_metadata(error)
+                )
             except (OSError, ValueError):
                 logger.warning(
                     "Could not persist failed generation audit trail.", exc_info=True
                 )
+            _report_stop(progress, error, job_id=failed_id, drafts_saved=drafts_saved)
             raise
     else:
         explanation = entry.tailoring_explanation
@@ -569,10 +753,19 @@ def tailor_documents(
 
     try:
         for attempt in range(MAX_LAYOUT_ATTEMPTS):
+            progress.check_cancel("layout_attempt")
+            progress.stage(
+                "layout_attempt", attempt=attempt + 1, max_attempts=MAX_LAYOUT_ATTEMPTS,
+            )
             save_content()
             cv_path = latex.render_cv(cv, profile, job_position=position, **layout_options)
             page_count = count_pdf_pages(Path(cv_path))
             history.append(page_count)
+            progress.stage(
+                "layout_attempt", attempt=attempt + 1, max_attempts=MAX_LAYOUT_ATTEMPTS,
+                label=f"CV is {page_count} page{'s' if page_count != 1 else ''}",
+                page_count=page_count, fits=page_count <= 2,
+            )
             if page_count <= 2:
                 break
             if attempt == MAX_LAYOUT_ATTEMPTS - 1:
@@ -591,6 +784,7 @@ def tailor_documents(
                 role_title,
                 explanation,
             )
+        progress.stage("rendering_cover_letter")
         cl_path, cl_pdf_path = docx.render_cover_letter(
             cl, profile, job_position=position
         )
@@ -603,6 +797,7 @@ def tailor_documents(
             )
         from renderers.upload_cv import render_upload_cv
 
+        progress.stage("rendering_autofill")
         upload_paths = render_upload_cv(
             cv, profile, applications.job_folder, position, timezone_name=config.timezone_name,
             extra_acronyms=guidance.acronyms,
@@ -611,9 +806,13 @@ def tailor_documents(
         # Preserve everything editable, then mark the folder failed explicitly (D-14).
         save_content()
         applications.save_drafts(drafts)
-        applications.save_failure(str(error), history, **failure_metadata())
+        applications.save_failure(
+            str(error), history, **failure_metadata(), **_stop_metadata(error)
+        )
+        _report_stop(progress, error, job_id=job_id, drafts_saved=True)
         raise
 
+    progress.stage("saving")
     # Separate CV/letter usage and include every review and shortening attempt.
     usage = service.calculate_token_usage(**generator.usage_kwargs())
     explanation_dict = (
@@ -736,6 +935,19 @@ def tailor_documents(
     applications.save_manifest(manifest, history)
     if mirror is not None:
         applications.save_manifest_copy(mirror)
+    progress.emit(
+        "done",
+        spend=progress.spend(),
+        data={
+            "job_id": job_id,
+            "cache_hit": entry is not None,
+            "cost_source": result.cost_source,
+            "cv_page_count": page_count,
+            "cover_letter_page_count": cl_pages,
+            "cv_page_history": list(history),
+            "message": result.message,
+        },
+    )
     logger.info(
         "Generated %s: %s CV pages; layout history %s; cache %s",
         job_id,
