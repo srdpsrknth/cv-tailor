@@ -200,6 +200,9 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/sidecars"),
     ("GET", "/api/v2/job-sources"),
     ("POST", "/api/v2/profiles/{profile_id}/job-search"),
+    # WP8 (tested in tests/test_api_v2_library.py)
+    ("GET", "/api/v2/profiles/{profile_id}/library/health"),
+    ("GET", "/api/v2/profiles/{profile_id}/desk"),
 }
 
 

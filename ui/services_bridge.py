@@ -454,6 +454,20 @@ def application_library(config, profile_id):
     return records
 
 
+def library_health(config, profile_id):
+    """Per-application health, page counts and cost for the Library. Free, offline, read-only."""
+    from services.application_health import application_health
+
+    return application_health(config, profile_id, load_profile(config, profile_id))
+
+
+def desk_items(config, profile_id, health=None):
+    """What needs the candidate: suggestions to review, stale applications, unanswered questions."""
+    from services.application_health import desk_items as items
+
+    return items(config, profile_id, library_health(config, profile_id) if health is None else health)
+
+
 def model_options(config):
     from evaluation.curated_models import curated_models
 

@@ -13,6 +13,7 @@
   import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
   import { Theme } from './lib/theme.svelte';
   import ChooseCandidate from './screens/ChooseCandidate.svelte';
+  import Desk from './screens/Desk.svelte';
   import Library from './screens/Library.svelte';
   import Workspace from './screens/Workspace.svelte';
   import NewApplication from './screens/NewApplication.svelte';
@@ -105,7 +106,7 @@
     {:else if !candidates.selected}
       <ChooseCandidate store={candidates} />
     {:else if router.current === 'desk'}
-      <Stub title="Desk" lead="What is waiting for you, oldest first." wp={8} />
+      <Desk {api} profileId={candidates.selected.id} candidateName={candidates.selected.name} />
     {:else if router.current === 'new'}
       <NewApplication />
     {:else if router.current === 'jobs'}

@@ -33,6 +33,8 @@ export interface StatusLine {
 import type {
   AnswerSheet,
   ApplicationDetail,
+  ApplicationHealth,
+  Desk,
   ApplicationSummary,
   Claim,
   ClaimAcceptance,
@@ -66,6 +68,14 @@ export interface WorkspaceApi {
   revisionArtifactUrl(profileId: string, jobId: string, revision: string, label: string, inline?: boolean): string;
 }
 
+/** Library health and the Desk (WP8). Both are free, offline and read-only. */
+export interface LibraryApi {
+  /** Health, page counts and cost for every saved application, from the current rules. */
+  libraryHealth(profileId: string): Promise<ApplicationHealth[]>;
+  /** What needs the candidate: suggestions to review, stale applications, unanswered questions, setup problems. */
+  getDesk(profileId: string): Promise<Desk>;
+}
+
 /** What the shell needs: profiles, the remembered choice and the status line. */
 export interface ShellApi {
   /** All profiles in the store, usable or not. */
@@ -78,5 +88,5 @@ export interface ShellApi {
   getStatus(profileId: string): Promise<StatusLine>;
 }
 
-/** The full client the app runs on: the shell plus the workspace. */
-export interface ApiClient extends ShellApi, WorkspaceApi {}
+/** The full client the app runs on: the shell, the workspace and the library. */
+export interface ApiClient extends ShellApi, WorkspaceApi, LibraryApi {}

@@ -10,11 +10,13 @@ No model or network call is made.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 PROFILE_ID = "analyst_a"
 OTHER_ID = "marketer_b"
@@ -181,6 +183,10 @@ def main(target: str) -> None:
                  created="2026-11-27T16:40:00+00:00", claims=CLAIMS, render=True)
     _application(store, PROFILE_ID, "synthetic_analyst", SECOND_JOB, company="Contoso Metrics Ltd",
                  created="2026-11-21T09:05:00+00:00", claims=[], render=False)
+    from make_library_store import add_library_applications  # WP8: more applications in mixed states
+
+    os.environ["CVTAILOR_STORE"] = str(store)
+    add_library_applications(store)
     (store / "preferences").mkdir(exist_ok=True)
     (store / "preferences" / "gui.json").write_text(json.dumps({"last_profile_id": PROFILE_ID}), encoding="utf-8")
     print(f"synthetic store ready: {store}")

@@ -1,6 +1,8 @@
 import type {
   AnswerSheet,
   ApplicationDetail,
+  ApplicationHealth,
+  Desk,
   ApplicationSummary,
   Claim,
   ClaimAcceptance,
@@ -127,6 +129,12 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
+    },
+    libraryHealth(profileId) {
+      return request<ApplicationHealth[]>('GET', `/profiles/${enc(profileId)}/library/health`);
+    },
+    getDesk(profileId) {
+      return request<Desk>('GET', `/profiles/${enc(profileId)}/desk`);
     },
     getApplication(profileId, jobId) {
       return request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);
