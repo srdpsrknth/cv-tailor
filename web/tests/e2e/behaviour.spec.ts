@@ -170,9 +170,9 @@ test.describe('landmarks, names and palette entries (ACCEPTANCE.md)', () => {
         return out;
       });
       expect(problems).toEqual([]);
-      // At phone widths the palette button gives way (Ctrl+K still opens it); the theme button keeps
+      // At phone widths the palette button gives way (Ctrl K still opens it); the theme button keeps
       // its icon, and its hidden label is still in its name.
-      await expect(page.getByRole('button', { name: /^Command palette, (⌘K|Ctrl\+K)$/ })).toHaveCount(width <= 560 ? 0 : 1);
+      await expect(page.getByRole('button', { name: /^Command palette, (⌘K|Ctrl K)$/ })).toHaveCount(width <= 560 ? 0 : 1);
       await expect(page.getByRole('button', { name: /^Theme: (System|Light|Dark)$/ })).toBeVisible();
     });
   }

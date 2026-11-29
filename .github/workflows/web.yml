@@ -79,8 +79,11 @@ jobs:
           initexmf --admin --set-config-value='[MPM]AutoInstall=1'
           miktex --admin packages update-package-database
           miktex --admin packages update
-          miktex --admin packages install carlito fontaxes mweights lato microtype geometry \
-            xcolor enumitem needspace hyperref refcount amsfonts
+          # "packages install" fails on a package the basic set already has, so one at a time.
+          for package in carlito fontaxes mweights lato microtype geometry xcolor enumitem \
+              needspace hyperref refcount amsfonts; do
+            miktex --admin packages install "$package" || echo "$package: already installed"
+          done
           initexmf --admin --update-fndb
       - run: pdflatex --version
       - run: npx playwright install --with-deps chromium

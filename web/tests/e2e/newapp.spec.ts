@@ -54,8 +54,13 @@ const focusInfo = (page: Page) =>
   });
 
 async function confirm(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Draft CV and cover letter \(paid, about \$/ }).click();
-  await expect(page.getByRole('group', { name: 'This run is paid.' })).toBeVisible();
+  // A debounced re-parse or re-estimate can disable the trigger between Playwright's
+  // enabled check and the click (seen on the slower macOS runner), which swallows the
+  // click; click again until the group opens.
+  await expect(async () => {
+    await page.getByRole('button', { name: /^Draft CV and cover letter \(paid, about \$/ }).click({ timeout: 5_000 });
+    await expect(page.getByRole('group', { name: 'This run is paid.' })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 test('paste, estimate, confirm with the keyboard, follow the stages, and open the workspace', async ({ page }) => {
