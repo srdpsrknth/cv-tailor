@@ -89,6 +89,20 @@ export interface ApplicationDetail {
   [key: string]: unknown;
 }
 
+export interface ApplicationHealth {
+  job_id: string;
+  health: "current" | "stale" | "check_failed" | "not_checked";
+  note: string;
+  problems?: string[];
+  stale_reasons?: string[];
+  country?: string;
+  cv_pages?: number | null;
+  cv_page_limit: number;
+  letter_pages?: number | null;
+  letter_page_limit: number;
+  cost_usd?: number | null;
+}
+
 export interface ApplicationSummary {
   job_id: string;
   title: string;
@@ -235,6 +249,47 @@ export interface CuratedModelOut {
   input_per_1m: number;
   output_per_1m: number;
   [key: string]: unknown;
+}
+
+export interface Desk {
+  suggestions: DeskSuggestions[];
+  stale: DeskStale[];
+  answers: DeskAnswers[];
+  setup: DeskSetupItem[];
+}
+
+export interface DeskAnswers {
+  job_id: string;
+  company?: string;
+  title?: string;
+  created_at: string;
+  unanswered: number;
+  total: number;
+}
+
+export interface DeskSetupItem {
+  id: string;
+  status: "fail" | "warn" | "unverified";
+  title: string;
+  detail?: string;
+  fix?: string;
+}
+
+export interface DeskStale {
+  job_id: string;
+  company?: string;
+  title?: string;
+  created_at: string;
+  reason: string;
+}
+
+export interface DeskSuggestions {
+  job_id: string;
+  company?: string;
+  title?: string;
+  created_at: string;
+  pending: number;
+  total: number;
 }
 
 export interface DiffRequest {
@@ -907,6 +962,12 @@ export interface Operations {
     request: GenerationInput;
     response: CacheCheck;
   };
+  "desk": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/desk";
+    request: never;
+    response: Desk;
+  };
   "profile_document": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/document";
@@ -936,6 +997,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/job-search";
     request: JobSearchRequest;
     response: JobSearchResponse;
+  };
+  "library_health": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/library/health";
+    request: never;
+    response: ApplicationHealth[];
   };
   "new_estimate": {
     method: "POST";

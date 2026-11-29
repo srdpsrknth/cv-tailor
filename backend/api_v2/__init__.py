@@ -20,6 +20,7 @@ from . import routes_answers  # noqa: E402
 from .routes import PREFIX, router  # noqa: E402
 from .routes_workspace import router as workspace_router  # noqa: E402
 from .routes_newapp import router as newapp_router  # noqa: E402
+from .routes_library import router as library_router  # noqa: E402
 
 __all__ = ["PREFIX", "install_api_v2", "router"]
 
@@ -30,3 +31,4 @@ def install_api_v2(app: FastAPI) -> None:
     app.include_router(workspace_router)
     app.include_router(newapp_router)  # WP6: New application helpers
     app.include_router(routes_answers.router)
+    app.include_router(library_router)  # WP8

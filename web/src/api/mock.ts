@@ -6,6 +6,7 @@ import { createEditMock } from './edit-mock';
 import { createAnswersMock } from './answers-mock';
 import { ApiError } from './http';
 import { createNewAppMock } from './newapp-mock';
+import { createLibraryMock } from './mock-library';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -151,6 +152,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
     ...createEditMock(options, wait),
     ...createNewAppMock(wait),
     ...createAnswersMock(options.scenario, wait),
+    ...createLibraryMock(wait),
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

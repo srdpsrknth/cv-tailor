@@ -8,6 +8,7 @@ import re
 import hashlib
 
 from models.profile import resolve_cv_section_order
+from services.application_health import PAGE_LIMITS
 from services.artifact_provenance import artifact_freshness
 from services.profile_store import validate_profile_id
 
@@ -383,7 +384,7 @@ def inspect_application_pdfs(folder, content, snapshot, manifest):
         if scope == "cv":
             report["layout"] = layout
             report["bullet_lines"] = inspect_cv_bullets(path)
-        limit = 1 if scope == "cover_letter" else 2
+        limit = PAGE_LIMITS[scope]
         report["page_limit"] = limit  # WP5: the web UI shows the limit from here, never its own
         if scope == "cv":
             report["lines_spare"] = lines_spare(layout, report.get("page_count"), limit)
@@ -443,7 +444,7 @@ def check_saved_word_layout(config, profile_id, job_id):
         if not path.is_file() or path.suffix.lower() != ".docx":
             continue
         is_letter = path.name == cover_letter_name or "cover_letter" in path.stem.casefold()
-        report = inspect_word_layout(path, page_limit=1 if is_letter else 2)
+        report = inspect_word_layout(path, page_limit=PAGE_LIMITS["cover_letter" if is_letter else "cv"])
         saved[path.name] = report
         report_by_name[path.name] = report
     manifest["word_layout"] = saved
