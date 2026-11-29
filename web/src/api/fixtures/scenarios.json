@@ -1,0 +1,38 @@
+{
+  "default": {
+    "profiles": [
+      { "id": "mira-okafor", "name": "Mira Okafor", "usable": true },
+      { "id": "test-candidate", "name": "Test Candidate", "usable": true },
+      { "id": "maria-okonkwo-lindqvist", "name": "María Fernanda de los Ángeles Okonkwo-Lindqvist", "usable": true },
+      { "id": "old-draft", "name": "Old Draft", "usable": false, "unusable_reason": "profile.yaml does not pass validation" }
+    ],
+    "remembered": null
+  },
+  "remembered": {
+    "profiles": [
+      { "id": "mira-okafor", "name": "Mira Okafor", "usable": true },
+      { "id": "test-candidate", "name": "Test Candidate", "usable": true }
+    ],
+    "remembered": "test-candidate"
+  },
+  "stale-memory": {
+    "profiles": [
+      { "id": "mira-okafor", "name": "Mira Okafor", "usable": true },
+      { "id": "test-candidate", "name": "Test Candidate", "usable": true }
+    ],
+    "remembered": "deleted-profile"
+  },
+  "single": {
+    "profiles": [
+      { "id": "mira-okafor", "name": "Mira Okafor", "usable": true },
+      { "id": "old-draft", "name": "Old Draft", "usable": false, "unusable_reason": "profile.yaml does not pass validation" }
+    ],
+    "remembered": null
+  },
+  "none": {
+    "profiles": [
+      { "id": "old-draft", "name": "Old Draft", "usable": false, "unusable_reason": "profile.yaml does not pass validation" }
+    ],
+    "remembered": null
+  }
+}

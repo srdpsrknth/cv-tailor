@@ -13,6 +13,7 @@ from config import Config
 from models.requests import TailorRequest, TailorResponse
 from services.profile_store import ProfileStoreError
 from services.tailor_service import tailor_documents
+from web_ui import mount_web_ui
 
 
 app = FastAPI(title="cv-tailor-backend", version="0.1.0")
@@ -189,3 +190,4 @@ def download_cover_letter_pdf(job_id: str, profile_id: Optional[str] = None):
     )
 
 
+mount_web_ui(app)  # the built web UI at /app/ (ADR 0031); a no-op until web/dist exists

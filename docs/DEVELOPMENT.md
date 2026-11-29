@@ -244,6 +244,30 @@ outputs to check both directions, staggered arrivals and conflict recovery.
 
 ---
 
+## Frontend (`web/`)
+
+The new web UI ([ADR 0031](DECISIONS/0031-web-ui.md)) is a Svelte 5 + Vite + TypeScript single-page app. **Running the app needs Python only:** the built `web/dist` is committed and FastAPI serves it at `/app/` (`scripts/start.py` prints the URL). Node is needed only to change the frontend. The version is pinned in `web/.nvmrc` and `engines`; dependency versions are exact and `package-lock.json` is committed.
+
+```bash
+cd web && nvm use && npm ci
+```
+
+| Task | Command (in `web/`) |
+|---|---|
+| Dev server with hot reload (<http://localhost:5173/app/>) | `npm run dev` |
+| Type and Svelte checks | `npm run check` |
+| Component and unit tests (Vitest) | `npm run test` |
+| Browser tests: widths 360 to 5120, both themes, keyboard | `npm run test:e2e` (locally uses installed Google Chrome; CI installs Chromium) |
+| Rebuild `web/dist` | `npm run build` |
+| Fail if `web/dist` is stale | `npm run check:dist` |
+
+- **Commit `web/dist` with every frontend change.** CI (`.github/workflows/web.yml`) runs `check:dist` and fails if a fresh build differs from what is committed.
+- **Tokens and fonts.** The app imports [`docs/design/tokens.css`](design/tokens.css) directly, so there is one copy. Archivo, Martian Mono and Source Serif 4 are bundled from `@fontsource-variable/*`; the app requests nothing from any other host (a test checks this).
+- **Mock API.** Until `/api/v2` exists, `web/src/api/` serves fixture JSON. Open `/app/?mock=single`, `?mock=remembered`, `?mock=stale-memory` or `?mock=none` to see each candidate-selection case. Limits, pricing and work-authorization rules always come from the API, never from `web/src`.
+- **Serving.** `backend/web_ui.py` mounts `web/dist` at `/app/` if it is built. It is hash-routed, so no server-side fallback route is needed.
+
+---
+
 ## Git workflow
 
 - `master` stays stable and is never force-pushed.
