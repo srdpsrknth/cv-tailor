@@ -10,6 +10,7 @@
   import { CandidateStore } from './lib/candidate.svelte';
   import type { Command } from './lib/palette';
   import { Router } from './lib/router.svelte';
+  import { runSpend } from './lib/runspend.svelte';
   import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
   import { Theme } from './lib/theme.svelte';
   import ChooseCandidate from './screens/ChooseCandidate.svelte';
@@ -31,8 +32,11 @@
   let paletteOpen = $state(false);
   let shortcutsOpen = $state(false);
   let status = $state<StatusLine | null>(null);
+  let statusFor: string | null = null;
   let main: HTMLElement;
 
+  // This run's cost comes from the screen that is running it; the rest from the server.
+  const shownStatus = $derived(status && runSpend.usd !== null ? { ...status, run_cost_usd: runSpend.usd } : status);
   const route = $derived([...ROUTES, ...INNER_ROUTES].find((r) => r.id === router.current) ?? null);
   const screenName = $derived(route ? route.label : 'Page not found');
 
@@ -43,7 +47,8 @@
   // Status-line values follow the active candidate.
   $effect(() => {
     const id = candidates.selectedId;
-    status = null;
+    void runSpend.version; // a finished run asks for the month's spend again
+    if (id !== statusFor) { status = null; statusFor = id; }
     if (!id) return;
     let stale = false;
     api.getStatus(id).then((value) => { if (!stale) status = value; }, () => { if (!stale) status = null; });
@@ -107,7 +112,7 @@
     {:else if router.current === 'desk'}
       <Stub title="Desk" lead="What is waiting for you, oldest first." wp={8} />
     {:else if router.current === 'new'}
-      <NewApplication />
+      <NewApplication {api} profileId={candidates.selected.id} />
     {:else if router.current === 'jobs'}
       <Stub title="Jobs" lead="Job search uses the employer boards you add for this profile." wp={11} />
     {:else if router.current === 'library'}
@@ -126,7 +131,7 @@
   {/key}
 </main>
 
-<StatusLineBar stage={screenName} {status} onShowShortcuts={() => (shortcutsOpen = true)} />
+<StatusLineBar stage={screenName} status={shownStatus} onShowShortcuts={() => (shortcutsOpen = true)} />
 <CommandPalette bind:open={paletteOpen} {commands} />
 <ShortcutSheet bind:open={shortcutsOpen} />
 <SwitchGuard store={candidates} />

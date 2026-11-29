@@ -108,7 +108,23 @@ EXTRA_PROJECTS = [
 ]
 
 
-def _profile_text(fixture: str) -> str:
+#: Country rules for the New application tests (`main(..., rules=True)`): invented, like everything here.
+COUNTRY_RULES = {
+    "visa_label": "Work permit required",
+    "home_countries": ["Germany"],
+    "country_overrides": {
+        "Netherlands": {
+            "work_authorization": "EU Blue Card holder",
+            "requires_employer_support": False,
+            "authorization_basis": "Blue Card issued 2025 (synthetic)",
+            "tailoring_guidance": "Mention the Blue Card in the letter only.",
+        },
+        "Ireland": {"work_authorization": "", "requires_employer_support": True},
+    },
+}
+
+
+def _profile_text(fixture: str, rules: bool = False) -> str:
     """The fixture profile; the analyst also gets the extra roles and projects above."""
     import yaml
 
@@ -116,6 +132,8 @@ def _profile_text(fixture: str) -> str:
     if fixture == "synthetic_analyst":
         data["experience"] = data["experience"] + EXTRA_ROLES
         data["standalone_projects"] = EXTRA_PROJECTS
+        if rules:
+            data["rules"] = COUNTRY_RULES
     header = "# SYNTHETIC FIXTURE for the web UI's end-to-end tests. Not a real person.\n"
     return header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
 
@@ -169,14 +187,14 @@ def _application(store: Path, profile_id: str, fixture: str, job_id: str, *, com
         suggested_claims.save_suggestions(source, kept, [])
 
 
-def main(target: str) -> None:
+def main(target: str, rules: bool = False) -> None:
     store = Path(target)
     if store.exists() and any(store.iterdir()):
         raise SystemExit(f"{store} is not empty")
     for profile_id, fixture in ((PROFILE_ID, "synthetic_analyst"), (OTHER_ID, "synthetic_marketer")):
         folder = store / "profiles" / profile_id
         folder.mkdir(parents=True)
-        (folder / "profile.yaml").write_text(_profile_text(fixture), encoding="utf-8")
+        (folder / "profile.yaml").write_text(_profile_text(fixture, rules), encoding="utf-8")
     _application(store, PROFILE_ID, "synthetic_analyst", JOB_ID, company="Nordwind Analytics GmbH",
                  created="2026-11-27T16:40:00+00:00", claims=CLAIMS, render=True)
     _application(store, PROFILE_ID, "synthetic_analyst", SECOND_JOB, company="Contoso Metrics Ltd",

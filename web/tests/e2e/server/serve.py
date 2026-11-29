@@ -27,6 +27,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", required=True)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--newapp", action="store_true", help="add country rules to the analyst and stub the paid run (New application tests)")
     args = parser.parse_args()
 
     scratch = Path(tempfile.mkdtemp(prefix="cvtailor-e2e-"))
@@ -36,7 +37,7 @@ def main() -> None:
     store = scratch / "store"
     import make_store
 
-    make_store.main(str(store))
+    make_store.main(str(store), rules=args.newapp)
     os.environ["CVTAILOR_STORE"] = str(store)
     os.environ.pop("CVTAILOR_PROFILE_ID", None)
     os.environ["CVTAILOR_PROVIDER"] = "openrouter"
@@ -45,6 +46,12 @@ def main() -> None:
 
     import uvicorn
     import main as backend
+
+    if args.newapp:
+        os.environ["CVTAILOR_MAX_COST_USD"] = "2"
+        import stub_provider
+
+        stub_provider.install()  # no provider is ever built: the run is scripted
     from web_ui import mount_web_ui
 
     # Serve the freshly built UI instead of the committed web/dist.

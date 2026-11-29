@@ -131,3 +131,18 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | GET | `{p}/sidecars` | `profile_sidecar_status` | Never returns the files' text |
 | GET | `/api/v2/job-sources` | `source_coverage` | |
 | POST | `{p}/job-search` | `search_from_fields` | Free; `limit: null` uses the service default |
+
+### New application helpers (WP6, `backend/api_v2/routes_newapp.py`)
+
+Read-only routes for the New application screen. None calls a model or writes anything.
+
+| Method | Path | Source | Notes |
+|---|---|---|---|
+| POST | `{p}/new/parse` | `services.posting.validate_posting` | The server's own validation (minimum length, pasted `cvtailor` command refused), always 200 with `valid` and `message`. Also reads company, role and a country only when the posting names one; never guesses a country from a city |
+| GET | `{p}/new/options` | profile rules | Countries (the candidate's rule countries first, then common ones) and the CV layout choices |
+| GET | `{p}/new/work-rule?country=` | `ProfileRules` | The candidate's own rule for a country, with the pipeline's precedence: country override, then home country, then the profile's visa label |
+| POST | `{p}/new/estimate` | `estimate_generation` | `/estimate` for the chosen curated model (`/estimate` prices the configured one). Its `cache` is the `would_hit_cache` result for the same request |
+| GET | `{p}/spend?job_id=` | `services/spend_summary.py` | This run's cost and this calendar month's spend (UTC), summed from the `generation_result.json` manifests. It excludes paid claim and answer drafts, which write no manifest, and says so in `scope_note` |
+
+The status line reads `{p}/spend` through `getStatus`. The generated types are in `web/src/api/generated.ts`.
+

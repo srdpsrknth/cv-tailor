@@ -1,20 +1,86 @@
 <script lang="ts">
-  import { getContext, onMount } from 'svelte';
+  import { getContext, onDestroy, onMount, tick, untrack } from 'svelte';
+  import type { ApiClient } from '../api/types';
+  import BeforeRun from '../components/newapp/BeforeRun.svelte';
+  import PostingPaste from '../components/newapp/PostingPaste.svelte';
+  import ReadFields from '../components/newapp/ReadFields.svelte';
+  import RunOptions from '../components/newapp/RunOptions.svelte';
+  import RunPanel from '../components/newapp/RunPanel.svelte';
   import type { CandidateStore } from '../lib/candidate.svelte';
-  import Placeholder from '../components/Placeholder.svelte';
+  import { NewAppStore } from '../lib/newapp.svelte';
+
+  /**
+   * New application (WP6): paste a posting, check what was read from it, see the estimate,
+   * confirm the paid run, follow it. Nothing is sent until the confirm group's own button.
+   */
+  let { api, profileId }: { api: ApiClient; profileId: string } = $props();
 
   const candidates = getContext<CandidateStore>('candidates');
-  let posting = $state('');
+  // The screen is keyed on the candidate epoch, so the store lives exactly as long as one candidate.
+  // svelte-ignore state_referenced_locally
+  const store = new NewAppStore(api, profileId, candidates.epoch);
 
-  // Stand-in for the real draft state: unsaved text makes a candidate switch ask first (ADR 0022).
-  onMount(() => candidates.registerDirtyCheck(() => posting.trim() !== ''));
+  const idle = $derived(store.run.phase === 'idle');
+  let ready = false;
+  let lastPhase = store.run.phase;
+
+  onMount(() => {
+    const forget = candidates.registerDirtyCheck(() => store.dirty);
+    void store.init().finally(() => { ready = true; lastPhase = store.run.phase; });
+    return forget;
+  });
+  onDestroy(() => store.dispose());
+
+  // Starting, cancelling and finishing move focus to the progress heading, which also reads
+  // out the new state. A run found again after a reload is not announced by stealing focus.
+  $effect(() => {
+    const phase = store.run.phase;
+    untrack(() => {
+      const moved = ready && phase !== lastPhase && phase !== 'idle';
+      lastPhase = phase;
+      if (moved) void tick().then(() => document.getElementById('np-title')?.focus());
+    });
+  });
+
+  const subject = $derived(store.company.trim() || 'the posting');
 </script>
 
-<Placeholder title="New application">
-  <p class="muted lead">Paste a posting, check what was read from it, then start a draft. Nothing is sent until you confirm.</p>
-  <div class="f">
-    <label for="posting">Job posting</label>
-    <textarea id="posting" rows="6" bind:value={posting} placeholder="Paste the posting text"></textarea>
+<section class="view na" aria-labelledby="screen-title">
+  <div class="wshead">
+    <div>
+      <h1 id="screen-title" tabindex="-1">New application</h1>
+      <p class="sub">Paste a posting, check what was read from it, then start a draft. Nothing is sent until you confirm.</p>
+    </div>
   </div>
-  <p class="muted note">Placeholder screen: the paste, parse, estimate and paid-confirm flow is built in WP6.</p>
-</Placeholder>
+
+  {#if store.loadError}
+    <div class="banner warn" role="alert">
+      <span>Some options did not load. {store.loadError}</span>
+      <button class="linkbtn" onclick={() => void store.init()}>Try again</button>
+    </div>
+  {/if}
+
+  {#if idle}
+    <div class="na-grid">
+      <div class="ng-post"><PostingPaste {store} /></div>
+      <div class="ng-fields"><ReadFields {store} /><RunOptions {store} /></div>
+      <div class="ng-run"><BeforeRun {store} /></div>
+    </div>
+  {:else}
+    <div class="na-runlayout">
+      <RunPanel {store} />
+      <aside class="na-block na-ref" aria-labelledby="np-ref-title">
+        <h2 id="np-ref-title">What was sent for {subject}</h2>
+        <dl class="na-facts">
+          <div><dt>Company</dt><dd>{store.company || 'Not given'}</dd></div>
+          <div><dt>Role</dt><dd>{store.role || 'Not given'}</dd></div>
+          <div><dt>Country</dt><dd>{store.country || 'Not given'}</dd></div>
+          <div><dt>CV layout</dt><dd>{store.options?.layouts.find((l) => l.id === store.layoutId)?.label ?? store.layoutId}</dd></div>
+        </dl>
+        <!-- A scrollable region must be reachable by keyboard. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <pre class="na-posting" role="region" tabindex="0" aria-label="Posting text">{store.text}</pre>
+      </aside>
+    </div>
+  {/if}
+</section>

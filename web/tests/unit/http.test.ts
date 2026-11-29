@@ -77,11 +77,12 @@ describe('createHttpApi', () => {
   });
 
   it('is the default since WP5; the mock needs ?api=mock or a ?mock= scenario', async () => {
-    expect('subscribeRun' in createApi('')).toBe(true);
-    expect('subscribeRun' in createApi('?api=v2')).toBe(true);
+    // Only the real client has the generic `request`; the mock also streams runs since WP6.
+    expect('request' in createApi('')).toBe(true);
+    expect('request' in createApi('?api=v2')).toBe(true);
     for (const search of ['?api=mock', '?mock=single']) {
       const mock = createApi(search);
-      expect('subscribeRun' in mock).toBe(false);
+      expect('request' in mock).toBe(false);
       expect((await mock.listProfiles()).length).toBeGreaterThan(0);
     }
   });

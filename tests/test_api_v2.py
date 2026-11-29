@@ -208,6 +208,8 @@ def test_every_v2_route_is_in_the_covered_inventory():
         (method, route.path)
         for route in main.app.routes
         if getattr(route, "path", "").startswith("/api/v2")
+        # Each screen's own routes live in api_v2/routes_<screen>.py with their own tests.
+        and getattr(route.endpoint, "__module__", "") == "api_v2.routes"
         for method in route.methods - {"HEAD"}
     }
     assert routes == COVERED

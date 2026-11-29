@@ -1,0 +1,86 @@
+/* New application (WP6). Class names are prefixed `na-` so the other wave-3 screens cannot collide. */
+
+.na { container: newapp / inline-size }
+
+.na-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "post" "fields" "run"; gap: 24px 32px; align-items: start }
+.na-grid > .ng-post { grid-area: post; min-width: 0 }
+.na-grid > .ng-fields { grid-area: fields; min-width: 0; display: grid; gap: 16px }
+.na-grid > .ng-run { grid-area: run; min-width: 0 }
+@container newapp (min-width: 720px) {
+  .na-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "post fields" "post run" }
+}
+@container newapp (min-width: 1600px) {
+  .na-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr); grid-template-areas: "post fields run" }
+  .na-grid > .ng-run { position: sticky; top: calc(var(--top-h, 56px) + 16px) }
+}
+/* Ultrawide: the posting keeps a readable measure and the columns stay together, centred. */
+@container newapp (min-width: 2600px) {
+  .na-grid { max-width: 3200px; margin-inline: auto }
+}
+
+.na-block { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 16px; min-width: 0 }
+.na .f input:not([type="radio"]) { width: 100%; min-height: 40px; border: 1px solid var(--ctl); border-radius: var(--radius); padding: 0 12px; background: var(--panel) }
+.na .f select { min-height: 40px }
+.na .f textarea { width: 100%; min-height: 360px; padding: 12px; font-family: var(--doc); font-size: 14px; line-height: 22px; resize: vertical }
+@container newapp (min-width: 720px) { .na .f textarea { min-height: 520px } }
+.na .f .help { font-size: var(--text-xs, 12px); color: var(--muted) }
+.na-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px }
+@container newapp (min-width: 520px) { .na-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
+.na-fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+.na-fieldset legend { padding: 0; font-weight: 600; font-size: var(--text-sm) }
+.na-problem { min-height: 0; margin: 0; font-size: var(--text-sm); color: var(--bad); font-weight: 600 }
+.na-problem:empty { display: none }
+.na-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--bad); border-radius: 50%; font-size: 11px; line-height: 1 }
+.na .f textarea[aria-invalid="true"] { border-color: var(--bad); box-shadow: inset 3px 0 0 var(--bad) }
+
+.na-rule { border-left: 3px solid var(--ctl); padding: 8px 12px; font-size: var(--text-sm); background: var(--desk); display: grid; gap: 4px }
+.na-rule[data-kind="override"] { border-left-color: var(--signal) }
+.na-rule b { font-weight: 600 }
+.na-basis { color: var(--muted) }
+
+.na-est { display: grid; gap: 8px }
+.na-range { font-size: 14px; margin-right: 8px }
+.na-line { font-size: var(--text-sm); color: var(--muted) }
+.na-line.warn { color: var(--warn); font-weight: 600 }
+.na-notes { font-size: var(--text-sm); color: var(--muted) }
+.na-notes summary { cursor: pointer; min-height: 24px }
+.na-notes ul { margin: 4px 0 0; padding-left: 20px }
+.na-trigger { display: grid; gap: 8px; justify-items: start }
+.na-trigger .btn { white-space: normal; text-align: left; padding-block: 6px }
+
+.na-scale { position: relative; height: 40px; margin: 8px 0 0 }
+.na-scale .axis { position: absolute; left: 0; right: 0; top: 12px; height: 8px; border: 1px solid var(--ctl); background-image: repeating-linear-gradient(to right, var(--ctl) 0 1px, transparent 1px 10%) }
+.na-scale .band { position: absolute; top: 12px; height: 8px; background: var(--signal) }
+.na-scale .capmark { position: absolute; right: 0; top: 4px; height: 24px; border-right: 2px solid var(--ink) }
+.na-scale .t { position: absolute; top: 24px; font-family: var(--num); font-size: 11px; font-stretch: 87.5%; color: var(--muted); transform: translateX(-50%) }
+.na-scale .t.r { transform: translateX(-100%) }
+
+/* run */
+.na-runlayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 32px; align-items: start }
+@container newapp (min-width: 1100px) { .na-runlayout { grid-template-columns: minmax(0, 760px) minmax(0, 1fr) } }
+.na-runhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap }
+.na-runhead h2:focus { outline: none }
+.na-runhead h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px }
+.na-stages { list-style: none; margin: 0; padding: 0 }
+.na-stages li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); font-size: var(--text-sm) }
+.na-stages li:last-child { border-bottom: 0 }
+.na-stages li[data-s="wait"], .na-stages li[data-s="skipped"] { color: var(--muted) }
+.na-stages li[data-s="run"] { font-weight: 600 }
+.na-stages .n { text-align: right; white-space: nowrap }
+.na-sq { width: 12px; height: 12px; border: 1.5px solid var(--ctl); display: inline-block; justify-self: center }
+li[data-s="done"] .na-sq { background: var(--ok); border-color: var(--ok) }
+li[data-s="run"] .na-sq { border-color: var(--signal); background: linear-gradient(var(--signal), var(--signal)) left / 45% 100% no-repeat }
+li[data-s="stopped"] .na-sq { border-color: var(--warn); background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 4px) }
+li[data-s="skipped"] .na-sq { border-style: dashed }
+@media (prefers-reduced-motion: no-preference) { li[data-s="run"] .na-sq { animation: na-fill 1.4s linear infinite } }
+@keyframes na-fill { from { background-size: 0% 100% } to { background-size: 100% 100% } }
+.na-runfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px 16px; flex-wrap: wrap; font-size: var(--text-sm) }
+.na-end { display: grid; gap: 12px }
+.na-endbanner { margin: 0 }
+
+.na-ref { align-self: start }
+.na-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; font-size: var(--text-sm) }
+.na-facts div { min-width: 0 }
+.na-facts dt { color: var(--muted); font-size: 12px }
+.na-facts dd { margin: 0; overflow-wrap: anywhere }
+.na-posting { margin: 0; font-family: var(--doc); font-size: 14px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; border-top: 1px solid var(--line); padding-top: 12px }
