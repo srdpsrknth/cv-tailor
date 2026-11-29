@@ -8,9 +8,9 @@ Read this first to resume the UI redesign on any device or with any coding assis
 - **Approved by the owner on 2026-11-28:** [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md).
 - **Wave 1 is merged** (WP0 bridge consolidation and render service; WP1 progress, cancel and estimate; WP2 profile edits; WP4 web shell at `/app/`). The full suite passes. See [PROJECT_STATE](PROJECT_STATE.md#current-work) for details.
 - **WP3 is merged** (2026-11-29): `/api/v2`, documented in [API_V2.md](API_V2.md).
-- **Next step:** WP5, the workspace spike.
-  - **WP5:** the workspace spike and Svelte go/no-go gate.
-- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. Its screens still use the mock API until WP5 switches them to the real client.
+- **WP5 is merged and the Svelte gate passed** (2026-11-29): the Library and workspace review work against the real API.
+- **Next step:** wave 3 (WP6–WP11), as parallel sessions after the owner's go-ahead. Open API gaps are listed in [PROJECT_STATE](PROJECT_STATE.md#current-work).
+- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It now uses the real API; add `?api=mock` for mock data.
 
 ## Read in this order
 
@@ -27,7 +27,7 @@ Read this first to resume the UI redesign on any device or with any coding assis
 
 ## Decisions already made (don't reopen without the owner)
 
-- **Stack:** Svelte 5 + Vite + TypeScript SPA in `web/`, served by FastAPI at `/app/`. A new `/api/v2` router contains no business rules and delegates to `ui/services_bridge.py` and the services. The built `web/dist` is committed, so running the app needs Python only. htmx is the fallback, chosen only at the WP5 gate.
+- **Stack:** Svelte 5 + Vite + TypeScript SPA in `web/`, served by FastAPI at `/app/`. A new `/api/v2` router contains no business rules and delegates to `ui/services_bridge.py` and the services. The built `web/dist` is committed, so running the app needs Python only. The WP5 gate (2026-11-29) confirmed Svelte; the htmx fallback is not used.
 - **Look:** the Bench layout with the Proof Desk palette. Proof blue is the single accent. The fonts are Archivo, Martian Mono and Source Serif 4, self-hosted.
 - **Layout:** container-query zones from 360px to 5120px. Pages scale as a whole and are capped at 820px; extra width becomes more pages. The header stacks rather than hiding links. The candidate name and id are always visible.
 - **UI labels:**

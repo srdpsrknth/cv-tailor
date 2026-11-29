@@ -47,3 +47,14 @@ ADR 0020 kept Streamlit only because NiceGUI could not be installed at the time.
 - **The UI gains its own test layers:** API tests with FastAPI's `TestClient` against a synthetic store, component tests, and Playwright end-to-end tests. These include keyboard-only and screen-reader-semantics checks from [ACCEPTANCE.md](../design/redesign/ACCEPTANCE.md). CI runs them on Ubuntu first, then on macOS and Windows.
 - **`master` is unaffected** until the owner approves a reviewed migration and rollback plan (AGENTS.md). Rollback before the switch means not opening `/app/`. After the switch it means `scripts/start.py --legacy-ui`.
 - **If the first spike (suggestion review plus PDF preview) shows Svelte costs more than it gives,** the fallback is server-rendered HTML with htmx on the same `/api/v2` and the same tokens. That change would be recorded as an amendment to this ADR.
+
+## Amendment (2026-11-29): Svelte gate passed
+
+The WP5 spike built the hardest screen against the real `/api/v2`: the suggested-additions review, with both approvals kept separate, beside the measured CV sheet, with leader lines and the full layout zones. The owner reviewed its gate report and chose **go: Svelte stays**, so the htmx fallback is not needed.
+
+Evidence:
+- About 2,370 lines of source, and a 58 KB gzipped bundle.
+- Focus management, single-key actions, live announcements and leader lines needed no framework workarounds, and would be equally needed with htmx.
+- 81 unit and 53 Playwright tests passed, including a keyboard-only review and no horizontal scroll from 360 to 5120px.
+
+Design note: the measured sheet is drawn from the saved `content.json`, because a PDF shown in the browser's viewer exposes no text positions to anchor leader lines to. The real PDF is shown under the "PDF" tab, and the page-fit figures come from the server's measurement of that PDF.
