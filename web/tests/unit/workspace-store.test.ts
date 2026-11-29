@@ -69,12 +69,38 @@ describe('workspace store against the mock API', () => {
     expect(store.live).toMatch(/^S2: Writing the profile failed/);
   });
 
-  it('with the real client, undo is refused honestly and the entry is kept', async () => {
-    const api = createHttpApi({ fetch: vi.fn() as unknown as typeof fetch });
-    await expect(api.undoClaim('analyst_a', JOB, 1, 'profile.backup-1.yaml')).rejects.toMatchObject({
-      status: 501,
-      message: expect.stringContaining('profile.backup-1.yaml'),
+  it('with the real client, undo posts the backup name and only forces when told to', async () => {
+    const calls: unknown[] = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push([url, JSON.parse(String(init.body)), (init.headers as Record<string, string>)['X-CV-Tailor']]);
+      return new Response(JSON.stringify({ reverted: [1], restored_backup: 'b', safety_backup: 's', forced: false }), { status: 200 });
     });
+    const api = createHttpApi({ fetch: fetch as unknown as typeof globalThis.fetch });
+    await api.undoClaim('analyst_a', JOB, 1, 'profile.backup-1.yaml');
+    await api.undoClaim('analyst_a', JOB, 1, 'profile.backup-1.yaml', true);
+    const url = `/api/v2/profiles/analyst_a/applications/${JOB}/claims/1/undo`;
+    expect(calls).toEqual([
+      [url, { backup: 'profile.backup-1.yaml', force: false }, '1'],
+      [url, { backup: 'profile.backup-1.yaml', force: true }, '1'],
+    ]);
+  });
+
+  it('a profile that changed since is asked about, and restored only after the user confirms', async () => {
+    const store = await loaded({ undoNeedsForce: true });
+    store.dispatch(1, { type: 'confirm' });
+    await settle(store, () => store.card(1).phase === 'confirming');
+    store.dispatch(1, { type: 'accept' });
+    await settle(store, () => store.card(1).phase === 'inprofile');
+    store.dispatch(1, { type: 'undo' });
+    store.dispatch(1, { type: 'undo-go' });
+    await settle(store, () => store.card(1).forceUndo);
+    // Back at the confirm step, with the server's reason, and the profile still holding the entry.
+    expect(store.card(1).phase).toBe('undo-confirm');
+    expect(store.card(1).error).toMatch(/profile has changed/);
+    expect(store.claim(1).status).toBe('accepted');
+    store.dispatch(1, { type: 'undo-go' });
+    await settle(store, () => store.card(1).phase === 'pending');
+    expect(store.claim(1).status).toBe('pending');
   });
 
   it('sends edited wording, and only edited wording, to plan and accept', async () => {

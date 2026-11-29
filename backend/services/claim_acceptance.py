@@ -17,8 +17,10 @@ Suggestion numbers are **1-based**, matching ``claims list`` and the UI.
 from __future__ import annotations
 
 import copy
+import hashlib
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -39,6 +41,13 @@ MAX_CONFIRMED_TEXT = 1600
 
 class ClaimError(ValueError):
     """The request cannot be carried out; nothing was changed (or it was rolled back)."""
+
+
+class ProfileChangedError(ClaimError):
+    """The profile is not what it was right after the claim was added, so an undo would lose edits.
+
+    Undo again with ``force=True`` only after the user has confirmed that.
+    """
 
 
 def confirmed_claim_text(text: str, kind: str) -> str:
@@ -348,6 +357,139 @@ def reject_suggestions(content_path, numbers: Sequence[int], *, now: Optional[da
     return done
 
 
+def _sha256(path) -> Optional[str]:
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+_BACKUP_NAME = re.compile(r"\.backup-(\d{8}-\d{6})(?:-(\d+))?\.")
+
+
+def _backup_order(name: str):
+    """``(timestamp, counter)`` of a backup file name, so backups sort in the order they were written."""
+    match = _BACKUP_NAME.search(name)
+    return (match.group(1), int(match.group(2) or 1)) if match else None
+
+
+def restore_suggestions(content_path, numbers: Sequence[int]) -> list:
+    """Bring rejected suggestions back to pending ("un-dismiss"). The profile is not touched.
+
+    Accepted and pending suggestions are left as they are.
+    """
+    record = claims.load_suggestions(content_path)
+    chosen = _select(record, numbers)
+    restored = []
+    for number, suggestion in chosen:
+        if suggestion.get("status") != "rejected":
+            continue
+        suggestion["status"] = "pending"
+        suggestion.pop("decided_at", None)
+        restored.append(number)
+    if restored:
+        claims.write_suggestions(content_path, record)
+    return restored
+
+
+@dataclass
+class UndoResult:
+    reverted: list = field(default_factory=list)  # suggestion numbers set back to pending
+    restored_backup: str = ""
+    safety_backup: str = ""  # the profile as it was just before the undo
+    forced: bool = False
+
+    def as_dict(self) -> dict:
+        return {
+            "reverted": self.reverted, "restored_backup": self.restored_backup,
+            "safety_backup": self.safety_backup, "forced": self.forced,
+        }
+
+
+def undo_accepted_suggestion(
+    content_path, profile_path, number: int, backup_name: str, *,
+    expected_profile_id: Optional[str] = None, force: bool = False, now: Optional[datetime] = None,
+) -> UndoResult:
+    """Restore the profile backup that was written when ``number`` was accepted.
+
+    The backup must be the one recorded for that suggestion, a plain file beside the profile
+    that loads as a valid profile. The restore uses the same safety as an accept: the current
+    profile is copied to a new backup first, the restore is atomic, and the previous profile
+    comes back if the result does not load.
+
+    Raises :class:`ProfileChangedError` when the profile differs from what the accept wrote
+    (or that was not recorded), unless ``force``: restoring would drop those edits. Every
+    suggestion of this application accepted in the same write or later is set back to pending,
+    since the backup precedes them all. (Additions accepted from other applications cannot be
+    seen from here; the new safety backup keeps them.)
+    """
+    from services.profile_loader import load_profile
+
+    _check_owner(content_path, expected_profile_id)
+    record = claims.load_suggestions(content_path)
+    (_, suggestion), = _select(record, [number])
+    write = suggestion.get("write") if isinstance(suggestion.get("write"), dict) else {}
+    if suggestion.get("status") != "accepted":
+        raise ClaimError("This suggestion is not in your profile, so there is nothing to undo.")
+    if not backup_name or write.get("backup") != backup_name:
+        raise ClaimError("That backup is not the one written when this suggestion was added.")
+    profile_path = Path(profile_path)
+    backup = profile_path.with_name(backup_name)
+    if backup.name != backup_name or backup.is_symlink() or not backup.is_file():
+        raise ClaimError(f"The backup {backup_name} is no longer beside your profile.")
+    try:
+        load_profile(str(backup))
+    except Exception as error:  # noqa: BLE001 -- any load failure means it is not safe to restore
+        raise ClaimError(f"The backup {backup_name} is not a valid profile ({error}). Nothing was changed.") from error
+
+    recorded = write.get("profile_sha256")
+    if not force and recorded != _sha256(profile_path):
+        raise ProfileChangedError(
+            "Your profile has changed since this was added" if recorded else
+            "This addition was saved before the app recorded what your profile held, so it cannot "
+            "tell whether you edited the profile since"
+        )
+
+    now = now or datetime.now(timezone.utc)
+    safety = _backup_path(profile_path, now)
+    shutil.copy2(profile_path, safety)
+    temporary = profile_path.with_name(profile_path.name + ".tmp")
+    try:
+        temporary.write_bytes(backup.read_bytes())
+        os.replace(temporary, profile_path)
+        load_profile(str(profile_path))
+    except Exception as error:  # noqa: BLE001 -- restore on any failure, then report it
+        shutil.copy2(safety, profile_path)
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise ClaimError(
+            f"Restoring the backup failed ({error}); your profile was left as it was ({safety.name})."
+        ) from error
+
+    result = UndoResult(restored_backup=backup_name, safety_backup=safety.name, forced=force)
+    stamp = now.isoformat(timespec="seconds")
+    # The restored profile predates this write and every later one, so every suggestion of this
+    # application that was accepted at or after it is no longer in the profile.
+    mine = _backup_order(backup_name)
+    for n, item in enumerate(record["suggestions"], 1):
+        item_write = item.get("write") if isinstance(item.get("write"), dict) else {}
+        theirs = _backup_order(str(item_write.get("backup") or ""))
+        if item.get("status") == "accepted" and theirs is not None and mine is not None and theirs >= mine:
+            item["status"] = "pending"
+            for key in ("accepted_text", "accepted_attach_to", "write", "decided_at"):
+                item.pop(key, None)
+            item["undone_at"] = stamp
+            result.reverted.append(n)
+    try:
+        claims.write_suggestions(content_path, record)
+    except OSError:
+        logger.warning("The profile was restored but the application record was not updated.", exc_info=True)
+    logger.info("Undid suggested claims %s in %s from %s.", result.reverted, profile_path, backup_name)
+    return result
+
+
 def _record(content_path, result: AcceptanceResult, backup: Path, now: datetime, status: str) -> None:
     try:
         record = claims.load_suggestions(content_path)
@@ -358,7 +500,11 @@ def _record(content_path, result: AcceptanceResult, backup: Path, now: datetime,
             suggestion["decided_at"] = stamp
             suggestion["accepted_attach_to"] = change.attach_to
             suggestion["accepted_text"] = change.text
-            suggestion["write"] = {"approach": result.approach, "backup": backup.name}
+            suggestion["write"] = {
+                "approach": result.approach, "backup": backup.name,
+                # What the profile held right after this write: undo refuses if it differs.
+                "profile_sha256": _sha256(result.profile_path),
+            }
         claims.write_suggestions(content_path, record)
     except OSError:
         logger.warning("The profile was updated but the application record was not.", exc_info=True)

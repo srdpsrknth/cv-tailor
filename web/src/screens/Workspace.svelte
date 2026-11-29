@@ -1,16 +1,19 @@
 <script lang="ts">
   import { getContext, onMount } from 'svelte';
+  import type { EditApi } from '../api/edit';
   import type { WorkspaceApi } from '../api/types';
   import Bench from '../components/workspace/Bench.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
+  import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
+  import Versions from '../components/workspace/Versions.svelte';
   import type { CandidateStore } from '../lib/candidate.svelte';
   import { cost, dateLabel, usd } from '../lib/reviewdata';
   import { tabKeys } from '../lib/tabs';
   import { WorkspaceStore } from '../lib/workspace.svelte';
   import { pageScale, zoneFor } from '../lib/zones';
 
-  let { api, profileId, jobId }: { api: WorkspaceApi; profileId: string; jobId: string } = $props();
+  let { api, profileId, jobId }: { api: WorkspaceApi & EditApi; profileId: string; jobId: string } = $props();
 
   const candidates = getContext<CandidateStore>('candidates');
   // The screen is keyed on candidate and job, so these never change for one store.
@@ -45,6 +48,7 @@
     void store.load();
     // Unsaved wording in an open editor makes a candidate switch ask first (ADR 0022).
     return candidates.registerDirtyCheck(() =>
+      store.edit.dirty || store.edit.active !== null ||
       store.cards.some((c) => (c.phase === 'editing' && c.draft !== c.wording) || (c.phase === 'cvedit' && c.cvDraft !== c.wording)),
     );
   });
@@ -95,12 +99,14 @@
               <li><svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--ctl)" stroke-width="1.5"/></svg>
                 <div><div class="t"><span class="num">{detail.letter_words ?? 'Not counted'}</span> body words</div><div class="d">{letter?.paragraphs?.length ?? 0} paragraphs, counted by the server from the saved letter.</div></div></li>
             </ul>
-            <p class="muted small">Editing the letter and re-rendering it arrive with WP7.</p>
+            <p class="muted small">Select a paragraph to edit it. The letter's word target covers all four paragraphs together.</p>
           </aside>
           <div class="out" bind:clientWidth={letterWidth}>
             <div class="readout"><span class="big">Cover letter</span><span class="note">{letter?.paragraphs?.length ?? 0} paragraphs, {detail.letter_words ?? 'uncounted'} words</span></div>
+            <RenderBar {store} />
+            <Versions {store} />
             {#if letter}
-              <div class="pages"><LetterSheet content={detail.content} snapshot={detail.snapshot} k={pageScale(letterWidth, 1)} /></div>
+              <div class="pages"><LetterSheet content={detail.content} snapshot={detail.snapshot} k={pageScale(letterWidth, 1)} edit={store.edit} /></div>
             {:else}
               <p class="muted">No cover letter is saved with this application.</p>
             {/if}

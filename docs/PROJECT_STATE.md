@@ -36,6 +36,10 @@
   - **Verification on the merged branch (macOS):** full suite 2,020 passed, 3 skipped. After a clean `npm ci`: `npm run check` clean, 81 unit tests, 53 Playwright tests, `check:dist` and API types current.
   - **Open API gaps:** an undo route for an accepted addition (it should restore the backup), an "un-dismiss" route (Restore survives only until reload), a `lines_spare` field, and status-line spend.
   - **Next:** wave 3 (WP6–WP11), which waits on the owner's go-ahead. Close the API gaps in the first wave 3 package that needs them.
+- **WP7 (edit and re-render) is built, uncommitted** (2026-11-29, wave 3, not merged). In the application workspace:
+  - Bullets and cover-letter paragraphs edit in place (Enter keeps, Esc restores the earlier wording, "M" marker, the shared counter with the server's limits). "Re-render (free)" saves a new version with the density preset; validator problems show as an alert and nothing is saved. Versions list with preview and downloads; the original is never changed.
+  - "Regenerate (paid, about $X)" sits in Profile changes behind a confirm group (`confirm_paid`, never the cache).
+  - **Closed API gaps:** undo of an accepted addition, un-dismiss, and `lines_spare` (see [API_V2](API_V2.md#undo-restore-and-lines_spare-wp7)). Status-line spend is still open.
 - **WP5 (workspace spike) is built, awaiting the owner's go/no-go** (2026-11-29, not merged). The Library and the application workspace run on the real `/api/v2`; the mock is for tests and `?api=mock`.
   - Suggestion review with the two separate approvals, edit, dismiss and restore, keyboard and live announcements. The measured sheet is drawn from `content.json` (a PDF in a frame cannot be anchored); its fit readout comes from the PDF report, with `page_limit` added server-side (one line in `application_review.py`).
   - **API gaps:** no route to undo an accepted claim (restore its backup) or to un-reject a claim; no `lines_spare` field (the UI converts the measured blank tail to lines in one module, `web/src/lib/sheetfit.ts`).

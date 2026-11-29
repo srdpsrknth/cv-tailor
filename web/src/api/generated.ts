@@ -170,10 +170,30 @@ export interface ClaimRejection {
   rejected: number[];
 }
 
+export interface ClaimRestoration {
+  restored: number[];
+}
+
 export interface ClaimSelection {
   numbers: number[];
   /** Confirmed wording per claim number. */
   edits?: Record<string, string> | null;
+}
+
+export interface ClaimUndo {
+  /** Suggestions set back to pending (every one added in the same write). */
+  reverted: number[];
+  restored_backup: string;
+  /** The profile as it was just before the undo; nothing is lost. */
+  safety_backup: string;
+  forced: boolean;
+}
+
+export interface ClaimUndoRequest {
+  /** File name of the profile backup written when the suggestion was accepted. */
+  backup: string;
+  /** Restore even though the profile changed since. Send true only after the user confirmed it. */
+  force?: boolean;
 }
 
 export interface Configuration {
@@ -296,6 +316,11 @@ export interface JobSourcesResponse {
   sources: string[];
 }
 
+export interface LayoutPreset {
+  id: string;
+  label: string;
+}
+
 export interface LayoutPreview {
   preview_id: string;
   pdf_url: string;
@@ -405,6 +430,16 @@ export interface RememberProfileRequest {
 export interface RememberProfileResponse {
   saved: boolean;
   warning?: string | null;
+}
+
+export interface RenderLimits {
+  bullet_chars: number;
+  cv_pages: number;
+  letter_pages: number;
+  letter_paragraphs: number;
+  letter_words_min: number;
+  letter_words_max: number;
+  layout_presets: LayoutPreset[];
 }
 
 export interface RenderRequest {
@@ -695,6 +730,18 @@ export interface Operations {
     request: ClaimDraftRequest;
     response: ClaimDraftOut;
   };
+  "restore_claim": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/restore";
+    request: never;
+    response: ClaimRestoration;
+  };
+  "undo_claim": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo";
+    request: ClaimUndoRequest;
+    response: ClaimUndo;
+  };
   "layout_preview": {
     method: "POST";
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/layout-preview";
@@ -724,6 +771,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/posting/provenance";
     request: PostingProvenance;
     response: PostingProvenance;
+  };
+  "render_limits": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/render/limits";
+    request: never;
+    response: RenderLimits;
   };
   "render_revisions": {
     method: "GET";

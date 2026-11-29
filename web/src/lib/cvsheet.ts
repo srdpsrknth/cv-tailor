@@ -9,6 +9,8 @@
  * ("PDF" view) and is what the fit readout measures.
  */
 
+import { bulletKey, standaloneKey, type EditKey } from './edits';
+
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -26,8 +28,15 @@ export type Block =
   | { kind: 'heading'; text: string }
   | { kind: 'role'; title: string; meta: string; anchor?: string }
   | { kind: 'label'; text: string; anchor?: string }
-  | { kind: 'bullet'; text: string; claim?: number; anchor?: string }
+  | { kind: 'bullet'; text: string; claim?: number; anchor?: string; edit?: EditHandle }
   | { kind: 'line'; label?: string; text: string; anchor?: string; added?: { claim: number; text: string }[] };
+
+/** What an editable bullet needs: its key, the saved wording and whether it was edited. */
+export interface EditHandle {
+  key: EditKey;
+  original: string;
+  edited: boolean;
+}
 
 /** One approved CV revision applied to the sheet: which claim, where, and the wording. */
 export interface RevisionInsert {
@@ -66,8 +75,22 @@ const TITLES: Record<string, string> = {
 };
 const DEFAULT_ORDER = ['experience', 'projects', 'education', 'certifications', 'skills', 'languages'];
 
-function applyInserts(texts: string[], anchor: string, inserts: RevisionInsert[]): { text: string; claim?: number }[] {
-  const out: { text: string; claim?: number }[] = texts.map((text) => ({ text }));
+type Item = { text: string; claim?: number; edit?: EditHandle };
+
+/** Non-empty bullets with the key of their place in `content.json` (indexes count the raw list). */
+function editable(raw: unknown, keyOf: (index: number) => EditKey, edits: Record<EditKey, string>): Item[] {
+  const items: Item[] = [];
+  list(raw).forEach((value, index) => {
+    const saved = str(value);
+    if (!saved) return;
+    const key = keyOf(index);
+    items.push({ text: edits[key] ?? saved, edit: { key, original: saved, edited: key in edits } });
+  });
+  return items;
+}
+
+function applyInserts(items: Item[], anchor: string, inserts: RevisionInsert[]): Item[] {
+  const out: Item[] = [...items];
   for (const ins of inserts.filter((i) => i.anchor === anchor)) {
     if (ins.replaceAt !== null && ins.replaceAt >= 0 && ins.replaceAt < out.length) out[ins.replaceAt] = { text: ins.text, claim: ins.claim };
     else out.push({ text: ins.text, claim: ins.claim });
@@ -75,7 +98,13 @@ function applyInserts(texts: string[], anchor: string, inserts: RevisionInsert[]
   return out;
 }
 
-export function buildSheet(content: unknown, snapshot: unknown, inserts: RevisionInsert[] = [], sectionOrder?: string[]): Block[] {
+export function buildSheet(
+  content: unknown,
+  snapshot: unknown,
+  inserts: RevisionInsert[] = [],
+  sectionOrder?: string[],
+  edits: Record<EditKey, string> = {},
+): Block[] {
   const cv = isObj(content) && isObj(content.cv) ? content.cv : {};
   const profile = isObj(snapshot) ? snapshot : {};
   const identity = isObj(profile.identity) ? profile.identity : {};
@@ -100,33 +129,40 @@ export function buildSheet(content: unknown, snapshot: unknown, inserts: Revisio
     const start = blocks.length;
     blocks.push({ kind: 'heading', text: title });
     if (section === 'experience') {
-      for (const role of list(cv.experience).filter(isObj)) {
+      for (const [roleIndex, role] of list(cv.experience).entries()) {
+        if (!isObj(role)) continue;
         const company = str(role.company);
         const source = profileExperience.find((e) => fold(str(e.company)) === fold(company));
         const place = source ? str(source.location) : '';
         const anchor = `exp:${fold(company)}`;
         blocks.push({ kind: 'role', title: `${str(role.role)}, ${company}`, meta: [place, range(str(role.start_date), str(role.end_date))].filter(Boolean).join(', '), anchor });
-        for (const b of applyInserts(list(role.bullets).map(str).filter(Boolean), anchor, inserts)) {
-          blocks.push({ kind: 'bullet', text: b.text, claim: b.claim });
+        for (const b of applyInserts(editable(role.bullets, (n) => bulletKey(roleIndex, n), edits), anchor, inserts)) {
+          blocks.push({ kind: 'bullet', text: b.text, claim: b.claim, edit: b.claim === undefined ? b.edit : undefined });
         }
-        for (const project of list(role.projects).filter(isObj)) {
+        for (const [projectIndex, project] of list(role.projects).entries()) {
+          if (!isObj(project)) continue;
           const pAnchor = `proj:${fold(company)}/${fold(str(project.name))}`;
           blocks.push({ kind: 'label', text: `Project: ${str(project.name)}`, anchor: pAnchor });
-          for (const b of applyInserts(list(project.bullets).map(str).filter(Boolean), pAnchor, inserts)) {
-            blocks.push({ kind: 'bullet', text: b.text, claim: b.claim });
+          for (const b of applyInserts(editable(project.bullets, (n) => bulletKey(roleIndex, n, projectIndex), edits), pAnchor, inserts)) {
+            blocks.push({ kind: 'bullet', text: b.text, claim: b.claim, edit: b.claim === undefined ? b.edit : undefined });
           }
         }
         const tech = source ? list(source.technologies).map(str).filter(Boolean) : [];
         if (tech.length) blocks.push({ kind: 'line', label: 'Technologies:', text: tech.join(', ') });
       }
     } else if (section === 'projects') {
-      for (const item of list(cv.standalone_projects)) {
+      for (const [projectIndex, item] of list(cv.standalone_projects).entries()) {
         const projectName = isObj(item) ? str(item.name) : str(item);
         const fromProfile = list(profile.standalone_projects).filter(isObj).find((p) => str(p.name) === projectName);
-        const bullets = isObj(item) ? list(item.bullets) : list(fromProfile?.bullets);
+        // Only a project whose bullets are saved in content.json can be edited; one named only
+        // (its bullets come from the profile) is shown as it is.
+        const own = isObj(item) && Array.isArray(item.bullets);
+        const bullets = editable(own ? item.bullets : fromProfile?.bullets, (n) => standaloneKey(projectIndex, n), own ? edits : {});
         const anchor = `sproj:${fold(projectName)}`;
         blocks.push({ kind: 'label', text: projectName, anchor });
-        for (const b of applyInserts(bullets.map(str).filter(Boolean), anchor, inserts)) blocks.push({ kind: 'bullet', text: b.text, claim: b.claim });
+        for (const b of applyInserts(bullets, anchor, inserts)) {
+          blocks.push({ kind: 'bullet', text: b.text, claim: b.claim, edit: own && b.claim === undefined ? b.edit : undefined });
+        }
       }
     } else if (section === 'education' && cv.include_education !== false) {
       for (const ed of list(profile.education).filter(isObj)) {

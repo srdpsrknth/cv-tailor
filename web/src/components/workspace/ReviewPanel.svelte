@@ -2,9 +2,11 @@
   import type { ApplicationDetail } from '../../api/generated';
   import { checks, cost, dateLabel, freshness, tailoring, usd } from '../../lib/reviewdata';
   import type { Fit } from '../../lib/sheetfit';
+  import type { WorkspaceStore } from '../../lib/workspace.svelte';
+  import Regenerate from './Regenerate.svelte';
 
   /** One read-only review view. Shown as a tab panel, or as an Inspector section at ≥1600px. */
-  let { which, detail, fit, compact = false }: { which: 'checks' | 'tailoring' | 'profile' | 'cost'; detail: ApplicationDetail; fit: Fit | null; compact?: boolean } = $props();
+  let { which, detail, fit, compact = false, store }: { which: 'checks' | 'tailoring' | 'profile' | 'cost'; detail: ApplicationDetail; fit: Fit | null; compact?: boolean; store?: WorkspaceStore } = $props();
 
   const list = $derived(which === 'checks' ? checks(detail, fit) : []);
   const changes = $derived(which === 'tailoring' ? tailoring(detail) : []);
@@ -49,7 +51,7 @@
         </li>
       {/each}
     </ul>
-    <p class="muted small">Regenerating with the current profile is a paid action and arrives with re-rendering (WP7).</p>
+    {#if store}<Regenerate {store} />{/if}
   </div>
 {:else if money}
   <table class="mini">

@@ -392,6 +392,7 @@
    "2026_CV_alex_sample_analytical_engineer.pdf": {
     "page_count": 2,
     "page_limit": 2,
+    "lines_spare": 37,
     "warnings": [],
     "bullet_lines": {
      "checked": 18,

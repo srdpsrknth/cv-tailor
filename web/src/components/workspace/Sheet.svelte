@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { keepsWithNext, type Block } from '../../lib/cvsheet';
+  import type { EditSession } from '../../lib/edits.svelte';
   import type { Fit } from '../../lib/sheetfit';
   import { SHEET } from '../../lib/zones';
+  import EditableItem from './EditableItem.svelte';
 
   export interface Mark {
     number: number;
@@ -26,6 +28,7 @@
     maxPages = 99,
     folioTotal = $bindable(1),
     onlaidout,
+    edit,
   }: {
     blocks: Block[];
     fit: Fit | null;
@@ -34,6 +37,8 @@
     maxPages?: number;
     folioTotal?: number;
     onlaidout?: () => void;
+    /** Manual editing (WP7). Without it the sheet is read-only. */
+    edit?: EditSession;
   } = $props();
 
   const PX_PER_PT = SHEET.width / 595.276;
@@ -89,7 +94,7 @@
   const visiblePages = $derived(pages.slice(0, maxPages));
 </script>
 
-{#snippet blockView(b: Block)}
+{#snippet blockView(b: Block, live: boolean)}
   {#if b.kind === 'name'}<div class="cv-name">{b.text}</div>
   {:else if b.kind === 'contact'}<div class="cv-contact">{b.text}</div>
   {:else if b.kind === 'para'}<div class="cv-p">{b.text}</div>
@@ -99,7 +104,11 @@
   {:else if b.kind === 'label'}
     <div class="cv-label" data-anchor={b.anchor}>{b.text}{@render markList(marksAt(b.anchor))}</div>
   {:else if b.kind === 'bullet'}
-    <div class="cv-b" class:rev={b.claim !== undefined}>{b.text}{@render markList(solidFor(b.claim))}</div>
+    {#if live && edit && b.edit}
+      <EditableItem session={edit} key={b.edit.key} text={b.text} original={b.edit.original}>{b.text}{@render markList(solidFor(b.claim))}</EditableItem>
+    {:else}
+      <div class="cv-b" class:rev={b.claim !== undefined}>{b.text}{@render markList(solidFor(b.claim))}</div>
+    {/if}
   {:else if b.kind === 'line'}
     <div class="cv-sk" data-anchor={b.anchor}>{#if b.label}<b>{b.label}</b>{' '}{/if}{b.text}{#each b.added ?? [] as a}<span class="rev">, {a.text}</span>{/each}{@render markList([...marksAt(b.anchor), ...(b.added ?? []).flatMap((a) => solidFor(a.claim))])}</div>
   {/if}
@@ -114,7 +123,7 @@
 <div class="sheet-vars" style={`--doc-px:${bodyPx}px; --pitch:${pitchPx}px; --pad:${padPx}px; --k:${k}`}>
   <!-- Off-screen copy at the fixed internal size, measured to paginate. -->
   <div class="measure-host" aria-hidden="true">
-    <div class="sheet"><div class="body" bind:this={measure}>{#each blocks as b, i (i)}{@render blockView(b)}{/each}</div></div>
+    <div class="sheet"><div class="body" bind:this={measure}>{#each blocks as b, i (i)}{@render blockView(b, false)}{/each}</div></div>
   </div>
 
   {#each visiblePages as page, p (p)}
@@ -122,7 +131,7 @@
     <div class="leaf" data-page={p + 1}>
       <div class="unit">
         <section class="sheet" aria-label={`CV page ${p + 1} of ${pages.length}`}>
-          <div class="body">{#each page as i (i)}{@render blockView(blocks[i])}{/each}</div>
+          <div class="body">{#each page as i (i)}{@render blockView(blocks[i], true)}{/each}</div>
           {#if last && spareLines > 0}
             <div class="spare" style={`height:${spareTailPx}px`} aria-hidden="true"><span>{spareLines} {spareLines === 1 ? 'line' : 'lines'} spare</span></div>
           {/if}

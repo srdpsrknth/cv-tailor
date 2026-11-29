@@ -15,6 +15,8 @@ import type {
   RevisionId,
   RunStarted,
 } from './generated';
+import { createEditEndpoints, type RunSubscription } from './edit';
+export type { RunSubscription } from './edit';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 /** The header every write must carry; the server refuses writes without it (CSRF guard). */
@@ -44,10 +46,6 @@ export interface HttpOptions {
   fetch?: typeof fetch;
   /** Factory for EventSource, replaceable in tests. */
   eventSource?: (url: string) => EventSource;
-}
-
-export interface RunSubscription {
-  close(): void;
 }
 
 /** The real client: the shell's `ApiClient` plus a generic request and run streaming. */
@@ -122,8 +120,19 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     edits: wording === null ? null : { [String(number)]: wording },
   });
 
+  const edit = createEditEndpoints(request, base);
+
   return {
     request,
+    renderLimits: edit.renderLimits,
+    renderSourceId: edit.renderSourceId,
+    renderRevision: edit.renderRevision,
+    renderRevisions: edit.renderRevisions,
+    renderRevisionUrl: edit.renderRevisionUrl,
+    restoreClaim: edit.restoreClaim,
+    getPosting: edit.getPosting,
+    estimateRun: edit.estimateRun,
+    runStatus: edit.runStatus,
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
@@ -143,13 +152,8 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     async rejectClaim(profileId, jobId, number) {
       await request<ClaimRejection>('POST', `${app(profileId, jobId)}/claims/reject`, { numbers: [number] });
     },
-    async undoClaim(_profileId, _jobId, _number, backup) {
-      // /api/v2 has no route that restores a claim's profile backup yet (WP5 gate notes).
-      throw new ApiError(
-        501,
-        'not_available',
-        `Undo is not available in the app yet. Your profile still has this entry; the backup ${backup} is kept beside your profile.`,
-      );
+    async undoClaim(profileId, jobId, number, backup, force = false) {
+      await edit.undoClaimRequest(profileId, jobId, number, backup, force);
     },
     claimCvOptions(profileId, jobId, number) {
       return request<ClaimCvOptions>('GET', `${app(profileId, jobId)}/claims/${number}/cv-options`);
