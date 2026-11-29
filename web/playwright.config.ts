@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-const PORT = 4173;
-const API_PORT = 8765;
+// Ports can be moved (CVTAILOR_E2E_PORT, CVTAILOR_E2E_API_PORT) so parallel worktrees do not collide.
+const PORT = Number(process.env.CVTAILOR_E2E_PORT ?? 4173);
+const API_PORT = Number(process.env.CVTAILOR_E2E_API_PORT ?? 8765);
 
 // The workspace tests run the real FastAPI app over a fresh synthetic store (web/tests/e2e/server).
 // Python: $CVTAILOR_PYTHON, else the repository's .venv, else python3 on PATH.
@@ -26,7 +27,15 @@ export default defineConfig({
     // The workspace against the real /api/v2. Tests share one store and change it, so they run in order.
     {
       name: 'workspace',
-      testMatch: /workspace-.*\.spec\.ts/,
+      testMatch: /workspace-(?!revise).*\.spec\.ts/,
+      fullyParallel: false,
+      use: { baseURL: `http://localhost:${API_PORT}/app/` },
+    },
+    // WP7 changes the profile and the claims, so it runs alone, after the read-mostly workspace specs.
+    {
+      name: 'workspace-edit',
+      testMatch: /workspace-revise\.spec\.ts/,
+      dependencies: ['workspace'],
       fullyParallel: false,
       use: { baseURL: `http://localhost:${API_PORT}/app/` },
     },

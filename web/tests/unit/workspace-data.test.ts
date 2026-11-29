@@ -19,10 +19,20 @@ describe('fit readout comes from the API', () => {
     expect(fitNote(fit)).toBe('37 lines spare on page 2');
   });
 
+  it('uses the server\'s lines_spare and does no conversion of its own', () => {
+    const changed = structuredClone(detail);
+    const name = Object.keys(changed.document_quality!)[0];
+    (changed.document_quality as Record<string, { lines_spare: number | null }>)[name].lines_spare = 5;
+    expect(readFit(changed)!.linesSpare).toBe(5);
+    (changed.document_quality as Record<string, { lines_spare: number | null }>)[name].lines_spare = null;
+    expect(readFit(changed)!.linesSpare).toBeNull(); // the blank tail alone is never converted
+  });
+
   it('reports over the limit without counting spare lines', () => {
     const over = structuredClone(detail);
     const name = Object.keys(over.document_quality!)[0];
-    (over.document_quality as Record<string, { page_count: number }>)[name].page_count = 3;
+    // The server reports no spare lines for a CV that is over its limit.
+    Object.assign((over.document_quality as Record<string, object>)[name], { page_count: 3, lines_spare: null });
     const fit = readFit(over)!;
     expect(fit.pass).toBe(false);
     expect(fit.linesSpare).toBeNull();

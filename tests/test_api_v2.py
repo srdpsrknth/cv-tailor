@@ -200,6 +200,10 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/sidecars"),
     ("GET", "/api/v2/job-sources"),
     ("POST", "/api/v2/profiles/{profile_id}/job-search"),
+    # WP7 (routes_workspace.py; tested in test_api_v2_workspace.py)
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/restore"),
+    ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/limits"),
 }
 
 

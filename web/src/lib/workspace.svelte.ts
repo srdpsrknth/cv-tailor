@@ -1,6 +1,8 @@
 import type { AnswerSheet, ApplicationDetail, Claim } from '../api/generated';
 import { ApiError } from '../api/http';
+import type { EditApi } from '../api/edit';
 import type { WorkspaceApi } from '../api/types';
+import { EditSession } from './edits.svelte';
 import { anchorFor, buildSheet, type Block, type RevisionInsert } from './cvsheet';
 import { readFit, type Fit } from './sheetfit';
 import {
@@ -47,10 +49,15 @@ export class WorkspaceStore {
   focus = $state<FocusRequest | null>(null);
 
   constructor(
-    private api: WorkspaceApi,
+    readonly api: WorkspaceApi & EditApi,
     readonly profileId: string,
     readonly jobId: string,
-  ) {}
+  ) {
+    this.edit = new EditSession(api, profileId, jobId, () => this.detail?.content, (message) => this.say(message));
+  }
+
+  /** Manual edits, re-rendering and saved versions (WP7). */
+  readonly edit: EditSession;
 
   fit: Fit | null = $derived(this.detail ? readFit(this.detail) : null);
 
@@ -59,7 +66,7 @@ export class WorkspaceStore {
     if (!detail) return [];
     const pdf = this.fit?.pdf;
     const quality = (pdf ? (detail.document_quality as Record<string, { layout?: { section_order?: string[] } }>)?.[pdf] : undefined) ?? undefined;
-    return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order);
+    return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order, this.edit.edits);
   });
 
   async load(): Promise<void> {
@@ -79,6 +86,7 @@ export class WorkspaceStore {
         pages: typeof r.pages === 'number' ? r.pages : null,
       }));
       this.cards = claims.map((claim) => initialCard(claim, this.revisions.find((r) => r.claim === claim.number)?.id ?? null));
+      void this.edit.load();
       void this.api.getAnswers(this.profileId, this.jobId).then(
         (sheet) => { this.answers = sheet; },
         () => { this.answers = null; },
@@ -104,6 +112,10 @@ export class WorkspaceStore {
 
   revisionUrl(revision: string): string {
     return this.api.revisionArtifactUrl(this.profileId, this.jobId, revision, 'PDF', true);
+  }
+
+  renderRevisionUrl(revision: string, name: string, inline = false): string {
+    return this.api.renderRevisionUrl(this.profileId, this.jobId, revision, name, inline);
   }
 
   artifactUrl(name: string, inline = false): string {
@@ -134,6 +146,25 @@ export class WorkspaceStore {
     void this.effect(number, before, after);
   }
 
+  /**
+   * Restoring a backup also removes every addition made after it. Read the server's claims again
+   * and show those cards as not reviewed, so no card claims a profile entry that is gone.
+   */
+  private async syncAfterUndo(except: number): Promise<void> {
+    try {
+      const fresh = await this.api.getClaims(this.profileId, this.jobId);
+      const saved = ['inprofile', 'undo-confirm', 'cv-loading', 'cvedit', 'cv-saving', 'incv'];
+      const gone = fresh.filter((c) => c.number !== except && c.status === 'pending' && saved.includes(this.card(c.number)?.phase ?? ''));
+      if (!gone.length) return;
+      this.claims = fresh;
+      this.cards = this.cards.map((c) => (gone.some((g) => g.number === c.number) ? initialCard(fresh.find((f) => f.number === c.number)!) : c));
+      const names = gone.map((g) => `S${g.number}`).join(', ');
+      this.say(`${names} ${gone.length === 1 ? 'was' : 'were'} also removed from your profile: ${gone.length === 1 ? 'it was' : 'they were'} added after that backup.`);
+    } catch {
+      // The profile is already restored; a reload shows the server's state.
+    }
+  }
+
   private async effect(number: number, before: CardState, after: CardState): Promise<void> {
     if (before.phase === after.phase) return;
     const claim = this.claim(number);
@@ -159,10 +190,16 @@ export class WorkspaceStore {
         case 'dismissed':
           if (before.phase === 'pending') await this.api.rejectClaim(p, j, number);
           break;
+        case 'pending':
+          // "Restore" must survive a reload, so the server records it. Other ways into
+          // pending (cancel, undo) already hold the server's state.
+          if (before.phase === 'dismissed') await this.api.restoreClaim(p, j, number);
+          break;
         case 'undoing':
-          await this.api.undoClaim(p, j, number, after.backup ?? '');
+          await this.api.undoClaim(p, j, number, after.backup ?? '', after.forceUndo);
           this.claims = this.claims.map((c) => (c.number === number ? { ...c, status: 'pending' } : c));
           this.dispatch(number, { type: 'undo-ok' });
+          void this.syncAfterUndo(number);
           break;
         case 'cv-loading': {
           const options = await this.api.claimCvOptions(p, j, number);
@@ -194,13 +231,23 @@ export class WorkspaceStore {
       const failed: Partial<Record<CardState['phase'], CardEvent>> = {
         planning: { type: 'plan-failed', message },
         accepting: { type: 'accept-failed', message },
-        undoing: { type: 'undo-failed', message },
+        undoing: {
+          type: 'undo-failed',
+          message: error instanceof ApiError && error.code === 'profile_changed'
+            ? `${message} Choose "Restore anyway" to go ahead, or Cancel to keep your profile as it is.`
+            : message,
+          needsForce: error instanceof ApiError && error.code === 'profile_changed',
+        },
         'cv-loading': { type: 'cv-failed', message },
         'cv-saving': { type: 'approve-failed', message },
       };
       const event = failed[after.phase];
       if (event) this.dispatch(number, event);
-      else if (after.phase === 'dismissed') {
+      else if (after.phase === 'pending' && before.phase === 'dismissed') {
+        // The restore was not recorded: show it dismissed again, and say why.
+        this.cards = this.cards.map((c) => (c.number === number ? { ...c, phase: 'dismissed', error: `Not restored: ${message}` } : c));
+        this.say(`S${number}: not restored. ${message}`);
+      } else if (after.phase === 'dismissed') {
         // The dismissal was not recorded: bring the card back and say why.
         this.dispatch(number, { type: 'restore' });
         this.cards = this.cards.map((c) => (c.number === number ? { ...c, error: `Not dismissed: ${message}` } : c));

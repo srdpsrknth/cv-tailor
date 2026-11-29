@@ -80,6 +80,28 @@ def count_pages(pdf_path) -> int:
     return len(PdfReader(str(pdf_path)).pages)
 
 
+def render_limits() -> dict:
+    """The limits and layout presets an editing UI shows, so it holds no copy of them.
+
+    ``bullet_chars`` is the longest CV bullet the claim review accepts; the page and word
+    figures are the targets the checks below warn about.
+    """
+    from renderers.cv_layout import PRESETS
+    from services.suggested_claims import MAX_BULLET_CHARS
+
+    low, high = COVER_LETTER_WORDS
+    return {
+        "bullet_chars": MAX_BULLET_CHARS,
+        "cv_pages": CV_PAGE_TARGET,
+        "letter_pages": 1,
+        "letter_paragraphs": COVER_LETTER_PARAGRAPHS,
+        "letter_words_min": low,
+        "letter_words_max": high,
+        "layout_presets": [{"id": "auto", "label": "Automatic"}]
+        + [{"id": p["name"], "label": p["name"].capitalize()} for p in PRESETS],
+    }
+
+
 # --- loading and parsing ----------------------------------------------------------------
 
 def load_content(content_path) -> dict:

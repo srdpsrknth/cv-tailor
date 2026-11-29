@@ -49,6 +49,8 @@ export interface CardState {
   plan: PlanView | null;
   /** File name of the profile backup written by the accept. */
   backup: string | null;
+  /** The profile changed since this was added: the user has been asked, and "Restore anyway" is on offer. */
+  forceUndo: boolean;
   cvOptions: { sourceId: string; entries: string[] } | null;
   cvDraft: string;
   /** Null until the user chooses; never pre-ticked. */
@@ -77,7 +79,7 @@ export type CardEvent =
   | { type: 'undo' }
   | { type: 'undo-go' }
   | { type: 'undo-ok' }
-  | { type: 'undo-failed'; message: string }
+  | { type: 'undo-failed'; message: string; /** The profile was edited since: ask before restoring anyway. */ needsForce?: boolean }
   | { type: 'use' }
   | { type: 'cv-ok'; sourceId: string; entries: string[] }
   | { type: 'cv-failed'; message: string }
@@ -109,6 +111,7 @@ export function initialCard(claim: Claim, revision: string | null = null): CardS
     draft: wording,
     plan: null,
     backup: accepted ? write?.backup ?? null : null,
+    forceUndo: false,
     cvOptions: null,
     cvDraft: wording,
     placement: null,
@@ -170,13 +173,16 @@ export function reduce(card: CardState, event: CardEvent, limits: Limits): CardS
     case 'restore':
       return phase === 'dismissed' ? { ...card, ...clear, phase: 'pending' } : card;
     case 'undo':
-      return phase === 'inprofile' ? { ...card, ...clear, phase: 'undo-confirm' } : card;
+      return phase === 'inprofile' ? { ...card, ...clear, phase: 'undo-confirm', forceUndo: false } : card;
     case 'undo-go':
       return phase === 'undo-confirm' ? { ...card, ...clear, phase: 'undoing' } : card;
     case 'undo-ok':
       return phase === 'undoing' ? { ...card, ...clear, phase: 'pending', backup: null } : card;
     case 'undo-failed':
-      return phase === 'undoing' ? { ...card, phase: 'inprofile', error: event.message, errorField: null } : card;
+      if (phase !== 'undoing') return card;
+      return event.needsForce
+        ? { ...card, phase: 'undo-confirm', forceUndo: true, error: event.message, errorField: null }
+        : { ...card, phase: 'inprofile', error: event.message, errorField: null };
     case 'use':
       return phase === 'inprofile' ? { ...card, ...clear, phase: 'cv-loading' } : card;
     case 'cv-ok':

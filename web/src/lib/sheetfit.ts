@@ -3,10 +3,9 @@
  * CV PDF (`GET …/applications/{job}?include_quality=true` → `document_quality[<cv pdf>]`).
  *
  * The page limit is the server's (`page_limit`). The pages, the measured blank tail and the
- * line pitch are the renderer's own measurements of the PDF (`layout`). This module only
- * converts the blank tail into whole lines of that pitch: it holds no limits. Until the API
- * returns `lines_spare` itself (reported in the WP5 gate notes), this is the one place that
- * conversion lives.
+ * line pitch are the renderer's own measurements of the PDF (`layout`), and `lines_spare` is the
+ * server's own count of whole body lines left on the last page. This module only reads them: it
+ * holds no limits and does no unit conversion (the blank tail is kept in points to draw the ruler).
  */
 import type { ApplicationDetail, Artifact } from '../api/generated';
 
@@ -22,7 +21,7 @@ export interface Fit {
   pdf: string;
   pages: number;
   limit: number | null;
-  /** Whole lines of the body pitch left on the last page; null when the PDF carries no layout data. */
+  /** Whole lines of the body pitch left on the last page, as the server counted them; null when it could not. */
   linesSpare: number | null;
   leadingPt: number | null;
   bodySizePt: number | null;
@@ -60,8 +59,7 @@ export function readFit(detail: ApplicationDetail): Fit | null {
         blankTailPt: (num(p.blank_tail_mm) ?? 0) * PT_PER_MM,
       }))
     : [];
-  const last = perPage[perPage.length - 1];
-  const linesSpare = leading && last && pages <= (limit ?? pages) ? Math.floor(last.blankTailPt / leading + 1e-6) : null;
+  const linesSpare = num(report.lines_spare);
   const warnings = [
     ...(Array.isArray(report.warnings) ? (report.warnings as unknown[]).map(String) : []),
     ...(Array.isArray(layout?.warnings) ? (layout!.warnings as unknown[]).map(String) : []),

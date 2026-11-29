@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { counterLabel, counterState } from '../../lib/counter';
+  import { counterLabel, counterState, type CountUnit } from '../../lib/counter';
 
   /**
    * The one character counter (ACCEPTANCE.md): visible "N / limit, over by N", plus a polite
    * status that speaks only after typing pauses. The limit always comes from the API.
    */
-  let { text, limit, id }: { text: string; limit: number; id: string } = $props();
+  let { text, limit, id, unit = 'characters' }: { text: string; limit: number; id: string; unit?: CountUnit } = $props();
 
-  const measured = $derived(counterState(text, limit));
+  const measured = $derived(counterState(text, limit, unit));
   const label = $derived(counterLabel(measured));
   let spoken = $state('');
   let first = true;

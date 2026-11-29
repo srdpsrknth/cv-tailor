@@ -39,6 +39,7 @@ import type {
   ClaimCvOptions,
   ClaimCvRevisions,
 } from './generated';
+import type { EditApi } from './edit';
 
 /**
  * The application library and workspace (WP5). Every limit, label and measurement the
@@ -54,8 +55,12 @@ export interface WorkspaceApi {
   /** Writes the profile, after a backup. Never touches a document. */
   acceptClaim(profileId: string, jobId: string, number: number, wording: string | null): Promise<ClaimAcceptance>;
   rejectClaim(profileId: string, jobId: string, number: number): Promise<void>;
-  /** Restore the profile backup taken when this claim was accepted. Not in /api/v2 yet: rejects with 501. */
-  undoClaim(profileId: string, jobId: string, number: number, backup: string): Promise<void>;
+  /**
+   * Restore the profile backup taken when this claim was accepted. Rejects with code
+   * `profile_changed` (409) when the profile was edited since; send `force` only after the
+   * user confirmed losing those edits.
+   */
+  undoClaim(profileId: string, jobId: string, number: number, backup: string, force?: boolean): Promise<void>;
   claimCvOptions(profileId: string, jobId: string, number: number): Promise<ClaimCvOptions>;
   /** Approve wording and save a new CV revision. Returns the revision id. */
   saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string }): Promise<string>;
@@ -79,4 +84,4 @@ export interface ShellApi {
 }
 
 /** The full client the app runs on: the shell plus the workspace. */
-export interface ApiClient extends ShellApi, WorkspaceApi {}
+export interface ApiClient extends ShellApi, WorkspaceApi, EditApi {}

@@ -44,18 +44,18 @@ LETTER = [
     "hand-written SQL jobs to a tested dbt project is the work I have done for the last two years. "
     "At Northwind Analytics GmbH I own the batch pipelines from ingestion through warehouse "
     "transformations to the datasets that reporting reads, and I would like to bring that to a team "
-    "where attribution is the core product rather than a side report.",
+    "where attribution is the core product rather than a side report. I enjoy working with analysts and engineers on a shared set of definitions, and I would bring the same care for documentation and review to your team from the first week.",
     "In my current role I documented reusable SQL models across the landing and aggregated layers, "
     "so that business logic lives in one place instead of in each dashboard. I also rebuilt our "
     "traffic-source attribution with incremental enrichment pipelines and validated the new model "
-    "against production output with controlled backfills before anyone relied on it.",
+    "against production output with controlled backfills before anyone relied on it. Each change went through review so that colleagues could follow the reasoning.",
     "Before that, at Contoso Metrics, I built reporting models across marketing and revenue and "
     "replaced manual refreshes with scheduled ones. That taught me to write definitions that analysts "
     "can read and question, which matters when a model's numbers are quoted in planning meetings and "
-    "budget reviews with people who never open the SQL.",
+    "budget reviews with people who never open the SQL. I also learned to ask stakeholders what decision a number supports before writing any query for them.",
     "I would welcome the chance to discuss how I could help Nordwind's modelling layer grow with its "
     "brands. I am based in Germany and can start after a one-month notice period. Thank you for your "
-    "time and for considering my application.",
+    "time and for considering my application. I look forward to hearing from you and to learning more about the team's priorities for the coming year.",
 ]
 
 CLAIMS = [

@@ -663,6 +663,26 @@ def reject_claims(config, profile_id, job_id, numbers):
     return reject_suggestions(_claims_content(config, profile_id, job_id), list(numbers))
 
 
+def restore_claims(config, profile_id, job_id, numbers):
+    """Bring rejected suggestions back to pending ("un-dismiss"). The profile is not touched."""
+    from services.claim_acceptance import restore_suggestions
+
+    return restore_suggestions(_claims_content(config, profile_id, job_id), list(numbers))
+
+
+def undo_claim(config, profile_id, job_id, number, backup, *, force=False):
+    """Restore the profile backup written when a suggestion was accepted (backup first, atomic).
+
+    Raises ``ProfileChangedError`` when the profile was edited since, unless ``force``.
+    """
+    from services.claim_acceptance import undo_accepted_suggestion
+
+    return undo_accepted_suggestion(
+        _claims_content(config, profile_id, job_id), config.store.profile_path(profile_id),
+        number, backup, expected_profile_id=profile_id, force=force,
+    ).as_dict()
+
+
 def draft_claim(config, profile_id, job_id, number, notes):
     from services.claim_drafting import draft_claim_wording
     from services.provider import build_provider
@@ -872,6 +892,13 @@ def render_revision(config, profile_id, job_id, *, edits=None, layout_preset="au
         base_revision=base_revision, expected_source_id=expected_source_id,
         enforce_limits=enforce_limits,
     )
+
+
+def render_limits() -> dict:
+    """Page, word and bullet limits and the density presets an editing screen shows."""
+    from services.application_render import render_limits as limits
+
+    return limits()
 
 
 def render_revisions(config, profile_id, job_id) -> List[dict]:

@@ -2,6 +2,7 @@ import scenarios from './fixtures/scenarios.json';
 import status from './fixtures/status.json';
 import workspace from './fixtures/workspace.json';
 import type { ApplicationDetail, ApplicationSummary, Claim, ClaimAcceptance } from './generated';
+import { createEditMock } from './edit-mock';
 import { ApiError } from './http';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
@@ -16,6 +17,10 @@ export interface MockOptions {
   failRemember?: boolean;
   /** Claim numbers whose accept fails, to exercise the error path. */
   failAccept?: number[];
+  /** Undo reports that the profile changed since (409) until it is sent with `force`. */
+  undoNeedsForce?: boolean;
+  /** The regeneration estimate rejects. */
+  failEstimate?: boolean;
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -75,11 +80,21 @@ function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
       const claim = find(n);
       if (claim.status !== 'accepted') claim.status = 'rejected';
     },
-    async undoClaim(_p: string, _j: string, n: number) {
+    async undoClaim(_p: string, _j: string, n: number, _backup?: string, force = false) {
       await wait();
+      if (options.undoNeedsForce && !force) {
+        throw new ApiError(409, 'profile_changed', 'Your profile has changed since this was added. Restoring the backup would remove those edits.');
+      }
       const claim = find(n);
       claim.status = 'pending';
       delete claim.write;
+    },
+    async restoreClaim(_p: string, _j: string, n: number) {
+      await wait();
+      const claim = find(n);
+      if (claim.status !== 'rejected') return [];
+      claim.status = 'pending';
+      return [n];
     },
     async claimCvOptions(_p: string, _j: string, n: number) {
       await wait();
@@ -131,6 +146,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
 
   return {
     ...createWorkspaceMock(options, wait),
+    ...createEditMock(options, wait),
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

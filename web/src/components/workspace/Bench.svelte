@@ -20,7 +20,9 @@
     type Zone,
   } from '../../lib/zones';
   import LetterSheet from './LetterSheet.svelte';
+  import RenderBar from './RenderBar.svelte';
   import ReviewPanel from './ReviewPanel.svelte';
+  import Versions from './Versions.svelte';
   import Sheet, { type Mark } from './Sheet.svelte';
   import SuggestionsList from './SuggestionsList.svelte';
 
@@ -79,8 +81,22 @@
   ];
 
   const pdfSrc = $derived(
-    pdfVersion === 'original' ? (fit ? store.artifactUrl(fit.pdf, true) : null) : store.revisionUrl(pdfVersion),
+    pdfVersion === 'original'
+      ? fit ? store.artifactUrl(fit.pdf, true) : null
+      : pdfVersion.startsWith('render:') ? renderPdfUrl(pdfVersion.slice(7)) : store.revisionUrl(pdfVersion),
   );
+  /** The CV PDF of a re-rendered version (the one that is not the cover letter). */
+  function renderPdfUrl(id: string): string | null {
+    const names = store.edit.revisions.find((r) => r.id === id)?.artifacts ?? [];
+    const name = names.find((n) => n.endsWith('.pdf') && !/cover_letter/i.test(n));
+    return name ? store.renderRevisionUrl(id, name, true) : null;
+  }
+
+  /** Preview a saved version in the PDF view; null is the original draft. */
+  function previewVersion(id: string | null): void {
+    pdfVersion = id === null ? 'original' : `render:${id}`;
+    show = 'pdf';
+  }
   const wordFiles = $derived((detail.artifacts ?? []).filter((a) => a.kind === 'docx'));
 
   // Pass/fail is announced only when it changes, not on load.
@@ -176,7 +192,7 @@
       {#each tabs as t (t.id)}
         <div class="pane" role="tabpanel" id={`rv-panel-${t.id}`} aria-labelledby={`rv-tab-${t.id}`} hidden={side !== t.id}>
           {#if t.id === 'additions'}<SuggestionsList {store} pageLimit={fit?.limit ?? null} />
-          {:else}<ReviewPanel which={t.id} {detail} {fit} />{/if}
+          {:else}<ReviewPanel which={t.id} {detail} {fit} {store} />{/if}
         </div>
       {/each}
     {/if}
@@ -208,10 +224,11 @@
             </select>
           </label>
           <span class="vh" id="view-help">Only layouts that fit this window are offered.</span>
-        {:else if show === 'pdf' && store.revisions.length}
+        {:else if show === 'pdf' && (store.revisions.length || store.edit.revisions.length)}
           <label class="field-inline">Version
             <select bind:value={pdfVersion}>
               <option value="original">Original draft</option>
+              {#each store.edit.revisions as r (r.id)}<option value={`render:${r.id}`}>{store.edit.versionLabel(r)}</option>{/each}
               {#each store.revisions as r (r.id)}<option value={r.id}>Revision with S{r.claim}</option>{/each}
             </select>
           </label>
@@ -220,11 +237,14 @@
     </div>
     <p class="vh" aria-live="polite">{fitSpoken}</p>
 
+    <RenderBar {store} onpreview={previewVersion} />
+    <Versions {store} onpreview={previewVersion} />
+
     {#if show === 'sheet'}
-      <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Fit figures are measured on the rendered PDF.</p>
+      <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Select a bullet to edit it. Fit figures are measured on the rendered PDF.</p>
       <div class="pages" data-view={view} style={`--k:${k}`}>
-        <Sheet blocks={store.blocks} {fit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} />
-        {#if view === 'cvletter'}<LetterSheet content={detail.content} snapshot={detail.snapshot} {k} />{/if}
+        <Sheet blocks={store.blocks} {fit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} edit={store.edit} />
+        {#if view === 'cvletter'}<LetterSheet content={detail.content} snapshot={detail.snapshot} {k} edit={store.edit} />{/if}
       </div>
     {:else if show === 'pdf'}
       {#if pdfSrc}
@@ -251,7 +271,7 @@
     <aside class="inspector" aria-label="Inspector">
       <section class="insp-sec"><h2>Checks</h2><div class="pane"><ReviewPanel which="checks" {detail} {fit} compact /></div></section>
       <section class="insp-sec"><h2>Tailoring: how this CV differs from your profile</h2><div class="pane"><ReviewPanel which="tailoring" {detail} {fit} compact /></div></section>
-      <section class="insp-sec"><h2>Profile changes</h2><div class="pane"><ReviewPanel which="profile" {detail} {fit} compact /></div></section>
+      <section class="insp-sec"><h2>Profile changes</h2><div class="pane"><ReviewPanel which="profile" {detail} {fit} compact {store} /></div></section>
       <section class="insp-sec"><h2>Cost and model</h2><div class="pane"><ReviewPanel which="cost" {detail} {fit} compact /></div></section>
     </aside>
   {/if}

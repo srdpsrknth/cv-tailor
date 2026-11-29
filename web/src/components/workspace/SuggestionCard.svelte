@@ -132,10 +132,10 @@
         </div>
       {:else if card.phase === 'undo-confirm' || card.phase === 'undoing'}
         <div class="confirm" role="group" tabindex="-1" data-group aria-labelledby={ids.lead} aria-describedby={ids.desc}>
-          <p id={ids.desc}><b id={ids.lead}>Undo adds back the profile from before {s}.</b> It restores <span class="num">{card.backup ?? 'the backup'}</span>. Any profile edits made after that backup are lost. Documents and CV revisions do not change.</p>
+          <p id={ids.desc}><b id={ids.lead}>Undo adds back the profile from before {s}.</b> It restores <span class="num">{card.backup ?? 'the backup'}</span>. Any profile edits made after that backup are lost, including suggestions added after this one. Your current profile is saved as a new backup first. Documents and CV revisions do not change.</p>
           {#if card.error}<p class="err" id={ids.err}>{card.error}</p>{/if}
           <div class="acts">
-            <button class="btn primary" data-act="undo-go" disabled={busy} onclick={() => send({ type: 'undo-go' })}>{card.phase === 'undoing' ? 'Restoring backup' : 'Restore backup'}</button>
+            <button class="btn primary" data-act="undo-go" disabled={busy} onclick={() => send({ type: 'undo-go' })}>{card.phase === 'undoing' ? 'Restoring backup' : card.forceUndo ? 'Restore anyway' : 'Restore backup'}</button>
             <button class="btn quiet" data-act="cancel" disabled={busy} onclick={() => send({ type: 'cancel' })}>Cancel</button>
           </div>
         </div>
