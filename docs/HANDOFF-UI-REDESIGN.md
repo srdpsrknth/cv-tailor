@@ -2,13 +2,15 @@
 
 Read this first to resume the UI redesign on any device or with any coding assistant (Claude Code, another LLM, or a person). It is self-contained. Everything it references is tracked on the branch.
 
-## Where things stand (2026-11-28)
+## Where things stand (2026-11-29)
 
 - **Branch:** `ui/redesign` on GitHub (`origin/ui/redesign`), cut from `refactor/architecture-v2`. `master` is untouched.
 - **Approved by the owner on 2026-11-28:** [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md).
-- **Done:** research, three visual directions, the owner's choice and its revisions (Bench v4), the design system, tokens, the ADR and the build plan.
-- **Not started:** any code. Streamlit is unchanged and remains the working UI.
-- **Next step:** wave 1 of the build plan, which waits on the owner's go-ahead.
+- **Wave 1 is merged** (WP0 bridge consolidation and render service; WP1 progress, cancel and estimate; WP2 profile edits; WP4 web shell at `/app/`). The full suite passes. See [PROJECT_STATE](PROJECT_STATE.md#current-work) for details.
+- **Next step:** wave 2, which waits on the owner's go-ahead.
+  - **WP3:** the `/api/v2` router, run on the strongest model. It needs the new bridge functions from WP0, WP1 and WP2.
+  - **WP5:** the workspace spike and Svelte go/no-go gate.
+- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It uses a mock API until WP3 lands.
 
 ## Read in this order
 
@@ -48,7 +50,7 @@ git clone https://github.com/srdpsrknth/cv-tailor.git
 cd cv-tailor && git switch ui/redesign
 ```
 
-Then follow [MAC_SETUP](MAC_SETUP.md) or [DEVELOPMENT](DEVELOPMENT.md) for the Python environment. Point `CVTAILOR_STORE` at your private store, or use a disposable synthetic store for development. Node is needed only from WP4 onward; the version will be pinned in `web/.nvmrc`.
+Then follow [MAC_SETUP](MAC_SETUP.md) or [DEVELOPMENT](DEVELOPMENT.md) for the Python environment. Point `CVTAILOR_STORE` at your private store, or use a disposable synthetic store for development. Node is needed only to change the frontend (version pinned in `web/.nvmrc`; run `npm ci` in `web/`). The built `web/dist` is committed, so running the app needs Python only.
 
 Check the baseline before you change anything:
 
@@ -70,7 +72,7 @@ python -m pytest -q -m "not requires_latex"
 
 > You are implementing WP`<N>` of `docs/UI_REDESIGN_PLAN.md` on a worktree branch `ui/wp<N>-<slug>` cut from `ui/redesign`. Read `AGENTS.md`, `docs/HANDOFF-UI-REDESIGN.md`, ADR 0031 and the WP`<N>` row (its "depends on" and "done when" columns). Touch only the files that WP owns. Use synthetic data and a temporary `CVTAILOR_STORE`; make no paid calls. Add regression tests and run `python -m pytest -q`. Report what passed, failed and was not run. Do not commit, push or merge without the owner's explicit approval.
 
-### Wave 1 (can start in parallel once the owner says go)
+### Wave 1 (done, merged 2026-11-29)
 
 | WP | Session brief focus | Model |
 |---|---|---|

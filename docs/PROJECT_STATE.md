@@ -15,15 +15,15 @@
   - Svelte 5 served by FastAPI, with a version 1 scope
   - the UI labels "Suggested additions", "Profile changes", "Cost and model" and "Tailoring"
 
-  [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md) are **Approved** (2026-11-28). The [design system](design/DESIGN_SYSTEM.md) is written. No code has changed yet, and Streamlit is unchanged. **Next:** wave 1 of the build plan, which waits on the owner's go-ahead. To resume on another device or with another model, read the [handoff](HANDOFF-UI-REDESIGN.md).
+  [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md) are **Approved** (2026-11-28). To resume on another device or with another model, read the [handoff](HANDOFF-UI-REDESIGN.md).
 
-- **WP1 (generation progress, cancel and estimate)** is implemented in worktree branch `claude/wp1-progress-7a3e02`, uncommitted, and awaits owner review. It adds:
-  - structured progress events alongside the unchanged `status_callback` strings
-  - a cooperative cancel, checked before each paid call
-  - `estimate_generation` and `would_hit_cache` in `services/generation_estimate.py`
-  - additive functions in the bridge
-
-  Cache keys are pinned byte-identical to the pre-WP1 formula, and the CLI is untouched. Offline tests: 33 new; the full suite gave 1,826 passed, 3 skipped (macOS, 2026-11-29).
+- **Wave 1 is merged into `ui/redesign`** (2026-11-29, owner-approved). Streamlit and the CLI behave as before.
+  - **WP0:** the answers-editor, layout-preview and word-diff logic has moved into services and the bridge. `services/application_render` re-renders an edited CV as a new revision, never overwriting.
+  - **WP1:** structured progress events, a cancel checked before each paid call, `estimate_generation` and `would_hit_cache`. Cache keys are pinned byte-identical.
+  - **WP2:** `services/profile_edit`, with a dry-run plan, validation, backup, atomic write and rollback.
+  - **WP4:** the `web/` Svelte shell, served at `/app/` with committed `web/dist`, running against a mock API. CI checks types, unit tests, Playwright from 360 to 5120px, and that the build is current.
+  - **Verification on macOS:** the combined full suite gave 1,922 passed, 3 skipped (LaTeX included). Web checks: `npm run check` clean, 35 unit tests, `check:dist` current.
+  - **Next:** wave 2. WP3 builds the `/api/v2` router over the bridge, then WP5, the workspace spike and Svelte go/no-go gate. Both wait on the owner's go-ahead.
 
 ## Verification
 
