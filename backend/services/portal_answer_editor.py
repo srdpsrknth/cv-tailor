@@ -16,13 +16,18 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from models.portal_answers import AnswerEdit, AnswerQuestion, PublicAnswerSource
+from models.portal_answers import AnswerEdit, AnswerQuestion, AnswerSheet, PublicAnswerSource
 from models.profile import Profile
 from services.portal_answers import MAX_QUESTIONS
 
+#: Most public sources one answer sheet may hold (the model's own list limit).
+MAX_PUBLIC_SOURCES = next(
+    meta.max_length for meta in AnswerSheet.model_fields["public_sources"].metadata if hasattr(meta, "max_length")
+)
+
 __all__ = [
     "AnswerEditorError", "MAX_QUESTIONS", "add_public_source", "can_use_snapshot",
-    "draft_selected_answers", "load_editor", "new_question_id", "parse_confirmed_facts",
+    "draft_selected_answers", "MAX_PUBLIC_SOURCES", "load_editor", "new_question_id", "parse_confirmed_facts",
     "save_editor", "split_pasted_questions",
 ]
 

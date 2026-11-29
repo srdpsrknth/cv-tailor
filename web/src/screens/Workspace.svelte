@@ -1,7 +1,9 @@
 <script lang="ts">
   import { getContext, onMount } from 'svelte';
   import type { EditApi } from '../api/edit';
+  import type { AnswersApi } from '../api/answers';
   import type { WorkspaceApi } from '../api/types';
+  import AnswersView from '../components/answers/AnswersView.svelte';
   import Bench from '../components/workspace/Bench.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
   import RenderBar from '../components/workspace/RenderBar.svelte';
@@ -13,7 +15,7 @@
   import { WorkspaceStore } from '../lib/workspace.svelte';
   import { pageScale, zoneFor } from '../lib/zones';
 
-  let { api, profileId, jobId }: { api: WorkspaceApi & EditApi; profileId: string; jobId: string } = $props();
+  let { api, profileId, jobId }: { api: WorkspaceApi & EditApi & AnswersApi; profileId: string; jobId: string } = $props();
 
   const candidates = getContext<CandidateStore>('candidates');
   // The screen is keyed on candidate and job, so these never change for one store.
@@ -22,6 +24,8 @@
 
   type Doc = 'cv' | 'letter' | 'answers' | 'cost';
   let doc = $state<Doc>('cv');
+  let answersOpened = $state(false);
+  $effect(() => { if (doc === 'answers') answersOpened = true; });
   let width = $state(0);
   let letterWidth = $state(0);
   const zone = $derived(zoneFor(width));
@@ -45,7 +49,8 @@
   const money = $derived(detail ? cost(detail) : null);
 
   onMount(() => {
-    void store.load();
+    // An "Answers only" application has no CV or letter: it opens on the portal answers (WP9).
+    void store.load().then(() => { if (store.detail?.status === 'Answers only') doc = 'answers'; });
     // Unsaved wording in an open editor makes a candidate switch ask first (ADR 0022).
     return candidates.registerDirtyCheck(() =>
       store.edit.dirty || store.edit.active !== null ||
@@ -116,22 +121,8 @@
     </div>
 
     <div id="doc-panel-answers" role="tabpanel" aria-labelledby="doc-tab-answers" hidden={doc !== 'answers'}>
-      {#if doc === 'answers'}
-        <div class="readonly-doc">
-          {#if store.answers && store.answers.questions.length}
-            <p class="muted lede">Answers saved with this application. Copy each into the portal. Editing and drafting arrive with WP9.</p>
-            {#each store.answers.questions as q (q.id)}
-              <div class="qa">
-                <div class="q">{q.text}</div>
-                {#if q.manual_only}<div class="manual"><b>Enter manually.</b> CV Tailor does not draft salary, availability or authorization answers.</div>{/if}
-                <p class="answer">{q.answer || 'No answer saved yet.'}</p>
-              </div>
-            {/each}
-          {:else}
-            <p class="muted">No portal questions are saved for this application. Adding questions and drafting answers arrive with WP9.</p>
-          {/if}
-        </div>
-      {/if}
+      <!-- Mounted on first visit and kept, so unsaved answers survive a tab switch (WP9). -->
+      {#if answersOpened}<AnswersView {api} {profileId} {jobId} />{/if}
     </div>
 
     <div id="doc-panel-cost" role="tabpanel" aria-labelledby="doc-tab-cost" hidden={doc !== 'cost'}>

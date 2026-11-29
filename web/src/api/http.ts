@@ -19,6 +19,7 @@ import type {
 import { createEditEndpoints, type RunSubscription } from './edit';
 export type { RunSubscription } from './edit';
 import { newAppHttp } from './newapp';
+import { answersHttp } from './answers';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 /** The header every write must carry; the server refuses writes without it (CSRF guard). */
@@ -136,6 +137,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     estimateRun: edit.estimateRun,
     runStatus: edit.runStatus,
     ...newAppHttp(request),
+    ...answersHttp(request),
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);

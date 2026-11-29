@@ -31,6 +31,7 @@ export interface StatusLine {
 }
 
 import type { NewAppApi } from './newapp';
+import type { AnswersApi } from './answers';
 import type {
   AnswerSheet,
   ApplicationDetail,
@@ -85,4 +86,4 @@ export interface ShellApi {
 }
 
 /** The full client the app runs on: the shell plus the workspace. */
-export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi {}
+export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi, AnswersApi {}

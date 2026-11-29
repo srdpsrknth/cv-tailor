@@ -1,11 +1,15 @@
-"""A stub for the paid generation run, used only by the New application end-to-end tests.
+"""Stand-ins for paid model calls in the e2e server. **No provider key is used and no network
+call is made.** Two independent stubs, installed by ``serve.py``:
 
-``install()`` replaces ``bridge.run_generation_with_progress`` with a scripted run that emits
-WP1's progress events, honours the cancel token between stages, and writes the manifest a
-real run leaves, so the spend endpoint has something to read. **No provider is built and no
-network call is made**; the real estimate, cache check and API routes around it stay real.
+``install_answers_provider()`` (every e2e server, WP9) replaces ``services.provider.build_provider``.
+The stub answers the portal-answers prompt from the questions inside it: a question that mentions
+relocation gets "needs facts", every other one gets a short draft that cites the posting.
 
-The posting text picks the ending (an unmarked posting finishes):
+``install_generation_run()`` (``--newapp`` only, WP6) replaces ``bridge.run_generation_with_progress``
+with a scripted run that emits WP1's progress events, honours the cancel token between stages, and
+writes the manifest a real run leaves, so the spend endpoint has something to read. The real
+estimate, cache check and API routes around it stay real. The posting text picks the ending (an
+unmarked posting finishes):
   SLOW-RUN      each stage takes 1.5 s, so a test can cancel or reload mid-run
   FAIL-RUN      the cover letter fails validation; no drafts kept
   CAP-REACHED   a budget error at the cover letter; drafts kept
@@ -99,5 +103,30 @@ def stub_run(config, profile_id, job_description, *, on_event=None, cancel_token
     return outcome
 
 
-def install() -> None:
+def install_generation_run() -> None:
+    """Script the paid generation run (New application tests, ``--newapp``)."""
     bridge.run_generation_with_progress = stub_run
+
+
+def install_answers_provider() -> None:
+    """Answer the portal-answers prompt with canned text (every e2e server)."""
+    from services import provider as provider_module
+
+    class Stub(provider_module.Provider):
+        name = "openrouter"
+
+        def generate(self, prompt, *, schema=None, max_tokens=None, model=None):
+            payload = json.loads(prompt.rsplit("\n", 1)[1])
+            answers = []
+            for question in payload["questions"]:
+                if "relocat" in question["text"].lower():
+                    answers.append({"question_id": question["id"], "text": "",
+                                    "evidence_ids": [], "missing_facts": ["Where you would relocate from"]})
+                else:
+                    answers.append({"question_id": question["id"],
+                                    "text": f"Stub draft: I own the dbt project work that this question asks about.",
+                                    "evidence_ids": ["posting"], "missing_facts": []})
+            return provider_module.ProviderResponse(
+                json.dumps({"answers": answers}), 400, 120, reported_cost_usd=0.0021, reported_model="stub")
+
+    provider_module.build_provider = lambda config, api_key=None: Stub()

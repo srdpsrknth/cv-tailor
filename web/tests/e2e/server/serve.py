@@ -46,12 +46,12 @@ def main() -> None:
 
     import uvicorn
     import main as backend
+    import stub_provider
 
+    stub_provider.install_answers_provider()  # drafting returns canned text; no key, no cost
     if args.newapp:
         os.environ["CVTAILOR_MAX_COST_USD"] = "2"
-        import stub_provider
-
-        stub_provider.install()  # no provider is ever built: the run is scripted
+        stub_provider.install_generation_run()  # no provider is ever built: the run is scripted
     from web_ui import mount_web_ui
 
     # Serve the freshly built UI instead of the committed web/dist.

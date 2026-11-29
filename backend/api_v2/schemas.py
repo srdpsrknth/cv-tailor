@@ -450,6 +450,7 @@ class AnswerSheet(BaseModel):
     revision: Optional[str] = None
     warnings: List[str]
     max_questions: int
+    max_public_sources: int
 
 
 class AnswersDraftRequest(BaseModel):

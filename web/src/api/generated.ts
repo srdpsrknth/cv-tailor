@@ -20,6 +20,7 @@ export interface AnswerSheet {
   revision?: string | null;
   warnings: string[];
   max_questions: number;
+  max_public_sources: number;
 }
 
 export interface AnswersDraft {
@@ -35,6 +36,19 @@ export interface AnswersDraftRequest {
   public_sources?: PublicSource[];
   use_current_profile?: boolean;
   confirm_paid?: boolean;
+}
+
+export interface AnswersEstimate {
+  questions: number;
+  to_draft: number;
+  manual: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd?: number | null;
+  priced: boolean;
+  model: string;
+  cost_cap_usd?: number | null;
+  problems: string[];
 }
 
 export interface AnswersSaveRequest {
@@ -730,6 +744,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/draft";
     request: AnswersDraftRequest;
     response: AnswersDraft;
+  };
+  "estimate_answers": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/estimate";
+    request: AnswersDraftRequest;
+    response: AnswersEstimate;
   };
   "application_artifacts": {
     method: "GET";
