@@ -136,6 +136,10 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | POST | `/api/v2/answers/split-questions`, `/api/v2/answers/public-source` | `answers_split_pasted`, `answers_add_source` | Pure helpers |
 | POST | `{p}/edits/plan`, `{p}/edits/apply` | `plan_profile_edit`, `apply_profile_edit` | Apply: 409 if `expected_base_sha256` is stale |
 | GET | `{p}/sidecars` | `profile_sidecar_status` | Never returns the files' text |
+| GET | `{p}/sections` | `load_profile` | CV section order, hidden sections, the default order and every name `cv_hidden_sections` accepts (WP10, `routes_profile.py`) |
+| GET | `/api/v2/settings` | `Config`, `price_freshness` | Provider, models, key state (`present`/`missing` and the variable's name), cost cap, price freshness. Never a key (WP10) |
+| POST | `/api/v2/settings/verify-key` | `doctor.check_api_key(verify=True)` | Free. Contacts the provider's key-metadata endpoint, generates nothing. `{state: verified|failed|missing, detail, fix, limit_remaining_usd}`; the key is scrubbed from every string (WP10) |
+| GET | `/api/v2/setup/checks` | `doctor` checks | The doctor's local checks plus fonts and LibreOffice, each with a `fix` hint; no profile check, and the key is not verified (WP10) |
 | GET | `/api/v2/job-sources` | `source_coverage` | |
 | POST | `{p}/job-search` | `search_from_fields` | Free; `limit: null` uses the service default |
 

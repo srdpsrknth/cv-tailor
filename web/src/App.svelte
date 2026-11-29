@@ -12,6 +12,7 @@
   import { Router } from './lib/router.svelte';
   import { runSpend } from './lib/runspend.svelte';
   import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
+  import { shortcuts } from './lib/shortcuts.svelte';
   import { Theme } from './lib/theme.svelte';
   import ChooseCandidate from './screens/ChooseCandidate.svelte';
   import Desk from './screens/Desk.svelte';
@@ -19,6 +20,8 @@
   import Workspace from './screens/Workspace.svelte';
   import NewApplication from './screens/NewApplication.svelte';
   import NotFound from './screens/NotFound.svelte';
+  import Profile from './screens/Profile.svelte';
+  import Settings from './screens/Settings.svelte';
   import Stub from './screens/Stub.svelte';
 
   let { api }: { api: ApiClient } = $props();
@@ -80,7 +83,7 @@
     }
     const target = event.target as HTMLElement | null;
     const typing = target?.matches('input, textarea, select, [contenteditable="true"]');
-    if (event.key === '?' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey && !paletteOpen) {
+    if (event.key === '?' && shortcuts.singleKeys && !typing && !event.metaKey && !event.ctrlKey && !event.altKey && !paletteOpen) {
       event.preventDefault();
       shortcutsOpen = true;
     }
@@ -123,9 +126,9 @@
         <Workspace {api} profileId={candidates.selected.id} jobId={router.param} />
       {/key}
     {:else if router.current === 'profile'}
-      <Stub title="Profile" lead="Your roles, skills, languages and country rules. The structured editor is planned for version 1." wp={10} />
+      <Profile {api} profileId={candidates.selected.id} candidateName={candidates.selected.name} />
     {:else if router.current === 'settings'}
-      <Stub title="Settings" lead="Provider, cost cap and setup checks." wp={10} />
+      <Settings {api} {theme} />
     {:else}
       <NotFound />
     {/if}

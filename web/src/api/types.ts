@@ -32,6 +32,7 @@ export interface StatusLine {
 
 import type { NewAppApi } from './newapp';
 import type { AnswersApi } from './answers';
+import type { ProfileSettingsApi } from './profileApi';
 import type {
   AnswerSheet,
   ApplicationDetail,
@@ -95,5 +96,5 @@ export interface ShellApi {
   getStatus(profileId: string): Promise<StatusLine>;
 }
 
-/** The full client the app runs on: the shell, the workspace, its screens and the library. */
-export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi, AnswersApi, LibraryApi {}
+/** The full client the app runs on: the shell, the workspace, its screens, the library, profile and settings. */
+export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi, AnswersApi, LibraryApi, ProfileSettingsApi {}

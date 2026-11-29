@@ -7,6 +7,7 @@ import { createAnswersMock } from './answers-mock';
 import { ApiError } from './http';
 import { createNewAppMock } from './newapp-mock';
 import { createLibraryMock } from './mock-library';
+import { createProfileSettingsMock, type ProfileMockOptions } from './profileApi';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -24,6 +25,8 @@ export interface MockOptions {
   undoNeedsForce?: boolean;
   /** The regeneration estimate rejects. */
   failEstimate?: boolean;
+  /** Profile editor and Settings mock behaviour (WP10). */
+  profile?: ProfileMockOptions;
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -153,6 +156,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
     ...createNewAppMock(wait),
     ...createAnswersMock(options.scenario, wait),
     ...createLibraryMock(wait),
+    ...createProfileSettingsMock(options.profile ?? {}, wait), // WP10
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

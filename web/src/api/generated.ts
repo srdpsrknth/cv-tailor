@@ -234,6 +234,12 @@ export interface Configuration {
   provider?: string | null;
 }
 
+export interface CostCap {
+  configured: boolean;
+  usd?: number | null;
+  env_var?: string;
+}
+
 export interface CountryOption {
   name: string;
   code?: string | null;
@@ -392,6 +398,23 @@ export interface JobSourcesResponse {
   sources: string[];
 }
 
+export interface KeyState {
+  /** present or missing. The key itself is never returned. */
+  state: string;
+  env_var: string;
+}
+
+export interface KeyVerification {
+  /** verified, failed or missing. */
+  state: string;
+  provider: string;
+  /** What the provider check reported. Never the key. */
+  detail: string;
+  fix?: string;
+  /** Remaining per-key limit, when the provider reports one. */
+  limit_remaining_usd?: number | null;
+}
+
 export interface LayoutOption {
   id: string;
   label: string;
@@ -474,6 +497,16 @@ export interface Preflight {
   key_configured: boolean;
   models: Record<string, string>;
   pdf_engine: boolean;
+}
+
+export interface PriceFreshness {
+  provider: string;
+  verified_on?: string | null;
+  source?: string | null;
+  age_days?: number | null;
+  max_age_days?: number | null;
+  stale?: boolean;
+  message?: string | null;
 }
 
 export interface ProfileDetail {
@@ -629,11 +662,36 @@ export interface RunStatus {
   events?: RunEvent[];
 }
 
+export interface SectionsResponse {
+  /** Visible CV sections in the order they appear. */
+  order: string[];
+  /** The profile's own cv_section_order, as written. */
+  preferred_order: string[];
+  /** cv_hidden_sections, as written. */
+  hidden: string[];
+  default_order: string[];
+  /** Every name cv_hidden_sections accepts. */
+  hideable: string[];
+}
+
+export interface SettingsResponse {
+  provider: string;
+  model?: string | null;
+  task_models: Record<string, string>;
+  key: KeyState;
+  cost_cap: CostCap;
+  price_freshness: PriceFreshness;
+}
+
 export interface SetupCheck {
   check: string;
   status: string;
   detail?: string;
   fix?: string;
+}
+
+export interface SetupChecksResponse {
+  checks: SetupCheck[];
 }
 
 export interface SetupResponse {
@@ -1058,6 +1116,12 @@ export interface Operations {
     request: never;
     response: Blob | string;
   };
+  "sections": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/sections";
+    request: never;
+    response: SectionsResponse;
+  };
   "sidecars": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/sidecars";
@@ -1070,10 +1134,28 @@ export interface Operations {
     request: never;
     response: SpendSummary;
   };
+  "settings": {
+    method: "GET";
+    path: "/api/v2/settings";
+    request: never;
+    response: SettingsResponse;
+  };
+  "verify_key": {
+    method: "POST";
+    path: "/api/v2/settings/verify-key";
+    request: never;
+    response: KeyVerification;
+  };
   "setup": {
     method: "GET";
     path: "/api/v2/setup";
     request: never;
     response: SetupResponse;
+  };
+  "setup_checks": {
+    method: "GET";
+    path: "/api/v2/setup/checks";
+    request: never;
+    response: SetupChecksResponse;
   };
 }
