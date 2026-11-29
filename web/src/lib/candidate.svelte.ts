@@ -1,4 +1,4 @@
-import type { ApiClient, ProfileSummary } from '../api/types';
+import type { ProfileSummary, ShellApi } from '../api/types';
 import { resolveInitialSelection } from './candidate';
 
 export interface Banner {
@@ -25,7 +25,7 @@ export class CandidateStore {
 
   private dirtyChecks = new Set<() => boolean>();
 
-  constructor(private api: ApiClient) {}
+  constructor(private api: ShellApi) {}
 
   selected = $derived(this.profiles.find((p) => p.id === this.selectedId) ?? null);
   usable = $derived(this.profiles.filter((p) => p.usable));

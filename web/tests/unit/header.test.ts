@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ApiClient } from '../../src/api/types';
+import type { ShellApi } from '../../src/api/types';
 import Header from '../../src/components/Header.svelte';
 import { CandidateStore } from '../../src/lib/candidate.svelte';
 import { ROUTES } from '../../src/lib/routes';
 import { Theme } from '../../src/lib/theme.svelte';
 
-const api: ApiClient = {
+const api: ShellApi = {
   listProfiles: async () => [{ id: 'mira-okafor', name: 'Mira Okafor', usable: true }],
   getRememberedProfile: async () => 'mira-okafor',
   rememberProfile: async () => {},

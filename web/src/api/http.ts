@@ -1,9 +1,18 @@
 import type {
+  AnswerSheet,
+  ApplicationDetail,
+  ApplicationSummary,
+  Claim,
+  ClaimAcceptance,
+  ClaimCvOptions,
+  ClaimCvRevisions,
+  ClaimRejection,
   GenerationRequest,
   GuiProfilePreference,
   ProfileSummary as WireProfileSummary,
   RememberProfileResponse,
   RunEvent,
+  RevisionId,
   RunStarted,
 } from './generated';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
@@ -107,8 +116,60 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     return (await response.json()) as T;
   }
 
+  const app = (profileId: string, jobId: string) => `/profiles/${enc(profileId)}/applications/${enc(jobId)}`;
+  const selection = (number: number, wording: string | null) => ({
+    numbers: [number],
+    edits: wording === null ? null : { [String(number)]: wording },
+  });
+
   return {
     request,
+
+    listApplications(profileId) {
+      return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
+    },
+    getApplication(profileId, jobId) {
+      return request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);
+    },
+    getClaims(profileId, jobId) {
+      return request<Claim[]>('GET', `${app(profileId, jobId)}/claims`);
+    },
+    planClaim(profileId, jobId, number, wording) {
+      return request<ClaimAcceptance>('POST', `${app(profileId, jobId)}/claims/plan`, selection(number, wording));
+    },
+    acceptClaim(profileId, jobId, number, wording) {
+      return request<ClaimAcceptance>('POST', `${app(profileId, jobId)}/claims/accept`, selection(number, wording));
+    },
+    async rejectClaim(profileId, jobId, number) {
+      await request<ClaimRejection>('POST', `${app(profileId, jobId)}/claims/reject`, { numbers: [number] });
+    },
+    async undoClaim(_profileId, _jobId, _number, backup) {
+      // /api/v2 has no route that restores a claim's profile backup yet (WP5 gate notes).
+      throw new ApiError(
+        501,
+        'not_available',
+        `Undo is not available in the app yet. Your profile still has this entry; the backup ${backup} is kept beside your profile.`,
+      );
+    },
+    claimCvOptions(profileId, jobId, number) {
+      return request<ClaimCvOptions>('GET', `${app(profileId, jobId)}/claims/${number}/cv-options`);
+    },
+    async saveClaimCvRevision(profileId, jobId, number, body) {
+      const result = await request<RevisionId>('POST', `${app(profileId, jobId)}/claims/${number}/cv-revisions`, body);
+      return result.revision;
+    },
+    claimRevisions(profileId, jobId) {
+      return request<ClaimCvRevisions>('GET', `${app(profileId, jobId)}/claim-revisions`);
+    },
+    getAnswers(profileId, jobId) {
+      return request<AnswerSheet>('GET', `${app(profileId, jobId)}/answers`);
+    },
+    artifactUrl(profileId, jobId, name, inline = false) {
+      return `${base}${app(profileId, jobId)}/artifacts/${enc(name)}${inline ? '?inline=true' : ''}`;
+    },
+    revisionArtifactUrl(profileId, jobId, revision, label, inline = false) {
+      return `${base}${app(profileId, jobId)}/claim-revisions/${enc(revision)}/artifacts/${enc(label)}${inline ? '?inline=true' : ''}`;
+    },
 
     async listProfiles(): Promise<ProfileSummary[]> {
       const rows = await request<WireProfileSummary[]>('GET', '/profiles');

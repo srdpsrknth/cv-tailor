@@ -31,6 +31,10 @@
   - Generated TypeScript types and a real HTTP client sit behind the mock interface.
   - **Verification on the merged branch (macOS):** full suite 2,020 passed, 3 skipped. After a clean `npm ci`: `npm run check` clean, 41 unit tests, 44 Playwright tests, `check:dist` current, API types current.
   - **Next:** WP5, the workspace spike and the Svelte go/no-go gate.
+- **WP5 (workspace spike) is built, awaiting the owner's go/no-go** (2026-11-29, not merged). The Library and the application workspace run on the real `/api/v2`; the mock is for tests and `?api=mock`.
+  - Suggestion review with the two separate approvals, edit, dismiss and restore, keyboard and live announcements. The measured sheet is drawn from `content.json` (a PDF in a frame cannot be anchored); its fit readout comes from the PDF report, with `page_limit` added server-side (one line in `application_review.py`).
+  - **API gaps:** no route to undo an accepted claim (restore its backup) or to un-reject a claim; no `lines_spare` field (the UI converts the measured blank tail to lines in one module, `web/src/lib/sheetfit.ts`).
+  - **Verification (macOS):** full suite 2,020 passed, 3 skipped. `npm run check` clean, 81 unit tests, 53 Playwright tests (12 against uvicorn on a synthetic store), `check:dist` current.
 
 ## Verification
 

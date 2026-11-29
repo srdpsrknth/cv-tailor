@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('candidate selection (ADR 0022)', () => {
   test('several usable profiles and no memory: nothing is chosen for you', async ({ page }) => {
-    await page.goto('./');
+    await page.goto('./?api=mock');
     await expect(page.getByRole('heading', { name: 'Choose a candidate', level: 1 })).toBeVisible();
     await expect(page.locator('.cand-id')).toBeEmpty();
     await expect(page.getByRole('link', { name: 'Library' })).toBeVisible(); // nav still shows
@@ -31,7 +31,7 @@ test.describe('candidate selection (ADR 0022)', () => {
   });
 
   test('choosing remembers the id for the next visit', async ({ page }) => {
-    await page.goto('./');
+    await page.goto('./?api=mock');
     await page.getByRole('button', { name: /Mira Okafor/ }).click();
     await expect(page.locator('.cand-name')).toHaveText('Mira Okafor');
     // The mock keeps the preference in localStorage; wait for the write before reloading.
@@ -133,7 +133,7 @@ test.describe('shell behaviour', () => {
   test('the app makes no request to any other host and uses the self-hosted fonts', async ({ page, baseURL }) => {
     const hosts = new Set<string>();
     page.on('request', (r) => { if (r.url().startsWith('http')) hosts.add(new URL(r.url()).host); });
-    await page.goto('./#library');
+    await page.goto('./?api=mock#library');
     await page.evaluate(() => document.fonts.ready);
     expect([...hosts]).toEqual([new URL(baseURL!).host]);
     const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));

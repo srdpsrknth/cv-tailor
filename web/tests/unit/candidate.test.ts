@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiClient, ProfileSummary } from '../../src/api/types';
+import type { ShellApi, ProfileSummary } from '../../src/api/types';
 import { resolveInitialSelection } from '../../src/lib/candidate';
 import { CandidateStore } from '../../src/lib/candidate.svelte';
 
@@ -36,7 +36,7 @@ describe('resolveInitialSelection (ADR 0022)', () => {
   });
 });
 
-function fakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
+function fakeApi(overrides: Partial<ShellApi> = {}): ShellApi {
   return {
     listProfiles: async () => [mira, test, broken],
     getRememberedProfile: async () => null,
