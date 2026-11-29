@@ -13,6 +13,7 @@
   import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
   import { Theme } from './lib/theme.svelte';
   import ChooseCandidate from './screens/ChooseCandidate.svelte';
+  import Jobs from './screens/Jobs.svelte';
   import Library from './screens/Library.svelte';
   import Workspace from './screens/Workspace.svelte';
   import NewApplication from './screens/NewApplication.svelte';
@@ -109,7 +110,7 @@
     {:else if router.current === 'new'}
       <NewApplication />
     {:else if router.current === 'jobs'}
-      <Stub title="Jobs" lead="Job search uses the employer boards you add for this profile." wp={11} />
+      <Jobs {api} profileId={candidates.selected.id} candidateName={candidates.selected.name} />
     {:else if router.current === 'library'}
       <Library {api} profileId={candidates.selected.id} candidateName={candidates.selected.name} />
     {:else if router.current === 'workspace' && router.param}

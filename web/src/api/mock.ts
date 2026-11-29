@@ -3,6 +3,7 @@ import status from './fixtures/status.json';
 import workspace from './fixtures/workspace.json';
 import type { ApplicationDetail, ApplicationSummary, Claim, ClaimAcceptance } from './generated';
 import { ApiError } from './http';
+import { createJobsMock } from './jobsmock';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -131,6 +132,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
 
   return {
     ...createWorkspaceMock(options, wait),
+    ...createJobsMock(wait),
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

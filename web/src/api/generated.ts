@@ -211,6 +211,13 @@ export interface DiffSegment {
   after: string;
 }
 
+export interface DuplicateSource {
+  source: string;
+  label: string;
+  is_sample: boolean;
+  url: string;
+}
+
 export interface ErrorBody {
   /** Stable machine-readable error code. */
   code: string;
@@ -248,6 +255,12 @@ export interface EventVocabulary {
   [key: string]: unknown;
 }
 
+export interface ExpiryInfo {
+  status: string;
+  reason: string;
+  is_live: boolean;
+}
+
 export interface GenerationInput {
   job_description: string;
   company?: string | null;
@@ -274,6 +287,44 @@ export interface GuiProfilePreference {
   profile_id: string | null;
 }
 
+/** What "Use this posting" passes to New application (``bridge.posting_handoff``). */
+export interface Handoff {
+  job_description: string;
+  company: string;
+  role: string;
+  /** ISO code, only when the source verified it; otherwise empty. */
+  work_country: string;
+  provenance: Record<string, string | null>;
+}
+
+export interface JobResult {
+  job: JobView;
+  key: string;
+  source: string;
+  source_label: string;
+  is_sample: boolean;
+  /** Number of named match reasons. A count, not a score. */
+  match_count: number;
+  eligibility: string;
+  evidence: MatchEvidence[];
+  blockers: MatchBlocker[];
+  unknowns: string[];
+  unmatched_keywords: string[];
+  explanation: string[];
+  has_description: boolean;
+  duplicates: DuplicateSource[];
+  expiry?: ExpiryInfo | null;
+  handoff: Handoff;
+}
+
+export interface JobSearchDefaults {
+  keywords?: string;
+  country?: string;
+  city?: string;
+  remote?: boolean;
+  limit: number;
+}
+
 export interface JobSearchRequest {
   keywords?: string;
   country?: string;
@@ -296,6 +347,42 @@ export interface JobSourcesResponse {
   sources: string[];
 }
 
+/** The posting fields the screen shows (a subset of ``Job.as_dict``). */
+export interface JobView {
+  title: string;
+  company?: string;
+  url: string;
+  location_raw?: string | null;
+  remote?: string;
+  posted_at?: string | null;
+  description?: string;
+}
+
+export interface JobsSearchRequest {
+  keywords?: string;
+  country?: string;
+  city?: string;
+  remote?: boolean;
+  /** Null uses the service default. */
+  limit?: number | null;
+  include_ineligible?: boolean;
+}
+
+export interface JobsSearchResponse {
+  query: Record<string, unknown>;
+  jobs_read: number;
+  results: JobResult[];
+  failures: SourceFailure[];
+  notes: string[];
+  duplicates_removed: number;
+  expiry_counts: Record<string, number>;
+  /** Read but left out: ruled out by eligibility, or missing a requested keyword. */
+  not_shown: number;
+  /** True when any result or failure came from a sample board. */
+  any_sample: boolean;
+  sample_notice?: string | null;
+}
+
 export interface LayoutPreview {
   preview_id: string;
   pdf_url: string;
@@ -311,6 +398,19 @@ export interface LayoutRow {
   label: string;
   page_count?: number | null;
   blank_tails_mm?: unknown[];
+}
+
+export interface MatchBlocker {
+  blocker: string;
+  /** 'ineligible' (cannot apply) or 'uncertain' (check first). */
+  severity: string;
+  detail: string;
+}
+
+export interface MatchEvidence {
+  reason: string;
+  detail: string;
+  terms?: string[];
 }
 
 export interface ModelsResponse {
@@ -515,8 +615,29 @@ export interface SkippedClaim {
   reason: string;
 }
 
+export interface SourceFailure {
+  source: string;
+  label: string;
+  is_sample: boolean;
+  message: string;
+}
+
 export interface SourceId {
   source_id: string;
+}
+
+export interface SourceInfo {
+  name: string;
+  label: string;
+  is_sample: boolean;
+  description: string;
+}
+
+export interface SourcesResponse {
+  sources: SourceInfo[];
+  sample_notice: string;
+  /** Whether the user can choose sources yet. False until ADR 0030 is built. */
+  customisable: boolean;
 }
 
 export interface SplitQuestionsRequest {
@@ -568,6 +689,12 @@ export interface Operations {
     path: "/api/v2/job-sources";
     request: never;
     response: JobSourcesResponse;
+  };
+  "job_source_list": {
+    method: "GET";
+    path: "/api/v2/jobs/sources";
+    request: never;
+    response: SourcesResponse;
   };
   "models": {
     method: "GET";
@@ -796,6 +923,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/job-search";
     request: JobSearchRequest;
     response: JobSearchResponse;
+  };
+  "job_search_defaults": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/defaults";
+    request: never;
+    response: JobSearchDefaults;
+  };
+  "job_search_detailed": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/search";
+    request: JobsSearchRequest;
+    response: JobsSearchResponse;
   };
   "list_runs": {
     method: "GET";

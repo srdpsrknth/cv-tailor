@@ -564,7 +564,7 @@ def source_coverage():
     ]
 
 
-def search_from_fields(config, profile_id, keywords, country, city, remote, limit):
+def search_from_fields(config, profile_id, keywords, country, city, remote, limit, include_ineligible=False):
     from models.job import SearchQuery
     from services.job_match import MatchPreferences
 
@@ -585,6 +585,7 @@ def search_from_fields(config, profile_id, keywords, country, city, remote, limi
         preferences=MatchPreferences.from_profile(
             profile, keywords=tuple(keywords.split()) if keywords else ()
         ),
+        include_ineligible=include_ineligible,
     )
 
 

@@ -200,6 +200,9 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/sidecars"),
     ("GET", "/api/v2/job-sources"),
     ("POST", "/api/v2/profiles/{profile_id}/job-search"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/defaults"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/search"),
+    ("GET", "/api/v2/jobs/sources"),
 }
 
 
@@ -217,7 +220,7 @@ def test_every_candidate_route_takes_profile_id_from_the_path():
     for method, path in COVERED:
         if "{job_id}" in path or "/runs" in path or path.endswith(("/estimate", "/cache-check", "/edits/plan",
                                                                    "/edits/apply", "/sidecars", "/job-search",
-                                                                   "/document")):
+                                                                   "/document", "/jobs/defaults", "/jobs/search")):
             assert path.startswith("/api/v2/profiles/{profile_id}/"), path
 
 

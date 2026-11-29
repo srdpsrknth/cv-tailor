@@ -1,0 +1,82 @@
+/* Jobs screen (WP11). Tokens only, from docs/design/tokens.css. No horizontal scroll from 360px to 5120px:
+   every grid child has min-width 0 and long text wraps. */
+
+.jobs { display: grid; gap: 24px; min-width: 0 }
+.jobs > * { min-width: 0 }
+
+/* Search form */
+.jobs-form { display: grid; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px }
+.jobs-fields { align-items: start; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) }
+.jobs-form .f input[type="text"], .jobs-form .f input[type="number"] { border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 0 12px; min-height: 36px; width: 100%; min-width: 0 }
+.jobs-form .f input[aria-invalid="true"] { border-color: var(--bad); border-width: 2px }
+.jobs-checks { display: flex; flex-wrap: wrap; gap: 8px 24px }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px }
+.check input { width: 18px; height: 18px; accent-color: var(--signal) }
+.jobs-submit { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.jobs-wait { max-width: 70ch }
+
+/* Results */
+.jobs-results { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start }
+.jobs-list-col { display: grid; gap: 12px; min-width: 0 }
+.jobs-results-h:focus { outline: none }
+.jobs-results-h:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px }
+.jobs-summary { font-size: var(--text-sm) }
+.jobs .banner { margin-bottom: 0 }
+.jobs-failures ul, .jobs-notes ul { margin: 4px 0 0; padding-left: 20px }
+.jobs-notes { font-size: var(--text-sm) }
+.jobs-empty { padding: 8px 0 }
+.jobs-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px }
+
+.jobs-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; display: grid; gap: 6px; min-width: 0 }
+/* Sample results look different on purpose: a dashed edge, plus the "Sample board" tag in text. */
+.jobs-card.sample { border-style: dashed; border-color: var(--ctl) }
+.jobs-card.selected { border-color: var(--signal); box-shadow: inset 3px 0 0 var(--signal) }
+.jobs-card-head { display: flex; justify-content: space-between; gap: 8px 16px; align-items: flex-start; flex-wrap: wrap }
+.jobs-card h3 { font-size: var(--text-lg); line-height: 24px; overflow-wrap: anywhere; min-width: 0; flex: 1 1 14ch }
+.jobs-card h3 a { color: var(--signal); text-underline-offset: 3px }
+.jobs-meta { color: var(--ink); overflow-wrap: anywhere }
+.jobs-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: var(--text-sm) }
+.jobs-signals { font-size: var(--text-sm); font-weight: 600 }
+.jobs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px }
+.jobs-actions .btn { white-space: normal; text-align: left }
+.small { font-size: var(--text-xs) }
+
+.tag { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border: 1px solid var(--ctl); border-radius: var(--radius); font-size: var(--text-xs); font-weight: 600; background: var(--desk); color: var(--ink); white-space: nowrap }
+.tag.sample { border-style: dashed; background: var(--warn-wash); color: var(--warn); border-color: var(--warn) }
+.chip { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--radius); font-size: var(--text-xs); font-weight: 600; border: 1px solid currentColor; background: var(--panel); white-space: nowrap }
+.chip.ok { color: var(--ok) }
+.chip.warn { color: var(--warn) }
+.chip.bad { color: var(--bad) }
+.chip.ok::before { content: "✓ " }
+.chip.warn::before { content: "! " }
+.chip.bad::before { content: "✕ " }
+
+.jobs-more { font-size: var(--text-sm) }
+.jobs-more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--signal) }
+.jobs-details { display: grid; gap: 4px; font-size: var(--text-sm); overflow-wrap: anywhere }
+.jobs-details h4 { margin: 8px 0 0; font-size: var(--text-sm); font-weight: 600 }
+.jobs-details ul { margin: 0; padding-left: 20px }
+.jobs-details a { color: var(--signal) }
+
+/* Sources */
+.jobs-sources { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 8px; max-width: 80ch }
+.jobs-sources h2 { font-size: var(--text-lg) }
+.jobs-source-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
+.jobs-source-list li { font-size: var(--text-sm); overflow-wrap: anywhere }
+
+/* Preview pane: wide screens only (the screen renders it only at >= 1600px). */
+.jobs-preview { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 8px; min-width: 0; position: sticky; top: calc(var(--top-h, var(--header-h)) + 16px); max-height: calc(100vh - var(--top-h, var(--header-h)) - 64px); overflow: auto; align-content: start }
+.jobs-preview h2 { overflow-wrap: anywhere }
+.jobs-preview h3 { font-size: var(--text-md); margin-top: 8px }
+.jobs-desc { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; max-height: 40vh; overflow: auto; background: var(--sheet); color: var(--sheet-ink) }
+.jobs-desc:focus-visible { outline: 2px solid var(--focus) }
+
+@media (min-width: 1600px) {
+  .jobs-results { grid-template-columns: minmax(480px, 640px) minmax(0, 1fr); column-gap: 32px }
+  .jobs-fields { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+}
+@media (max-width: 560px) {
+  .jobs-form { padding: 12px }
+  .jobs-card { padding: 12px }
+  .jobs-submit .btn { width: 100% }
+}
