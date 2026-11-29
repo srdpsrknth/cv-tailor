@@ -23,10 +23,41 @@ sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(HERE))
 
 
+#: A made-up key. The Settings tests search every response and the page for it.
+SYNTHETIC_KEY = "sk-or-v1-SYNTHETIC-E2E-KEY-0123456789"
+
+
+def install_key_stub(backend) -> None:
+    """Replace the provider call behind "Verify key (free)" and add a switch for the tests.
+
+    The stub never touches the network. Its failure text deliberately contains the key, to
+    prove the API scrubs it before anything reaches the browser.
+    """
+    from cli.commands import doctor
+
+    state = {"value": "ok"}
+
+    def fake(key: str, fix: str):
+        if state["value"] == "fail":
+            return doctor.Check("api key", doctor.FAIL, f"OpenRouter key check returned HTTP 401 for {key}", fix)
+        return doctor.Check("api key", doctor.OK, "verified with OpenRouter key metadata; key limit remaining: $4.25")
+
+    doctor._check_openrouter_key = fake
+
+    def key_mode(mode: str = "ok"):  # noqa: F811
+        state["value"] = "fail" if mode == "fail" else "ok"
+        return {"mode": state["value"]}
+
+    backend.app.add_api_route("/__e2e/key-mode", key_mode, methods=["GET"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", required=True)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--stub-key-check", action="store_true",
+                        help="Configure a synthetic key and answer the provider key check from a stub "
+                             "(no network). GET /__e2e/key-mode?mode=ok|fail switches the answer.")
     args = parser.parse_args()
 
     scratch = Path(tempfile.mkdtemp(prefix="cvtailor-e2e-"))
@@ -42,9 +73,13 @@ def main() -> None:
     os.environ["CVTAILOR_PROVIDER"] = "openrouter"
     for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
         os.environ[key] = ""
+    if args.stub_key_check:
+        os.environ["OPENROUTER_API_KEY"] = SYNTHETIC_KEY
 
     import uvicorn
     import main as backend
+    if args.stub_key_check:
+        install_key_stub(backend)
     from web_ui import mount_web_ui
 
     # Serve the freshly built UI instead of the committed web/dist.

@@ -3,6 +3,7 @@ import status from './fixtures/status.json';
 import workspace from './fixtures/workspace.json';
 import type { ApplicationDetail, ApplicationSummary, Claim, ClaimAcceptance } from './generated';
 import { ApiError } from './http';
+import { createProfileSettingsMock, type ProfileMockOptions } from './profileApi';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 type ScenarioName = keyof typeof scenarios;
@@ -16,6 +17,8 @@ export interface MockOptions {
   failRemember?: boolean;
   /** Claim numbers whose accept fails, to exercise the error path. */
   failAccept?: number[];
+  /** Profile editor and Settings mock behaviour (WP10). */
+  profile?: ProfileMockOptions;
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -131,6 +134,7 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
 
   return {
     ...createWorkspaceMock(options, wait),
+    ...createProfileSettingsMock(options.profile ?? {}, wait), // WP10
     async listProfiles() {
       await wait();
       return scenario.profiles.map((p) => ({ ...p }));

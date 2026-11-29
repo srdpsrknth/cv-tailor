@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-const PORT = 4173;
-const API_PORT = 8765;
+// Ports can be moved with these variables when several worktrees run the e2e suite at once.
+const PORT = Number(process.env.CVTAILOR_E2E_PORT ?? 4173);
+const API_PORT = Number(process.env.CVTAILOR_E2E_API_PORT ?? 8765);
+const PROFILE_PORT = Number(process.env.CVTAILOR_E2E_PROFILE_PORT ?? 8766); // WP10: its own server and store, because its tests edit the profile and the key check is stubbed
 
 // The workspace tests run the real FastAPI app over a fresh synthetic store (web/tests/e2e/server).
 // Python: $CVTAILOR_PYTHON, else the repository's .venv, else python3 on PATH.
@@ -30,6 +32,13 @@ export default defineConfig({
       fullyParallel: false,
       use: { baseURL: `http://localhost:${API_PORT}/app/` },
     },
+    // Profile editor and Settings against the real /api/v2 with a stubbed key check (no network).
+    {
+      name: 'profile',
+      testMatch: /[\\/](profile|settings)-[^\\/]*\.spec\.ts$/,
+      fullyParallel: false,
+      use: { baseURL: `http://localhost:${PROFILE_PORT}/app/` },
+    },
   ],
   // Tests run against fresh builds in scratch folders, so they never depend on a stale web/dist.
   webServer: [
@@ -42,6 +51,12 @@ export default defineConfig({
     {
       command: `npx vite build --outDir test-results/dist-api --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-api --port ${API_PORT}`,
       url: `http://localhost:${API_PORT}/app/`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: `npx vite build --outDir test-results/dist-profile --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-profile --port ${PROFILE_PORT} --stub-key-check`,
+      url: `http://localhost:${PROFILE_PORT}/app/`,
       reuseExistingServer: false,
       timeout: 180_000,
     },

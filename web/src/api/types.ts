@@ -30,6 +30,7 @@ export interface StatusLine {
   month_spend_usd: number;
 }
 
+import type { ProfileSettingsApi } from './profileApi';
 import type {
   AnswerSheet,
   ApplicationDetail,
@@ -79,4 +80,4 @@ export interface ShellApi {
 }
 
 /** The full client the app runs on: the shell plus the workspace. */
-export interface ApiClient extends ShellApi, WorkspaceApi {}
+export interface ApiClient extends ShellApi, WorkspaceApi, ProfileSettingsApi {}

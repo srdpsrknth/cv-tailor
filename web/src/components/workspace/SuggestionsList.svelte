@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { shortcuts } from '../../lib/shortcuts.svelte';
   import { keyEvent, progress } from '../../lib/suggestions';
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
   import SuggestionCard from './SuggestionCard.svelte';
@@ -28,7 +29,8 @@
       }
       return;
     }
-    if (typing(event.target) || event.key.length !== 1) return;
+    // "Turn off single-key shortcuts" in Settings (WCAG 2.1.4): J/K/A/E/D/U do nothing.
+    if (!shortcuts.singleKeys || typing(event.target) || event.key.length !== 1) return;
     const key = event.key.toLowerCase();
     if (key === 'j' || key === 'k') {
       event.preventDefault();
@@ -65,7 +67,7 @@
 <div class="progress-line"><span>Suggested additions are questions. Nothing enters a document until you say it is true.</span></div>
 <div class="progress-line">
   <strong id="rev-count">{counts.text}</strong>
-  <span aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> move</span>
+  {#if shortcuts.singleKeys}<span aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> move</span>{/if}
 </div>
 <div class="meter" aria-hidden="true" style={`grid-template-columns: repeat(${Math.max(1, store.cards.length)}, 1fr)`}>
   {#each store.cards as c (c.number)}<i class:on={c.phase !== 'pending' && c.phase !== 'editing' && c.phase !== 'planning' && c.phase !== 'confirming' && c.phase !== 'accepting'}></i>{/each}

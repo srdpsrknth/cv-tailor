@@ -1,5 +1,6 @@
 <script lang="ts">
   import { paletteKeyLabel } from '../lib/platform';
+  import { shortcuts } from '../lib/shortcuts.svelte';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -35,6 +36,7 @@
       <dt><kbd>?</kbd></dt><dd>This sheet</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a dialog, or back out of an edit or confirm step</dd>
     </dl>
+    {#if !shortcuts.singleKeys}<p class="note"><b>Single-key shortcuts are turned off</b> (Settings, Keyboard). The one-letter keys above do nothing; use the buttons.</p>{/if}
     <p class="muted note">Single-letter keys act only on the focused suggestion and do nothing while you are typing in a field.</p>
     <p><button class="btn" onclick={() => (open = false)}>Close</button></p>
   </div>

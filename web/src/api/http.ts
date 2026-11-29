@@ -15,6 +15,7 @@ import type {
   RevisionId,
   RunStarted,
 } from './generated';
+import { createProfileSettingsHttp } from './profileApi';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 /** The header every write must carry; the server refuses writes without it (CSRF guard). */
@@ -124,6 +125,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
 
   return {
     request,
+    ...createProfileSettingsHttp(request), // WP10
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);

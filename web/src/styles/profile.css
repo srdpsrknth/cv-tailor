@@ -1,0 +1,88 @@
+/* Profile editor (WP10). Tokens only (docs/design/tokens.css); layout works from 360px to 5120px. */
+.pf { display: grid; gap: 16px; max-width: 960px; margin-inline: auto }
+.pf .wshead { display: block }
+.pf .sub { color: var(--muted); margin-top: 4px; max-width: 80ch }
+.pf-section, .pf-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius) }
+.pf-card { padding: 16px; display: grid; gap: 12px; min-width: 0 }
+.pf-section > summary { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; cursor: pointer; min-height: 44px; list-style-position: inside }
+.pf-section > summary h2 { display: inline }
+.pf-section > .pf-body { padding: 0 16px 16px; display: grid; gap: 12px; min-width: 0 }
+.pf-entry { border: 1px solid var(--line); border-radius: var(--radius); background: var(--desk) }
+.pf-entry > summary { padding: 8px 12px; cursor: pointer; min-height: 40px; display: flex; align-items: center }
+.pf-etitle { font-weight: 600; overflow-wrap: anywhere }
+.pf-body { padding: 8px 12px 12px; display: grid; gap: 12px; min-width: 0 }
+.pf-group { display: grid; gap: 12px; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) }
+.pf-group.nested { padding-left: 0 }
+.pf-field { display: grid; gap: 4px; min-width: 0 }
+.pf-field label { font-weight: 600; font-size: var(--text-sm) }
+.pf-field input[type="text"], .pf-field input[type="number"], .pf-field textarea, .pf-row textarea, .pf-add input { border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 8px 12px; min-height: 40px; width: 100%; max-width: 100%; font-size: 16px }
+.pf-field textarea, .pf-row textarea { resize: vertical; min-height: 64px }
+.pf-field [aria-invalid="true"], .pf-row [aria-invalid="true"] { border-color: var(--bad); border-width: 2px }
+.pf-check { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px }
+.pf-check input { width: 20px; height: 20px; flex: none }
+.pf-err { margin: 0 }
+.pf-list { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 8px; grid-column: 1 / -1 }
+.pf-list > legend { font-weight: 600; font-size: var(--text-sm); padding: 0 0 4px }
+.pf-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.pf-row { display: grid; gap: 4px }
+.pf-tools { display: flex; flex-wrap: wrap; gap: 4px }
+.pf-tools .btn { min-height: 32px }
+.pf-order { list-style: none; margin: 0; padding: 0; display: grid }
+.pf-order li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 16px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); min-height: 44px }
+.pf-oname { font-weight: 600 }
+.pf-show { display: inline-flex; align-items: center; gap: 8px; min-height: 32px }
+.pf-show input { width: 20px; height: 20px }
+.pf-extras { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.pf-h3 { font-size: var(--text-md); font-weight: 600; margin-top: 8px }
+.pf-override { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: grid; gap: 12px; min-width: 0; background: var(--desk) }
+.pf-override > legend { font-weight: 600; padding: 0 4px }
+.pf-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end }
+.pf-add .pf-field { flex: 1 1 220px }
+.pf-words { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 8px 16px; margin: 0 }
+.pf-words dt { font-weight: 600; overflow-wrap: anywhere }
+.pf-words dd { margin: 0; overflow-wrap: anywhere }
+@media (max-width: 560px) { .pf-words { grid-template-columns: minmax(0, 1fr) } .pf-words dd { margin-bottom: 8px } .pf-order li { grid-template-columns: minmax(0, 1fr) } }
+.pf-status { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px }
+.pf-status li { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.pf-badge { justify-self: start; border: 1px solid var(--ctl); padding: 0 8px; font-size: var(--text-xs); border-radius: var(--radius) }
+.pf-badge.bad { border-color: var(--bad); color: var(--bad); font-weight: 600 }
+.pf-review { border-color: var(--signal); border-width: 2px }
+.pf-review h2:focus { outline: none }
+.pf-review h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px }
+.pf-changes { margin: 0; padding-left: 20px }
+.pf-kind { font-weight: 600 }
+.pf-diff { margin: 0; padding: 12px; background: var(--desk); border: 1px solid var(--ctl); border-radius: var(--radius); overflow: auto; max-height: 50vh; font-family: var(--num); font-size: var(--text-xs); line-height: 18px; white-space: pre; max-width: 100% }
+.pf-diff .d-add { color: var(--ok); display: block }
+.pf-diff .d-del { color: var(--bad); display: block }
+.pf-diff .d-hunk { color: var(--muted); display: block }
+.pf-diff .d-ctx { display: block }
+.pf-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.pf-problems ul { margin: 4px 0 0; padding-left: 20px }
+.pf-cli { margin: 0; padding: 8px 12px; background: var(--desk); border: 1px solid var(--ctl); border-radius: var(--radius); overflow-x: auto; max-width: 100%; font-family: var(--num); font-size: var(--text-xs) }
+.pf-bar { position: sticky; bottom: 40px; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: flex-end; background: var(--chrome); border: 1px solid var(--ctl); border-radius: var(--radius); padding: 8px 16px }
+.pf-count { margin-right: auto }
+/* Settings (WP10) */
+.st { display: grid; gap: 16px; max-width: 960px; margin-inline: auto }
+.st .sub { color: var(--muted); margin-top: 4px; max-width: 80ch }
+.st-dl { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 8px 24px; margin: 0 }
+.st-dl dt { font-weight: 600 }
+.st-dl dd { margin: 0; overflow-wrap: anywhere }
+@media (max-width: 560px) { .st-dl { grid-template-columns: minmax(0, 1fr) } .st-dl dd { margin-bottom: 8px } }
+.st-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px }
+.st-checks li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); min-width: 0 }
+.st-checks .lead-text { font-weight: 600 }
+.st-checks [data-status="ok"] .lead-text { color: var(--ok) }
+.st-checks [data-status="warn"] .lead-text { color: var(--warn) }
+.st-checks [data-status="fail"] .lead-text { color: var(--bad) }
+.st-fix { color: var(--ink); overflow-wrap: anywhere }
+.st-result { padding: 8px 12px; border-left: 3px solid var(--signal); background: var(--signal-wash) }
+.st-result.failed, .st-result.missing { border-left-color: var(--bad) }
+.st-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.st-check { display: flex; gap: 12px; align-items: flex-start }
+.st-check input { width: 20px; height: 20px; margin-top: 2px; flex: none }
+.st-check label { font-weight: 600 }
+.st-theme { display: inline-flex; border: 1px solid var(--ctl); border-radius: var(--radius); flex-wrap: wrap }
+.st-theme label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; cursor: pointer }
+.st-theme label:has(input:checked) { background: var(--signal-wash); font-weight: 600 }
+.st-theme input { width: 16px; height: 16px }
+.st-theme label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }

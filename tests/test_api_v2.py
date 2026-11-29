@@ -198,6 +198,11 @@ COVERED = {
     ("POST", "/api/v2/profiles/{profile_id}/edits/plan"),
     ("POST", "/api/v2/profiles/{profile_id}/edits/apply"),
     ("GET", "/api/v2/profiles/{profile_id}/sidecars"),
+    # WP10: api_v2/routes_profile.py (tests in test_api_v2_profile.py)
+    ("GET", "/api/v2/profiles/{profile_id}/sections"),
+    ("GET", "/api/v2/settings"),
+    ("POST", "/api/v2/settings/verify-key"),
+    ("GET", "/api/v2/setup/checks"),
     ("GET", "/api/v2/job-sources"),
     ("POST", "/api/v2/profiles/{profile_id}/job-search"),
 }
