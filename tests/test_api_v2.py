@@ -369,7 +369,7 @@ def test_gui_preference_round_trip_and_unknown_id(client, store):
     saved = client.put("/api/v2/preferences/gui-profile", json={"profile_id": OTHER}, headers=WRITE)
     assert saved.json() == {"saved": True, "warning": None}
     assert client.get("/api/v2/preferences/gui-profile").json() == {"profile_id": OTHER}
-    assert json.loads((store / "preferences" / "gui.json").read_text()) == {"last_profile_id": OTHER}
+    assert json.loads((store / "preferences" / "gui.json").read_text(encoding="utf-8")) == {"last_profile_id": OTHER}
     unknown = client.put("/api/v2/preferences/gui-profile", json={"profile_id": "nobody"}, headers=WRITE)
     assert unknown.status_code == 404
     bad = client.put("/api/v2/preferences/gui-profile", json={"profile_id": "../x"}, headers=WRITE)
@@ -699,7 +699,7 @@ def test_posting_and_provenance(client, store):
     assert POSTING in client.get(app_url("/posting")).json()["text"]
     body = {"url": "https://example.com/job", "source": "example", "posted_at": None, "transferred_at": None}
     assert client.put(app_url("/posting/provenance"), json=body, headers=WRITE).status_code == 200
-    saved = json.loads((store / "outputs" / PROFILE / JOB / "source" / "posting_provenance.json").read_text())
+    saved = json.loads((store / "outputs" / PROFILE / JOB / "source" / "posting_provenance.json").read_text(encoding="utf-8"))
     assert saved["url"] == "https://example.com/job"
 
 
@@ -726,16 +726,16 @@ def test_claims_list_plan_accept_reject(client, store):
     assert [c["number"] for c in listed] == [1, 2]
     assert listed[0]["cv_text_limit"] > listed[1]["cv_text_limit"]  # limits come from the bridge
     assert listed[0]["target_label"]
-    profile_before = (store / "profiles" / PROFILE / "profile.yaml").read_text()
+    profile_before = (store / "profiles" / PROFILE / "profile.yaml").read_text(encoding="utf-8")
 
     plan = client.post(app_url("/claims/plan"), json={"numbers": [1]}, headers=WRITE).json()
     assert plan["dry_run"] is True and plan["accepted"] == [1]
-    assert (store / "profiles" / PROFILE / "profile.yaml").read_text() == profile_before
+    assert (store / "profiles" / PROFILE / "profile.yaml").read_text(encoding="utf-8") == profile_before
 
     accepted = client.post(app_url("/claims/accept"), json={"numbers": [1]}, headers=WRITE)
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["accepted"] == [1] and "/" not in (accepted.json()["backup"] or "")
-    assert CLAIM_TEXT in (store / "profiles" / PROFILE / "profile.yaml").read_text()
+    assert CLAIM_TEXT in (store / "profiles" / PROFILE / "profile.yaml").read_text(encoding="utf-8")
 
     rejected = client.post(app_url("/claims/reject"), json={"numbers": [2]}, headers=WRITE).json()
     assert rejected == {"rejected": [2]}
@@ -767,7 +767,7 @@ def test_claim_revisions_and_their_artifacts(client, store):
     revision = "1764374400000000000-0123456789"
     folder = store / "outputs" / PROFILE / JOB / "source" / "cv_revisions" / revision
     folder.mkdir(parents=True)
-    (folder / "revision.json").write_text(json.dumps({"id": revision, "claim": 1, "pages": 2}))
+    (folder / "revision.json").write_text(json.dumps({"id": revision, "claim": 1, "pages": 2}), encoding="utf-8")
     make_blank_pdf(folder / "cv.pdf", 2)
     listed = client.get(app_url("/claim-revisions")).json()
     assert listed["formats"] == ["PDF", "Word", "Text"] and listed["revisions"][0]["id"] == revision
@@ -822,7 +822,7 @@ def test_render_revisions_list_and_artifact(client, store):
     revision = "1764374400000000000-abcdef0123"
     folder = store / "outputs" / PROFILE / JOB / "source" / "render_revisions" / revision
     folder.mkdir(parents=True)
-    (folder / "revision.json").write_text(json.dumps({"id": revision, "source_id": "c" * 64, "artifacts": ["cv.pdf"]}))
+    (folder / "revision.json").write_text(json.dumps({"id": revision, "source_id": "c" * 64, "artifacts": ["cv.pdf"]}), encoding="utf-8")
     make_blank_pdf(folder / "cv.pdf", 2)
     (folder / "unlisted.pdf").write_bytes(b"%PDF-1.4")
     assert client.get(app_url("/render/revisions")).json()["revisions"][0]["id"] == revision
@@ -864,9 +864,9 @@ def test_layout_preview_show_save_and_stale(client, store, monkeypatch):
 
     second = client.post(app_url("/layout-preview"), headers=WRITE).json()
     content = store / "outputs" / PROFILE / JOB / "source" / "content.json"
-    data = json.loads(content.read_text())
+    data = json.loads(content.read_text(encoding="utf-8"))
     data["role_title"] = "Changed after the preview"
-    content.write_text(json.dumps(data))
+    content.write_text(json.dumps(data), encoding="utf-8")
     stale = client.post(app_url(f"/layout-preview/{second['preview_id']}/save"), headers=WRITE)
     assert stale.status_code == 409 and code(stale) == "stale_source"
     assert client.get(app_url(f"/layout-preview/{'0' * 32}/pdf")).status_code == 404
@@ -935,7 +935,7 @@ def test_profile_edit_plan_apply_and_stale_conflict(client, store):
     plan = client.post(f"/api/v2/profiles/{PROFILE}/edits/plan", json={"operations": operations}, headers=WRITE)
     assert plan.status_code == 200, plan.text
     sha = plan.json()["base_sha256"]
-    assert plan.json()["changed"] is True and "Hamburg" not in path.read_text()
+    assert plan.json()["changed"] is True and "Hamburg" not in path.read_text(encoding="utf-8")
 
     stale = client.post(f"/api/v2/profiles/{PROFILE}/edits/apply",
                         json={"operations": operations, "expected_base_sha256": "f" * 64}, headers=WRITE)
@@ -944,7 +944,7 @@ def test_profile_edit_plan_apply_and_stale_conflict(client, store):
                           json={"operations": operations, "expected_base_sha256": sha}, headers=WRITE)
     assert applied.status_code == 200, applied.text
     assert applied.json()["written"] is True and "/" not in applied.json()["backup"]
-    assert "Hamburg, Germany" in path.read_text()
+    assert "Hamburg, Germany" in path.read_text(encoding="utf-8")
 
 
 def test_an_invalid_profile_edit_is_422_with_problems(client):
@@ -1044,7 +1044,7 @@ def test_the_router_holds_no_limits_or_prices():
     """ADR 0031: rules stay in the services. No price table or page/word limit literals here."""
     import re as _re
 
-    source = "\n".join(p.read_text() for p in (ROOT / "backend" / "api_v2").glob("*.py"))
+    source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "backend" / "api_v2").glob("*.py"))
     for pattern in (r"\b290\b", r"\b310\b", r"\b320\b", r"\b1600\b", r"per_1m\s*=", r"MAX_BULLET", r"PRICE"):
         assert not _re.search(pattern, source), pattern
     assert "services.pricing" not in source

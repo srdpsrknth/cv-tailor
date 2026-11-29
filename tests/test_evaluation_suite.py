@@ -171,7 +171,7 @@ def test_the_evaluation_suite_is_not_collected_by_pytest():
     # And pytest, asked to collect the suite's directory, finds nothing.
     completed = subprocess.run(
         [sys.executable, '-m', 'pytest', '--collect-only', '-q', str(root / 'evaluation')],
-        capture_output=True, text=True, cwd=root, timeout=120,
+        capture_output=True, text=True, cwd=root, timeout=120, encoding="utf-8", errors="replace",
     )
     assert 'no tests ran' in completed.stdout or completed.returncode == 5, (
         f'pytest collected something from evaluation/: {completed.stdout[-500:]}'

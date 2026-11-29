@@ -232,7 +232,7 @@ def test_a_validation_failure_ends_with_failed_and_drafts_saved(
     assert [e.attempt for e in events if e.stage == "drafting_cv"] == [1, 2, 3]
     folder = outputs_root(isolated_service) / last.data["job_id"]
     assert (folder / "source" / "drafts.json").is_file()
-    manifest = json.loads((folder / "source" / "generation_result.json").read_text())
+    manifest = json.loads((folder / "source" / "generation_result.json").read_text(encoding="utf-8"))
     assert manifest["status"] == "failed" and "cancelled" not in manifest
 
 
@@ -313,9 +313,9 @@ def test_cancel_after_the_cv_call_stops_before_the_letter_and_keeps_drafts(
     assert last.type == "cancelled" and last.stage == "drafting_cover_letter"
     assert last.spend == error.spend
     folder = outputs_root(isolated_service) / error.job_id / "source"
-    drafts = json.loads((folder / "drafts.json").read_text())["drafts"]
+    drafts = json.loads((folder / "drafts.json").read_text(encoding="utf-8"))["drafts"]
     assert [d["component"] for d in drafts] == ["cv"]
-    manifest = json.loads((folder / "generation_result.json").read_text())
+    manifest = json.loads((folder / "generation_result.json").read_text(encoding="utf-8"))
     assert manifest["status"] == "failed" and manifest["cancelled"] is True
     assert len(manifest["calls"]) == 1
 
@@ -359,7 +359,7 @@ def test_cancel_during_layout_stops_before_the_shortening_call(
     assert caught.value.stage == "shortening"
     folder = outputs_root(isolated_service) / caught.value.job_id / "source"
     assert (folder / "content.json").is_file(), "the rendered draft is kept"
-    manifest = json.loads((folder / "generation_result.json").read_text())
+    manifest = json.loads((folder / "generation_result.json").read_text(encoding="utf-8"))
     assert manifest["cancelled"] is True and manifest["cv_page_history"] == [3]
     assert events[-1].type == "cancelled"
 

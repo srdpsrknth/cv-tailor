@@ -80,7 +80,7 @@ def test_scalar_edit_keeps_comments_quoting_and_every_other_line(store):
 
 def test_trailing_comment_survives_a_scalar_edit(store):
     path = path_of(store)
-    path.write_text(path.read_text().replace('role: "Analytical Engineer"',
+    path.write_text(path.read_text(encoding="utf-8").replace('role: "Analytical Engineer"',
                                              'role: "Analytical Engineer"  # keep'), encoding="utf-8")
     apply(store, [{"op": "set", "path": ["experience", 0, "role"], "value": "Lead"}])
     assert 'role: "Lead"  # keep' in text_of(store)
@@ -155,18 +155,18 @@ def test_editing_an_entry_while_inserting_another_keeps_its_place(store):
 
 def test_unhandled_shapes_fall_back_to_full_dump_with_a_warning(store):
     path = path_of(store)
-    path.write_text(path.read_text().replace('role: "Analytical Engineer"',
+    path.write_text(path.read_text(encoding="utf-8").replace('role: "Analytical Engineer"',
                                              'role: >-\n      Analytical\n      Engineer'), encoding="utf-8")
     result = apply(store, [{"op": "set", "path": ["experience", 0, "role"], "value": "Lead"}])
     assert result.plan.approach == "full-dump" and "drops comments" in result.plan.warnings[0]
     assert data_of(store)["experience"][0]["role"] == "Lead"
-    assert len(backups(store)) == 1 and "# SYNTHETIC FIXTURE" in backups(store)[0].read_text()
+    assert len(backups(store)) == 1 and "# SYNTHETIC FIXTURE" in backups(store)[0].read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("newline", ["\r\n"])
 def test_crlf_files_stay_crlf(store, newline):
     path = path_of(store)
-    path.write_bytes(path.read_text().replace("\n", newline).encode())
+    path.write_bytes(path.read_text(encoding="utf-8").replace("\n", newline).encode())
     result = apply(store, [
         {"op": "insert", "path": ["experience", 0, "bullets"], "value": "Another confirmed bullet."},
         {"op": "set", "path": ["experience", 0, "role"], "value": "Lead"},
@@ -281,7 +281,7 @@ def test_failed_replace_leaves_the_profile_untouched(store, monkeypatch):
 def test_a_changed_file_since_the_plan_is_refused(store):
     plan = pe.plan_profile_edit(store, "analyst_a", [{"op": "set", "path": ["identity", "tagline"], "value": "T"}])
     path = path_of(store)
-    path.write_text(path.read_text() + "\n# edited elsewhere\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "\n# edited elsewhere\n", encoding="utf-8")
     with pytest.raises(ProfileEditError, match="changed since"):
         apply(store, [{"op": "set", "path": ["identity", "tagline"], "value": "T"}],
               expected_base_sha256=plan.base_sha256)
@@ -342,7 +342,7 @@ def test_no_operations_is_refused(store):
 
 def test_a_broken_profile_can_be_repaired_but_the_edit_must_fix_it(store):
     path = path_of(store)
-    path.write_text(path.read_text().replace('    end_date: "present"\n', ""), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace('    end_date: "present"\n', ""), encoding="utf-8")
     with pytest.raises(ProfileEditError):
         pe.plan_profile_edit(store, "analyst_a", [{"op": "set", "path": ["identity", "tagline"], "value": "T"}])
     plan = pe.plan_profile_edit(store, "analyst_a", [
@@ -456,6 +456,6 @@ def test_bridge_unknown_profile(config):
 
 
 def test_module_imports_no_ui_framework():
-    source = (ROOT / "backend" / "services" / "profile_edit.py").read_text()
+    source = (ROOT / "backend" / "services" / "profile_edit.py").read_text(encoding="utf-8")
     for name in ("streamlit", "fastapi", "starlette"):
         assert f"import {name}" not in source and f"from {name}" not in source

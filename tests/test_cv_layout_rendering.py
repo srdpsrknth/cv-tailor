@@ -342,7 +342,7 @@ def test_cli_routes_fixed_preset_and_records_it_in_provenance(
         "--layout-preset", "standard",
     ]) == 0
     assert "CV:" in capsys.readouterr().out
-    manifest = json.loads((content.parent / "generation_result.json").read_text())
+    manifest = json.loads((content.parent / "generation_result.json").read_text(encoding="utf-8"))
     pdf = Path(manifest["cv_path"])
     _, layout = _metadata(pdf)
     assert layout["preset"] == "standard"

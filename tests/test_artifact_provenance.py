@@ -7,20 +7,20 @@ from services.artifact_provenance import artifact_freshness, record_artifact_pro
 
 def _project(tmp_path):
     (tmp_path / "backend/renderers").mkdir(parents=True)
-    (tmp_path / "backend/renderers/latex_renderer.py").write_text("renderer v1")
-    (tmp_path / "backend/renderers/docx_renderer.py").write_text("docx v1")
-    (tmp_path / "backend/renderers/upload_cv.py").write_text("upload v1")
+    (tmp_path / "backend/renderers/latex_renderer.py").write_text("renderer v1", encoding="utf-8")
+    (tmp_path / "backend/renderers/docx_renderer.py").write_text("docx v1", encoding="utf-8")
+    (tmp_path / "backend/renderers/upload_cv.py").write_text("upload v1", encoding="utf-8")
     (tmp_path / "backend/utils").mkdir()
-    (tmp_path / "backend/utils/text.py").write_text("text v1")
+    (tmp_path / "backend/utils/text.py").write_text("text v1", encoding="utf-8")
     (tmp_path / "templates/cv").mkdir(parents=True)
-    (tmp_path / "templates/cv/main.tex.jinja2").write_text("cv template v1")
+    (tmp_path / "templates/cv/main.tex.jinja2").write_text("cv template v1", encoding="utf-8")
     (tmp_path / "templates/cover_letter").mkdir(parents=True)
     (tmp_path / "templates/cover_letter/cover_letter.docx").write_bytes(
         b"docx template v1"
     )
     (tmp_path / "cover_letter_latex_template/setup").mkdir(parents=True)
     (tmp_path / "cover_letter_latex_template/setup/macros.tex").write_text(
-        "cl template v1"
+        "cl template v1", encoding="utf-8"
     )
 
 
@@ -60,7 +60,7 @@ def test_content_dependency_and_artifact_changes_are_stale(tmp_path):
 
     changed_content = content
     (tmp_path / "cover_letter_latex_template/setup/macros.tex").write_text(
-        "cl template v2"
+        "cl template v2", encoding="utf-8"
     )
     assert (
         artifact_freshness(tmp_path, changed_content, [pdf], provenance)["letter.pdf"][
@@ -70,7 +70,7 @@ def test_content_dependency_and_artifact_changes_are_stale(tmp_path):
     )
 
     (tmp_path / "cover_letter_latex_template/setup/macros.tex").write_text(
-        "cl template v1"
+        "cl template v1", encoding="utf-8"
     )
     pdf.write_bytes(b"manually replaced file")
     assert (
@@ -124,7 +124,7 @@ def test_selected_layout_is_recorded_and_selector_changes_make_it_stale(tmp_path
 
     _project(tmp_path)
     selector = tmp_path / 'backend/renderers/cv_layout.py'
-    selector.write_text('selector version 1')
+    selector.write_text('selector version 1', encoding="utf-8")
     pdf = tmp_path / 'cv.pdf'
     layout = {
         'schema_version': 1, 'preset': 'comfortable', 'body_size': 11,
@@ -141,5 +141,5 @@ def test_selected_layout_is_recorded_and_selector_changes_make_it_stale(tmp_path
     rows = record_artifact_provenance(tmp_path, content, [(pdf, 'cv')])
     assert rows['cv.pdf']['layout'] == layout
     assert artifact_freshness(tmp_path, content, [pdf], rows)['cv.pdf']['status'] == 'current'
-    selector.write_text('selector version 2')
+    selector.write_text('selector version 2', encoding="utf-8")
     assert artifact_freshness(tmp_path, content, [pdf], rows)['cv.pdf']['status'] == 'stale'

@@ -83,7 +83,7 @@ def run_render(project: Path, folder: Path, *extra: str) -> subprocess.Completed
     environment['PYTHONIOENCODING'] = 'utf-8'
     return subprocess.run(
         command, capture_output=True, text=True, cwd=str(project),
-        env=environment, timeout=300,
+        env=environment, timeout=300, encoding="utf-8", errors="replace",
     )
 
 
@@ -232,7 +232,7 @@ def test_content_outside_a_source_folder_is_rejected(project):
 
     command = [sys.executable, str(SCRIPT), '--project', str(project), '--content', str(moved)]
     result = subprocess.run(command, capture_output=True, text=True,
-                            cwd=str(project), timeout=120)
+                            cwd=str(project), timeout=120, encoding="utf-8", errors="replace")
 
     assert result.returncode != 0
     assert 'source/content.json' in (result.stderr + result.stdout)

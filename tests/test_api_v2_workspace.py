@@ -31,7 +31,7 @@ def _accept(client, number=1):
 def test_undo_restores_the_backup_and_sets_the_claim_back_to_pending(client, store):
     original = _profile(store).read_bytes()
     backup = _accept(client)
-    assert CLAIM_TEXT in _profile(store).read_text()
+    assert CLAIM_TEXT in _profile(store).read_text(encoding="utf-8")
 
     undone = client.post(app_url("/claims/1/undo"), json={"backup": backup}, headers=WRITE)
     assert undone.status_code == 200, undone.text
@@ -49,19 +49,19 @@ def test_undo_restores_the_backup_and_sets_the_claim_back_to_pending(client, sto
 def test_undo_refuses_when_the_profile_changed_since_and_force_confirms(client, store):
     backup = _accept(client)
     profile = _profile(store)
-    edited = profile.read_text() + "\n# edited by hand after the addition\n"
+    edited = profile.read_text(encoding="utf-8") + "\n# edited by hand after the addition\n"
     profile.write_text(edited, encoding="utf-8")
 
     refused = client.post(app_url("/claims/1/undo"), json={"backup": backup}, headers=WRITE)
     assert refused.status_code == 409 and code(refused) == "profile_changed"
-    assert profile.read_text() == edited  # nothing was touched
+    assert profile.read_text(encoding="utf-8") == edited  # nothing was touched
     assert client.get(app_url("/claims")).json()[0]["status"] == "accepted"
 
     forced = client.post(app_url("/claims/1/undo"), json={"backup": backup, "force": True}, headers=WRITE)
     assert forced.status_code == 200 and forced.json()["forced"] is True
-    assert CLAIM_TEXT not in profile.read_text()
+    assert CLAIM_TEXT not in profile.read_text(encoding="utf-8")
     safety = profile.parent / forced.json()["safety_backup"]
-    assert safety.read_text() == edited  # the hand edit is recoverable
+    assert safety.read_text(encoding="utf-8") == edited  # the hand edit is recoverable
 
 
 def test_undo_after_another_addition_needs_confirmation(client, store):
@@ -74,9 +74,9 @@ def test_undo_after_another_addition_needs_confirmation(client, store):
 def test_undo_of_an_older_addition_without_a_recorded_hash_needs_confirmation(client, store):
     backup = _accept(client)
     path = store / "outputs" / PROFILE / JOB / "source" / "suggested_claims.json"
-    record = json.loads(path.read_text())
+    record = json.loads(path.read_text(encoding="utf-8"))
     del record["suggestions"][0]["write"]["profile_sha256"]  # as written before WP7
-    path.write_text(json.dumps(record))
+    path.write_text(json.dumps(record), encoding="utf-8")
     refused = client.post(app_url("/claims/1/undo"), json={"backup": backup}, headers=WRITE)
     assert refused.status_code == 409 and code(refused) == "profile_changed"
     assert client.post(app_url("/claims/1/undo"), json={"backup": backup, "force": True}, headers=WRITE).status_code == 200
@@ -86,11 +86,11 @@ def test_undo_only_restores_the_backup_recorded_for_that_claim(client, store):
     backup = _accept(client)
     profile = _profile(store)
     stray = profile.with_name("profile.backup-20200101-000000.yaml")
-    stray.write_text("identity: {}\n")
+    stray.write_text("identity: {}\n", encoding="utf-8")
     for name in (stray.name, "../profile.yaml", "profile.yaml", "", f"../{backup}"):
         response = client.post(app_url("/claims/1/undo"), json={"backup": name, "force": True}, headers=WRITE)
         assert response.status_code in (400, 422), (name, response.text)
-    assert CLAIM_TEXT in profile.read_text()
+    assert CLAIM_TEXT in profile.read_text(encoding="utf-8")
 
 
 def test_undo_refuses_a_claim_that_is_not_in_the_profile(client, store):
@@ -191,7 +191,7 @@ def test_a_forced_undo_also_sets_back_additions_accepted_after_it(client, store)
     forced = client.post(app_url("/claims/1/undo"), json={"backup": first, "force": True}, headers=WRITE)
     assert forced.status_code == 200 and forced.json()["reverted"] == [1, 2]
     assert [c["status"] for c in client.get(app_url("/claims")).json()] == ["pending", "pending"]
-    text = _profile(store).read_text()
+    text = _profile(store).read_text(encoding="utf-8")
     assert CLAIM_TEXT not in text and "Cohort definition" not in text  # neither is in the profile any more
 
 
@@ -201,4 +201,4 @@ def test_undoing_the_later_addition_leaves_the_earlier_one(client, store):
     undone = client.post(app_url("/claims/2/undo"), json={"backup": second}, headers=WRITE)
     assert undone.status_code == 200 and undone.json()["reverted"] == [2]
     assert [c["status"] for c in client.get(app_url("/claims")).json()] == ["accepted", "pending"]
-    assert CLAIM_TEXT in _profile(store).read_text()
+    assert CLAIM_TEXT in _profile(store).read_text(encoding="utf-8")
