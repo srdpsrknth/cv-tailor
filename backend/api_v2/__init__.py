@@ -16,6 +16,7 @@ if _ROOT not in sys.path:
 
 from fastapi import FastAPI  # noqa: E402
 
+from . import routes_answers  # noqa: E402
 from .routes import PREFIX, router  # noqa: E402
 
 __all__ = ["PREFIX", "install_api_v2", "router"]
@@ -24,3 +25,4 @@ __all__ = ["PREFIX", "install_api_v2", "router"]
 def install_api_v2(app: FastAPI) -> None:
     """Register the ``/api/v2`` router. No CORS middleware is added, deliberately."""
     app.include_router(router)
+    app.include_router(routes_answers.router)

@@ -169,6 +169,26 @@ def _application(store: Path, profile_id: str, fixture: str, job_id: str, *, com
         suggested_claims.save_suggestions(source, kept, [])
 
 
+#: Answers-only applications for the portal-answers tests (found by company, since ids carry a random suffix).
+ANSWERS_COMPANIES = ["Fernhill Logistics", "Quillon Freight", "Marlow Stores", "Sync Conflict Co", "Layout Check Ltd"]
+
+
+def _answers_only(store: Path) -> None:
+    import os
+
+    from config import Config
+    from services.answers_only_application import create_answers_only_application
+
+    os.environ["CVTAILOR_STORE"] = str(store)
+    config = Config.from_env()
+    for company in ANSWERS_COMPANIES:
+        job_id = create_answers_only_application(config, PROFILE_ID, POSTING, company=company, role="Analytics Engineer")
+        if company == "Sync Conflict Co":
+            history = store / "outputs" / PROFILE_ID / job_id / "source" / "portal_answers"
+            history.mkdir(parents=True)
+            (history / "1700000000000000000-abc.sync-conflict-20261129-101500.json").write_text("{}", encoding="utf-8")
+
+
 def main(target: str) -> None:
     store = Path(target)
     if store.exists() and any(store.iterdir()):
@@ -181,6 +201,7 @@ def main(target: str) -> None:
                  created="2026-11-27T16:40:00+00:00", claims=CLAIMS, render=True)
     _application(store, PROFILE_ID, "synthetic_analyst", SECOND_JOB, company="Contoso Metrics Ltd",
                  created="2026-11-21T09:05:00+00:00", claims=[], render=False)
+    _answers_only(store)
     (store / "preferences").mkdir(exist_ok=True)
     (store / "preferences" / "gui.json").write_text(json.dumps({"last_profile_id": PROFILE_ID}), encoding="utf-8")
     print(f"synthetic store ready: {store}")

@@ -45,6 +45,9 @@ def main() -> None:
 
     import uvicorn
     import main as backend
+    import stub_provider
+
+    stub_provider.install()  # drafting returns canned text; no key, no cost
     from web_ui import mount_web_ui
 
     # Serve the freshly built UI instead of the committed web/dist.

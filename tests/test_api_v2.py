@@ -193,6 +193,7 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/draft"),
     ("PUT", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/estimate"),
     ("POST", "/api/v2/answers/split-questions"),
     ("POST", "/api/v2/answers/public-source"),
     ("POST", "/api/v2/profiles/{profile_id}/edits/plan"),
@@ -863,6 +864,7 @@ def test_a_renderer_failure_is_a_safe_error(client, monkeypatch):
 def test_answers_load_save_and_conflict(client):
     empty = client.get(app_url("/answers")).json()
     assert empty["questions"] == [] and empty["revision"] is None and empty["max_questions"] > 0
+    assert empty["max_public_sources"] == 8
     body = {"expected_revision": None, "questions": [{"id": "q1", "text": "Why us?", "max_characters": 500}],
             "answers": {"q1": "Because."}, "public_sources": [{"url": "https://example.com", "snippet": "Public"}]}
     first = client.put(app_url("/answers"), json=body, headers=WRITE)
@@ -874,6 +876,20 @@ def test_answers_load_save_and_conflict(client):
     assert newer.status_code == 200
     loaded = client.get(app_url("/answers")).json()
     assert loaded["revision"] == newer.json()["revision"] and loaded["questions"][0]["answer"] == "Because."
+
+
+def test_answers_estimate_is_free_and_never_builds_a_provider(client, no_provider):
+    questions = [{"id": "q1", "text": "Why us?", "max_characters": 500},
+                 {"id": "q2", "text": "Salary?", "manual_only": True}]
+    response = client.post(app_url("/answers/estimate"), json={"questions": questions}, headers=WRITE)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert no_provider == []
+    assert (body["questions"], body["to_draft"], body["manual"]) == (2, 1, 1)
+    assert body["input_tokens"] > 0 and body["output_tokens"] > 0 and body["model"]
+    assert body["cost_usd"] is None or body["cost_usd"] >= 0
+    only_manual = client.post(app_url("/answers/estimate"), json={"questions": questions[1:]}, headers=WRITE).json()
+    assert only_manual["to_draft"] == 0 and only_manual["cost_usd"] is None and only_manual["input_tokens"] == 0
 
 
 def test_answer_helpers(client):

@@ -731,6 +731,12 @@ def answers_max_questions() -> int:
     return MAX_QUESTIONS
 
 
+def answers_max_public_sources() -> int:
+    from services.portal_answer_editor import MAX_PUBLIC_SOURCES
+
+    return MAX_PUBLIC_SOURCES
+
+
 def answers_load(config, profile_id, job_id) -> dict:
     """Saved editor state: ``questions`` (with their ``answer``), ``public_sources``,
     ``revision`` and ``warnings``."""
@@ -777,6 +783,18 @@ def answers_draft(config, profile_id, job_id, questions, *, public_sources=(), u
     return portal_answer_editor.draft_selected_answers(
         config, profile_id, job_id, questions,
         public_sources=public_sources, use_current_profile=use_current_profile,
+    )
+
+
+def answers_estimate(config, profile_id, job_id, questions, *, public_sources=(), use_current_profile=False) -> dict:
+    """Free estimate for drafting these questions: tokens, ``cost_usd`` (``None`` when the
+    model is unpriced), the cost cap and any ``problems`` that would stop a draft."""
+    from services.portal_answer_estimate import estimate_draft
+    from services.portal_answer_editor import _question, _sources
+
+    return estimate_draft(
+        config, profile_id, job_id, [_question(values) for values in questions],
+        public_sources=_sources(public_sources), use_current_profile=use_current_profile,
     )
 
 

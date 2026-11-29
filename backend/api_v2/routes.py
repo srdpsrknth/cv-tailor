@@ -665,7 +665,8 @@ def save_layout_preview(preview_id: str, app: Application = Depends(application)
 def answers(app: Application = Depends(application)):
     with translate():
         return {**bridge.answers_load(app.config, app.profile_id, app.job_id),
-                "max_questions": bridge.answers_max_questions()}
+                "max_questions": bridge.answers_max_questions(),
+                "max_public_sources": bridge.answers_max_public_sources()}
 
 
 @router.post("/profiles/{profile_id}/applications/{job_id}/answers/draft", response_model=s.AnswersDraft,
