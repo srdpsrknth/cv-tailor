@@ -2,20 +2,19 @@
 
 import streamlit as st
 
-from renderers import LaTeXRendererError
-from services.application_layout_preview import (
+from ui.services_bridge import (
+    layout_comparison_rows,
     layout_source_revision,
     preview_saved_cv_layout,
     save_cv_layout_preview,
 )
 
 
-def _layout_row(label, layout):
-    tails = layout.get("blank_tails_mm") or []
+def _layout_row(row):
     return {
-        "Layout": label,
-        "Pages": layout["page_count"],
-        "Blank space at page ends": " / ".join(f"{tail:.0f} mm" for tail in tails),
+        "Layout": row["label"],
+        "Pages": row["page_count"],
+        "Blank space at page ends": " / ".join(f"{tail:.0f} mm" for tail in row["blank_tails_mm"]),
     }
 
 
@@ -37,14 +36,11 @@ def render_layout_preview(config, profile_id, job_id, prefix, detail):
                     pdf, report = preview_saved_cv_layout(config, profile_id, job_id)
                 cached = (report["source_revision"], pdf, report)
                 st.session_state[key] = cached
-            except (OSError, ValueError, LaTeXRendererError) as error:
+            except (OSError, ValueError) as error:
                 st.error(f"Could not render the layout preview. {error}")
         if cached:
             _, pdf, report = cached
-            rows = [_layout_row("Preview", report)]
-            if report.get("baseline"):
-                rows.insert(0, _layout_row("Existing layout rules", report["baseline"]))
-            st.table(rows)
+            st.table([_layout_row(row) for row in layout_comparison_rows(report)])
             if st.button("Save preview to application folder", key=f"{key}_save"):
                 try:
                     path = save_cv_layout_preview(config, profile_id, job_id, pdf, report)

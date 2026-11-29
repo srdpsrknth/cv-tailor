@@ -72,3 +72,19 @@ def save_cv_layout_preview(config, profile_id, job_id, pdf: bytes, report: dict)
         if staged is not None:
             staged.unlink(missing_ok=True)
     return path
+
+
+def layout_comparison_rows(report: dict) -> list[dict]:
+    """Rows comparing the preview with the existing layout rules: ``label``, ``page_count``
+    and ``blank_tails_mm`` (blank space at the end of each page, in millimetres)."""
+    def row(label, layout):
+        return {
+            "label": label,
+            "page_count": layout["page_count"],
+            "blank_tails_mm": list(layout.get("blank_tails_mm") or []),
+        }
+
+    rows = [row("Preview", report)]
+    if report.get("baseline"):
+        rows.insert(0, row("Existing layout rules", report["baseline"]))
+    return rows

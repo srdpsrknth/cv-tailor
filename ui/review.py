@@ -1,6 +1,5 @@
 """Shared application workspace, used after generation and in the library."""
 
-import difflib
 import html
 from pathlib import Path
 import re
@@ -27,16 +26,13 @@ def _document_label(name):
 
 def highlighted(before, after):
     """Escaped word differences; neither profile nor model text becomes HTML."""
-    old, new = re.split(r"(\s+)", before), re.split(r"(\s+)", after)
     left, right = [], []
-    for tag, a, b, c, d in difflib.SequenceMatcher(
-        None, old, new, autojunk=False
-    ).get_opcodes():
-        original, final = html.escape("".join(old[a:b])), html.escape("".join(new[c:d]))
+    for segment in bridge.diff_words(before, after):
+        original, final = html.escape(segment["before"]), html.escape(segment["after"])
         left.append(
-            f"<del>{original}</del>" if tag in ("delete", "replace") else original
+            f"<del>{original}</del>" if segment["op"] in ("delete", "replace") else original
         )
-        right.append(f"<ins>{final}</ins>" if tag in ("insert", "replace") else final)
+        right.append(f"<ins>{final}</ins>" if segment["op"] in ("insert", "replace") else final)
     return "".join(left), "".join(right)
 
 
