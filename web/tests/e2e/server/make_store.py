@@ -190,7 +190,8 @@ def _application(store: Path, profile_id: str, fixture: str, job_id: str, *, com
 
 
 #: Answers-only applications for the portal-answers tests (found by company, since ids carry a random suffix).
-ANSWERS_COMPANIES = ["Harbourline Logistics", "Quillon Freight", "Marlow Stores", "Sync Conflict Co", "Layout Check Ltd"]
+ANSWERS_COMPANIES = ["Harbourline Logistics", "Quillon Freight", "Marlow Stores", "Sync Conflict Co", "Layout Check Ltd",
+                     "Ferrow Analytics", "Ashdown Analytics"]
 
 
 def _answers_only(store: Path) -> None:
@@ -203,6 +204,17 @@ def _answers_only(store: Path) -> None:
     config = Config.from_env()
     for company in ANSWERS_COMPANIES:
         job_id = create_answers_only_application(config, PROFILE_ID, POSTING, company=company, role="Analytics Engineer")
+        if company == "Ferrow Analytics":
+            # WP12: a legacy answers-only application with saved answers and provenance, to get a first CV.
+            from services.portal_answer_editor import save_editor
+            from services.posting import clean_posting_provenance, write_posting_provenance
+
+            save_editor(config, PROFILE_ID, job_id, expected_revision=None,
+                        questions=[{"id": "q1", "text": "Why Ferrow Analytics?"}, {"id": "q2", "text": "Notice period?"}],
+                        answers={"q1": "Their attribution work matches my dbt experience.", "q2": ""})
+            write_posting_provenance(store / "outputs" / PROFILE_ID / job_id / "source", clean_posting_provenance({
+                "url": "https://jobs.example.org/ferrow/analytics-engineer", "source": "Example board",
+                "posted_at": "2026-11-18"}))
         if company == "Sync Conflict Co":
             history = store / "outputs" / PROFILE_ID / job_id / "source" / "portal_answers"
             history.mkdir(parents=True)

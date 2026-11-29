@@ -62,8 +62,12 @@ class Preflight(BaseModel):
 class SetupCheck(BaseModel):
     check: str
     status: str
-    detail: str = ""
-    fix: str = ""
+    label: str = Field(default="", description="The check's name in words, for the main view.")
+    detail: str = Field(default="", description="What was found. Local folder paths are described, never shown.")
+    fix: str = Field(default="", description="How to fix it, with paths described the same way.")
+    technical: str = Field(
+        default="", description="The exact text, local paths included, for a collapsed Technical details view. "
+        "Empty when it says nothing more than `detail` and `fix`.")
 
 
 class SetupResponse(BaseModel):
@@ -131,12 +135,38 @@ class GenerationInput(BaseModel):
     use_cache: bool = True
 
 
+class PostingProvenance(BaseModel):
+    url: Optional[str] = Field(default=None, description="Where the posting was published: http(s) only, stored as text.")
+    source: Optional[str] = Field(default=None, description="The job source's name, such as a board.")
+    posted_at: Optional[str] = Field(default=None, description="When the posting was published (ISO date).")
+    transferred_at: Optional[str] = Field(default=None, description="When it was handed over from Jobs (ISO date-time).")
+
+
 class GenerationRequest(GenerationInput):
     balance_cv_pages: bool = False
     model: Optional[str] = Field(default=None, description="A curated model id, or null for the configured model.")
+    provenance: Optional[PostingProvenance] = Field(
+        default=None, description="Where the posting came from. Saved with the application as soon as the run "
+        "creates its folder; never sent to the model.")
+    portal_questions: List[str] = Field(
+        default_factory=list, max_length=50,
+        description="The portal's questions, pasted with the posting. Saved as the application's first answer "
+        "sheet when the run creates its folder. Drafting answers stays a separate paid action.")
     confirm_paid: StrictBool = Field(
         default=False,
         description="Must be true: generation may make paid provider calls. Without it nothing runs.",
+    )
+
+
+class DraftCvEstimateRequest(BaseModel):
+    model: Optional[str] = Field(default=None, description="A curated model id, or null for the configured model.")
+
+
+class DraftCvRequest(DraftCvEstimateRequest):
+    balance_cv_pages: bool = True
+    confirm_paid: StrictBool = Field(
+        default=False,
+        description="Must be true: drafting a CV makes paid provider calls. Without it nothing runs.",
     )
 
 
@@ -239,6 +269,21 @@ class ApplicationSummary(_Open):
     artifacts: List[Artifact] = Field(default_factory=list)
 
 
+class LinkedApplication(BaseModel):
+    job_id: str
+    at: Optional[str] = None
+    answers_revision: Optional[str] = None
+
+
+class ApplicationLinks(BaseModel):
+    """An answers-only application and the application its first CV was drafted in (WP12)."""
+
+    answers_from: Optional[LinkedApplication] = Field(
+        default=None, description="The answers-only application whose answers and provenance were copied here.")
+    cv_drafted_in: List[LinkedApplication] = Field(
+        default_factory=list, description="Applications drafted from this answers-only one.")
+
+
 class ApplicationDetail(_Open):
     job_id: str
     title: str
@@ -261,17 +306,11 @@ class ApplicationDetail(_Open):
     comparison_available: bool = False
     letter_words: Optional[int] = None
     artifacts: List[Artifact] = Field(default_factory=list)
+    links: ApplicationLinks = Field(default_factory=lambda: ApplicationLinks())
 
 
 class PostingText(BaseModel):
     text: str
-
-
-class PostingProvenance(BaseModel):
-    url: Optional[str] = None
-    source: Optional[str] = None
-    posted_at: Optional[str] = None
-    transferred_at: Optional[str] = None
 
 
 class UploadCvResponse(BaseModel):

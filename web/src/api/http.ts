@@ -8,6 +8,9 @@ import type {
   ClaimAcceptance,
   ClaimCvOptions,
   ClaimCvRevisions,
+  ClaimDraftOut,
+  LayoutPreview,
+  LayoutPreviewSaved,
   ClaimRejection,
   GenerationRequest,
   GuiProfilePreference,
@@ -140,6 +143,8 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     getPosting: edit.getPosting,
     estimateRun: edit.estimateRun,
     runStatus: edit.runStatus,
+    draftCvEstimate: edit.draftCvEstimate,
+    draftCv: edit.draftCv,
     ...newAppHttp(request),
     ...answersHttp(request),
     ...createProfileSettingsHttp(request), // WP10
@@ -182,6 +187,15 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     claimRevisions(profileId, jobId) {
       return request<ClaimCvRevisions>('GET', `${app(profileId, jobId)}/claim-revisions`);
     },
+    draftClaim(profileId, jobId, number, notes, confirmPaid) {
+      return request<ClaimDraftOut>('POST', `${app(profileId, jobId)}/claims/${number}/draft`, { notes, confirm_paid: confirmPaid });
+    },
+    layoutPreview(profileId, jobId) {
+      return request<LayoutPreview>('POST', `${app(profileId, jobId)}/layout-preview`);
+    },
+    async saveLayoutPreview(profileId, jobId, previewId) {
+      return (await request<LayoutPreviewSaved>('POST', `${app(profileId, jobId)}/layout-preview/${enc(previewId)}/save`)).name;
+    },
     getAnswers(profileId, jobId) {
       return request<AnswerSheet>('GET', `${app(profileId, jobId)}/answers`);
     },
@@ -213,11 +227,15 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     },
 
     async getStatus(profileId: string): Promise<StatusLine> {
-      // Month-to-date spend, read from the saved manifests (GET /profiles/{id}/spend). The page,
+      // Month-to-date spend: every paid call recorded for this candidate (GET /profiles/{id}/spend). The page,
       // spare-line and word figures belong to a document, so this screen-independent call leaves
       // them null; the run's own cost is supplied by the screen that is running it.
       const spend = await request<SpendSummary>('GET', `/profiles/${enc(profileId)}/spend`);
-      return { cv_pages: null, lines_spare: null, letter_words: null, run_cost_usd: null, month_label: spend.month_label, month_spend_usd: spend.month_spend_usd };
+      return {
+        cv_pages: null, lines_spare: null, letter_words: null, run_cost_usd: null,
+        month_label: spend.month_label, month_spend_usd: spend.month_spend_usd,
+        month_basis: (spend.month_basis ?? 'none') as StatusLine['month_basis'],
+      };
     },
 
     startRun(profileId: string, body: GenerationRequest): Promise<RunStarted> {

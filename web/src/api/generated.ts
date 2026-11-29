@@ -86,6 +86,7 @@ export interface ApplicationDetail {
   comparison_available?: boolean;
   letter_words?: number | null;
   artifacts?: Artifact[];
+  links?: ApplicationLinks;
   [key: string]: unknown;
 }
 
@@ -101,6 +102,14 @@ export interface ApplicationHealth {
   letter_pages?: number | null;
   letter_page_limit: number;
   cost_usd?: number | null;
+}
+
+/** An answers-only application and the application its first CV was drafted in (WP12). */
+export interface ApplicationLinks {
+  /** The answers-only application whose answers and provenance were copied here. */
+  answers_from?: LinkedApplication | null;
+  /** Applications drafted from this answers-only one. */
+  cv_drafted_in?: LinkedApplication[];
 }
 
 export interface ApplicationSummary {
@@ -313,6 +322,19 @@ export interface DiffSegment {
   after: string;
 }
 
+export interface DraftCvEstimateRequest {
+  /** A curated model id, or null for the configured model. */
+  model?: string | null;
+}
+
+export interface DraftCvRequest {
+  /** A curated model id, or null for the configured model. */
+  model?: string | null;
+  balance_cv_pages?: boolean;
+  /** Must be true: drafting a CV makes paid provider calls. Without it nothing runs. */
+  confirm_paid?: boolean;
+}
+
 export interface DuplicateSource {
   source: string;
   label: string;
@@ -380,6 +402,10 @@ export interface GenerationRequest {
   balance_cv_pages?: boolean;
   /** A curated model id, or null for the configured model. */
   model?: string | null;
+  /** Where the posting came from. Saved with the application as soon as the run creates its folder; never sent to the model. */
+  provenance?: PostingProvenance | null;
+  /** The portal's questions, pasted with the posting. Saved as the application's first answer sheet when the run creates its folder. Drafting answers stays a separate paid action. */
+  portal_questions?: string[];
   /** Must be true: generation may make paid provider calls. Without it nothing runs. */
   confirm_paid?: boolean;
 }
@@ -531,6 +557,12 @@ export interface LayoutRow {
   blank_tails_mm?: unknown[];
 }
 
+export interface LinkedApplication {
+  job_id: string;
+  at?: string | null;
+  answers_revision?: string | null;
+}
+
 export interface MatchBlocker {
   blocker: string;
   /** 'ineligible' (cannot apply) or 'uncertain' (check first). */
@@ -570,9 +602,13 @@ export interface PostingCheck {
 }
 
 export interface PostingProvenance {
+  /** Where the posting was published: http(s) only, stored as text. */
   url?: string | null;
+  /** The job source's name, such as a board. */
   source?: string | null;
+  /** When the posting was published (ISO date). */
   posted_at?: string | null;
+  /** When it was handed over from Jobs (ISO date-time). */
   transferred_at?: string | null;
 }
 
@@ -786,8 +822,14 @@ export interface SettingsResponse {
 export interface SetupCheck {
   check: string;
   status: string;
+  /** The check's name in words, for the main view. */
+  label?: string;
+  /** What was found. Local folder paths are described, never shown. */
   detail?: string;
+  /** How to fix it, with paths described the same way. */
   fix?: string;
+  /** The exact text, local paths included, for a collapsed Technical details view. Empty when it says nothing more than `detail` and `fix`. */
+  technical?: string;
 }
 
 export interface SetupChecksResponse {
@@ -849,8 +891,20 @@ export interface SourcesResponse {
 
 export interface SpendSummary {
   month_label: string;
+  /** Every paid call recorded this calendar month (UTC). */
   month_spend_usd: number;
+  /** Generation and regeneration runs. */
+  month_generation_usd?: number;
+  /** Suggested-addition wording and portal-answers drafts. */
+  month_drafts_usd?: number;
+  /** The part the provider reported as its own charge. */
+  month_reported_usd?: number;
+  /** The part priced from token counts. */
+  month_estimated_usd?: number;
+  /** `reported`, `estimated`, `mixed` or `none`. */
+  month_basis?: string;
   applications_counted: number;
+  drafts_counted?: number;
   run_job_id?: string | null;
   run_cost_usd?: number | null;
   scope_note: string;
@@ -1068,6 +1122,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo";
     request: ClaimUndoRequest;
     response: ClaimUndo;
+  };
+  "draft_cv": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/draft-cv";
+    request: DraftCvRequest;
+    response: RunStarted;
+  };
+  "draft_cv_estimate": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/draft-cv/estimate";
+    request: DraftCvEstimateRequest;
+    response: Estimate;
   };
   "layout_preview": {
     method: "POST";

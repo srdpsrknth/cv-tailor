@@ -291,10 +291,32 @@ def start_run(body: s.GenerationRequest, who: Candidate = Depends(candidate)):
     require_paid(body.confirm_paid)
     with translate():
         config = bridge.generation_config(who.config, body.model)
-    work = functools.partial(
-        bridge.run_generation_with_progress, config, who.profile_id, body.job_description,
-        **_generation_kwargs(body), balance_cv_pages=body.balance_cv_pages,
-    )
+        # Validated before anything is paid for; written when the run creates its folder.
+        seed = bridge.generation_seed(
+            body.provenance.model_dump() if body.provenance else None, body.portal_questions,
+        )
+    return _start(who, config, body.job_description, _generation_kwargs(body), body.balance_cv_pages, seed)
+
+
+def _start(who: Candidate, config, job_description: str, kwargs: dict, balance: bool, seed) -> dict:
+    from services.display_paths import describe_paths
+
+    def work(*, on_event, cancel_token):
+        # A failure message may name a local file (a LaTeX log, a template); the UI shows it in
+        # plain view, so folders are described in words (owner decision 4, WP12).
+        def forward(event: dict) -> None:
+            data = event.get("data")
+            if isinstance(data, dict) and isinstance(data.get("error"), str):
+                event = {**event, "data": {**data, "error": describe_paths(data["error"], config)}}
+            on_event(event)
+
+        outcome = bridge.run_generation_with_progress(
+            config, who.profile_id, job_description, **kwargs, balance_cv_pages=balance, seed=seed,
+            on_event=forward, cancel_token=cancel_token,
+        )
+        if getattr(outcome, "error", ""):
+            outcome.error = describe_paths(outcome.error, config)
+        return outcome
     try:
         run = run_module.registry.start(who.profile_id, work)
     except run_module.RunConflict as conflict:
@@ -302,6 +324,54 @@ def start_run(body: s.GenerationRequest, who: Candidate = Depends(candidate)):
     base = f"{PREFIX}/profiles/{who.profile_id}/runs/{run.run_id}"
     return {"run_id": run.run_id, "profile_id": who.profile_id,
             "events_url": f"{base}/events", "cancel_url": f"{base}/cancel"}
+
+
+# --- a first CV for an answers-only application (WP12) -------------------------------------
+
+
+def _draft_cv_inputs(app: Application):
+    with translate():
+        seed, inputs = bridge.answers_only_seed(app.config, app.profile_id, app.job_id)
+    return seed, inputs
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/draft-cv/estimate", response_model=s.Estimate,
+             responses=_ERRORS)
+def draft_cv_estimate(body: s.DraftCvEstimateRequest, app: Application = Depends(application)):
+    """What drafting a CV and cover letter for this answers-only application would cost. Free.
+
+    Uses the application's saved posting, company, role and country, so the figure matches
+    the paid run.
+    """
+    _, inputs = _draft_cv_inputs(app)
+    with translate():
+        config = bridge.generation_config(app.config, body.model)
+        result = bridge.estimate_generation(config, app.profile_id, inputs["job_description"],
+                                            company=inputs["company"], role=inputs["role"],
+                                            work_country=inputs["work_country"], use_cache=True)
+    if not result.get("ok"):
+        raise api_error(400, "invalid_request", result.get("error") or "The estimate could not be made.")
+    return result
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/draft-cv", status_code=202,
+             response_model=s.RunStarted, responses=_ERRORS)
+def draft_cv(body: s.DraftCvRequest, app: Application = Depends(application)):
+    """**Paid.** Draft a CV and cover letter for a legacy answers-only application.
+
+    The documents go into a **new** application. Its answer sheet starts as a copy of
+    this one's latest revision, with the same provenance, and the two are linked. This
+    application and its answer history are never changed (it gains one link file).
+    Needs ``confirm_paid: true``. Refused with 409 when its answer history needs recovery.
+    """
+    require_paid(body.confirm_paid)
+    seed, inputs = _draft_cv_inputs(app)
+    with translate():
+        config = bridge.generation_config(app.config, body.model)
+    who = Candidate(app.config, app.profile_id)
+    kwargs = {"company": inputs["company"], "role": inputs["role"],
+              "work_country": inputs["work_country"], "use_cache": True}
+    return _start(who, config, inputs["job_description"], kwargs, body.balance_cv_pages, seed)
 
 
 @router.get("/profiles/{profile_id}/runs", response_model=List[s.RunStatus], responses=_ERRORS)
@@ -382,7 +452,28 @@ def application_detail(app: Application = Depends(application), include_quality:
         detail = bridge.load_application(app.config, app.profile_id, app.job_id, include_quality=include_quality)
         folder = Path(detail.pop("path"))
         detail["artifacts"] = _artifacts(folder)
+        detail["manifest"] = _without_paths(detail.get("manifest"), app.config)
+        detail["links"] = bridge.application_links(folder)
         return detail
+
+
+def _without_paths(manifest, config) -> dict:
+    """The manifest with no local folder layout: file locations become file names, and any other
+    text that names a folder (a failure message, a nested record) describes it in words."""
+    from services.display_paths import describe_paths
+
+    def clean(key, value):
+        if isinstance(value, dict):
+            return {k: clean(k, v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clean(key, v) for v in value]
+        if isinstance(value, str) and value:
+            if isinstance(key, str) and (key.endswith("_path") or key.endswith("_dir")):
+                return Path(value.replace("\\", "/")).name
+            return describe_paths(value, config)
+        return value
+
+    return clean(None, manifest) if isinstance(manifest, dict) else {}
 
 
 @router.get("/profiles/{profile_id}/applications/{job_id}/artifacts", response_model=List[s.Artifact],
@@ -416,8 +507,7 @@ def posting(app: Application = Depends(application)):
 def save_posting(body: s.PostingProvenance, app: Application = Depends(application)):
     """Record where the posting came from, beside the application (never in the profile)."""
     with translate():
-        bridge.save_posting_provenance(app.config, app.profile_id, app.job_id, body.model_dump())
-        return body
+        return bridge.save_posting_provenance(app.config, app.profile_id, app.job_id, body.model_dump(), strict=True)
 
 
 @router.post("/profiles/{profile_id}/applications/{job_id}/upload-cv", response_model=s.UploadCvResponse,

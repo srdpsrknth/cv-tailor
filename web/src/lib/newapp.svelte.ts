@@ -2,7 +2,7 @@ import { ApiError } from '../api/http';
 import type { ApiClient } from '../api/types';
 import type { EstimateView, ModelsResponse, NewOptions, PostingReading, WorkRule } from '../api/newapp';
 import { clearHandoff, peekHandoff, type PostingHandoff } from './handoff';
-import { initialRun, isActive, isTerminal, reduceRun, type RunAction, type RunState } from './newapp';
+import { initialRun, isActive, isTerminal, postingUrlProblem, provenanceFor, reduceRun, type Provenance, type RunAction, type RunState } from './newapp';
 import { runSpend } from './runspend.svelte';
 
 export type EstimateStatus = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
@@ -19,6 +19,10 @@ interface Draft {
   layoutId: string;
   model: string;
   touched: Touched;
+  url: string;
+  postedOn: string;
+  handoffProvenance: Provenance | null;
+  questionsText: string;
 }
 type Touched = { company: boolean; role: boolean; country: boolean };
 const drafts = new Map<string, Draft>();
@@ -47,7 +51,7 @@ function storeRun(profileId: string, runId: string | null): void {
 
 /** What a run was started with, kept for the tab's lifetime so a reload can still say what is being drafted. */
 const SENT_KEY = 'cvtailor.newapp.sent';
-interface Sent { text: string; company: string; role: string; country: string; layoutId: string }
+interface Sent { text: string; company: string; role: string; country: string; layoutId: string; url?: string; postedOn?: string; questions?: number }
 function keepSent(profileId: string, sent: Sent | null): void {
   try {
     if (sent) sessionStorage.setItem(`${SENT_KEY}.${profileId}`, JSON.stringify(sent));
@@ -77,6 +81,17 @@ export class NewAppStore {
   layoutId = $state('automatic');
   /** A curated model id; '' means the configured model. */
   model = $state('');
+  /** Where the posting was published (http or https), saved with the application. Optional. */
+  url = $state('');
+  /** When it was posted, as a date field value (YYYY-MM-DD). Optional. */
+  postedOn = $state('');
+  /** The portal's questions, pasted with the posting, one block per question. Optional. */
+  questionsText = $state('');
+  /** How many questions the server read from `questionsText` (null while checking). */
+  questionCount = $state<number | null>(0);
+  questionsError = $state('');
+  /** Provenance from a Jobs hand-off; its source and hand-over time apply while its URL is kept. */
+  handoffProvenance = $state<Provenance | null>(null);
 
   reading = $state<PostingReading | null>(null);
   readingError = $state('');
@@ -94,10 +109,12 @@ export class NewAppStore {
   /** A posting chosen in Jobs while this form already held other text: waits for the user's choice. */
   pendingHandoff = $state<PostingHandoff | null>(null);
   run = $state<RunState>(initialRun());
+  /** How many portal questions were sent with the run in progress (for the progress screen). */
+  sentQuestions = $state(0);
 
   private touched: Touched = { company: false, role: false, country: false };
   private timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
-  private seqs = { parse: 0, rule: 0, estimate: 0 };
+  private seqs = { parse: 0, rule: 0, estimate: 0, questions: 0 };
   private subscription: { close(): void } | null = null;
   private disposed = false;
 
@@ -116,6 +133,10 @@ export class NewAppStore {
       this.layoutId = saved.layoutId;
       this.model = saved.model;
       this.touched = { ...saved.touched };
+      this.url = saved.url;
+      this.postedOn = saved.postedOn;
+      this.handoffProvenance = saved.handoffProvenance;
+      this.questionsText = saved.questionsText;
     }
   }
 
@@ -123,7 +144,15 @@ export class NewAppStore {
 
   /** Unsent text that a candidate switch would lose. */
   get dirty(): boolean {
-    return this.text.trim() !== '' && this.run.phase === 'idle';
+    return (this.text.trim() !== '' || this.questionsText.trim() !== '') && this.run.phase === 'idle';
+  }
+  /** Why the posting URL cannot be saved, or null when it is empty or a plain http(s) address. */
+  get urlProblem(): string | null {
+    return postingUrlProblem(this.url);
+  }
+  /** What is saved about where the posting came from, or null when nothing was entered. */
+  get provenance(): Provenance | null {
+    return provenanceFor(this.url, this.postedOn, this.handoffProvenance);
   }
   get valid(): boolean {
     return this.reading?.valid === true;
@@ -140,6 +169,8 @@ export class NewAppStore {
   /** Why the paid button is disabled, in words, or null when it is available. */
   get blocker(): string | null {
     if (this.text.trim() === '') return 'Paste a posting to continue.';
+    if (this.urlProblem) return this.urlProblem;
+    if (this.questionsError) return this.questionsError;
     if (!this.reading) return 'Checking the posting.';
     if (!this.reading.valid) return this.reading.message ?? 'The posting cannot be used yet.';
     if (this.estimateStatus === 'loading' || this.estimateStatus === 'idle') return 'Working out the estimate.';
@@ -172,6 +203,7 @@ export class NewAppStore {
       void this.runParse();
       if (this.country) void this.runRule();
     }
+    if (this.questionsText.trim() !== '') void this.runQuestions().catch(() => undefined);
     await this.reattach();
     if (!this.disposed) this.takeHandoff();
   }
@@ -202,6 +234,13 @@ export class NewAppStore {
     // The field shows country names; the source gives an ISO code only when it verified one.
     this.country = code ? (this.options?.countries.find((c) => c.code === code)?.name ?? code) : '';
     this.touched = { company: handoff.company !== '', role: handoff.role !== '', country: code !== '' };
+    // Where the posting came from travels with it, and is saved with the application.
+    const from = handoff.provenance ?? {};
+    this.handoffProvenance = {
+      url: from.url ?? null, source: from.source ?? null, posted_at: from.posted_at ?? null, transferred_at: from.transferred_at ?? null,
+    };
+    this.url = from.url ?? '';
+    this.postedOn = (from.posted_at ?? '').slice(0, 10);
     this.setText(handoff.job_description);
     if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
   }
@@ -221,6 +260,7 @@ export class NewAppStore {
       drafts.set(this.profileId, {
         epoch: this.epoch, text: this.text, company: this.company, role: this.role, country: this.country,
         layoutId: this.layoutId, model: this.model, touched: { ...this.touched },
+        url: this.url, postedOn: this.postedOn, handoffProvenance: this.handoffProvenance, questionsText: this.questionsText,
       });
     }
     runSpend.clear();
@@ -228,7 +268,7 @@ export class NewAppStore {
 
   // --- inputs --------------------------------------------------------------------------
 
-  private later(key: 'parse' | 'rule' | 'estimate', wait: number, work: () => Promise<void>): void {
+  private later(key: 'parse' | 'rule' | 'estimate' | 'questions', wait: number, work: () => Promise<void>): void {
     clearTimeout(this.timers[key]);
     this.timers[key] = setTimeout(() => { void work(); }, wait);
   }
@@ -257,6 +297,57 @@ export class NewAppStore {
     this.touched.country = true;
     this.later('rule', this.debounce.rule, () => this.runRule());
     this.afterFieldChange();
+  }
+
+  setUrl(value: string): void {
+    this.url = value;
+    this.confirming = false;
+  }
+
+  setPostedOn(value: string): void {
+    this.postedOn = value;
+    this.confirming = false;
+  }
+
+  /** The portal's questions. The server splits them (one block per question), so the count is its own. */
+  setQuestions(value: string): void {
+    this.questionsText = value;
+    this.confirming = false;
+    if (value.trim() === '') {
+      this.questionCount = 0;
+      this.questionsError = '';
+      return;
+    }
+    this.questionCount = null;
+    this.later('questions', this.debounce.parse, () => this.runQuestions().then(() => undefined, () => undefined));
+  }
+
+  private questionList: string[] = [];
+
+  async runQuestions(): Promise<string[]> {
+    const seq = ++this.seqs.questions;
+    const text = this.questionsText;
+    if (text.trim() === '') {
+      this.questionList = [];
+      this.questionCount = 0;
+      this.questionsError = '';
+      return [];
+    }
+    try {
+      const { questions } = await this.api.splitQuestions(text);
+      if (seq === this.seqs.questions && !this.disposed) {
+        this.questionList = questions;
+        this.questionCount = questions.length;
+        this.questionsError = '';
+      }
+      return questions;
+    } catch (e) {
+      if (seq === this.seqs.questions && !this.disposed) {
+        this.questionCount = null;
+        this.questionsError = `The portal questions could not be read. ${messageOf(e)}`;
+      }
+      throw e;
+    }
   }
 
   setLayout(id: string): void {
@@ -359,6 +450,8 @@ export class NewAppStore {
     this.cancelError = '';
     this.dispatch({ type: 'starting' });
     try {
+      // Read the questions again, so what is saved is exactly what is in the box now.
+      const questions = this.questionsText.trim() === '' ? [] : await this.runQuestions();
       const started = await this.api.startRun(this.profileId, {
         job_description: this.text,
         company: this.company.trim() || null,
@@ -366,10 +459,16 @@ export class NewAppStore {
         work_country: this.country.trim() || null,
         balance_cv_pages: this.balanceCvPages,
         model: this.chosenModel,
+        provenance: this.provenance,
+        portal_questions: questions,
         confirm_paid: true,
       });
       storeRun(this.profileId, started.run_id);
-      keepSent(this.profileId, { text: this.text, company: this.company, role: this.role, country: this.country, layoutId: this.layoutId });
+      this.sentQuestions = questions.length;
+      keepSent(this.profileId, {
+        text: this.text, company: this.company, role: this.role, country: this.country, layoutId: this.layoutId,
+        url: this.url, postedOn: this.postedOn, questions: questions.length,
+      });
       drafts.delete(this.profileId);
       await this.follow(started.run_id);
     } catch (e) {
@@ -489,6 +588,13 @@ export class NewAppStore {
     this.estimate = null;
     this.estimateStatus = 'idle';
     this.rule = null;
+    this.url = '';
+    this.postedOn = '';
+    this.handoffProvenance = null;
+    this.questionsText = '';
+    this.questionList = [];
+    this.questionCount = 0;
+    this.questionsError = '';
   }
 
   private async reattach(): Promise<void> {
@@ -500,7 +606,12 @@ export class NewAppStore {
     }
     if (runId && !this.disposed) {
       const sent = this.text.trim() === '' ? readSent(this.profileId) : null;
-      if (sent) Object.assign(this, { text: sent.text, company: sent.company, role: sent.role, country: sent.country, layoutId: sent.layoutId });
+      if (sent) {
+        Object.assign(this, { text: sent.text, company: sent.company, role: sent.role, country: sent.country, layoutId: sent.layoutId });
+        this.url = sent.url ?? '';
+        this.postedOn = sent.postedOn ?? '';
+        this.sentQuestions = sent.questions ?? 0;
+      }
       await this.follow(runId);
     }
   }

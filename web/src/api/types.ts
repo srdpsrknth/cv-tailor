@@ -27,7 +27,13 @@ export interface StatusLine {
   run_cost_usd: number | null;
   /** Calendar month the spend is for, as a display label, for example "November". */
   month_label: string;
+  /** Every paid call recorded this month: runs and drafts (WP12). */
   month_spend_usd: number;
+  /**
+   * Where the month's figure comes from: `reported` (the provider's own charges), `estimated`
+   * (priced from token counts), `mixed`, or `none` (nothing spent). Absent from older servers.
+   */
+  month_basis?: 'reported' | 'estimated' | 'mixed' | 'none';
 }
 
 import type { NewAppApi } from './newapp';
@@ -43,7 +49,9 @@ import type {
   ClaimAcceptance,
   ClaimCvOptions,
   ClaimCvRevisions,
+  ClaimDraftOut,
   JobSearchDefaults,
+  LayoutPreview,
   JobsSearchRequest,
   JobsSearchResponse,
   SourcesResponse,
@@ -74,6 +82,15 @@ export interface WorkspaceApi {
   /** Approve wording and save a new CV revision. Returns the revision id. */
   saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string }): Promise<string>;
   claimRevisions(profileId: string, jobId: string): Promise<ClaimCvRevisions>;
+  /**
+   * **Paid.** AI wording for one suggestion from the person's confirmed notes: a preview only,
+   * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12, parity with Streamlit).
+   */
+  draftClaim(profileId: string, jobId: string, number: number, notes: string, confirmPaid: boolean): Promise<ClaimDraftOut>;
+  /** Free. A balanced-layout preview of the saved CV, held by the server; writes nothing. */
+  layoutPreview(profileId: string, jobId: string): Promise<LayoutPreview>;
+  /** Save a checked preview as a separate PDF beside the original. Returns its file name. */
+  saveLayoutPreview(profileId: string, jobId: string, previewId: string): Promise<string>;
   getAnswers(profileId: string, jobId: string): Promise<AnswerSheet>;
   /** Same-origin URL of a listed document; `inline` only matters for PDFs. */
   artifactUrl(profileId: string, jobId: string, name: string, inline?: boolean): string;

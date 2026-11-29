@@ -122,6 +122,23 @@ function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
       await wait();
       return { formats: ['PDF', 'Word', 'Text'], revisions: clone(revisions) };
     },
+    async draftClaim(_p: string, _j: string, _n: number, notes: string, confirmPaid: boolean) {
+      await wait();
+      if (confirmPaid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid draft first.');
+      if (!notes.trim()) throw new ApiError(400, 'invalid_request', 'Enter some confirmed context first.');
+      return { profile_entry: `Drafted from your notes: ${notes.trim()}`, cv_bullet: 'Drafted CV bullet.', cost_usd: 0.0012, cost_estimated: false };
+    },
+    async layoutPreview(p: string, j: string) {
+      await wait();
+      return {
+        preview_id: 'c'.repeat(32), pdf_url: `/api/v2/profiles/${p}/applications/${j}/layout-preview/${'c'.repeat(32)}/pdf`, report: {},
+        rows: [{ label: 'Saved CV', page_count: 2, blank_tails_mm: [12, 140] }, { label: 'Balanced preview', page_count: 2, blank_tails_mm: [60, 88] }],
+      };
+    },
+    async saveLayoutPreview() {
+      await wait();
+      return 'cv_balanced_preview.pdf';
+    },
     async getAnswers() {
       await wait();
       return { questions: [], public_sources: [], revision: null, warnings: [], max_questions: 12 };

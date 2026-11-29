@@ -194,6 +194,8 @@ COVERED = {
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/draft"),
     ("PUT", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/answers/estimate"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/draft-cv"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/draft-cv/estimate"),
     ("POST", "/api/v2/answers/split-questions"),
     ("POST", "/api/v2/answers/public-source"),
     ("POST", "/api/v2/profiles/{profile_id}/edits/plan"),

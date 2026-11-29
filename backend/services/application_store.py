@@ -29,9 +29,11 @@ import json
 import logging
 import shutil
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Iterator, Optional
 from utils.calendar import calendar_year
 
 from services.profile_store import validate_profile_id
@@ -48,6 +50,28 @@ SOURCE_FILES = (
     "job_description.txt",
     "drafts.json",
 )
+
+
+#: A callback run once a generation's folder exists (see :func:`after_create`).
+_ON_CREATE: ContextVar[Optional[Callable[["ApplicationStore"], None]]] = ContextVar(
+    "cvtailor_application_on_create", default=None
+)
+
+
+@contextmanager
+def after_create(callback: Callable[["ApplicationStore"], None]) -> Iterator[None]:
+    """Run ``callback(store)`` right after :meth:`ApplicationStore.create` in this context.
+
+    The web UI uses it to save what the person entered with the posting (where it came
+    from, the portal questions) the moment a run has a folder, so a run that fails or is
+    cancelled later still keeps it. The callback must not raise; if it does, the error is
+    logged and the run carries on, because a paid draft must never be lost to a side file.
+    """
+    token = _ON_CREATE.set(callback)
+    try:
+        yield
+    finally:
+        _ON_CREATE.reset(token)
 
 
 def write_json(path: Path, value) -> None:
@@ -87,6 +111,12 @@ class ApplicationStore:
         (self.source_folder / "job_description.txt").write_text(
             job_description, encoding="utf-8"
         )
+        callback = _ON_CREATE.get()
+        if callback is not None:
+            try:
+                callback(self)
+            except Exception:  # noqa: BLE001 - see after_create
+                logger.warning("Could not save the details entered with the posting.", exc_info=True)
 
     # --- incremental writes -----------------------------------------------------------
 

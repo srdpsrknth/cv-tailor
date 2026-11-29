@@ -31,7 +31,7 @@ This is an environment workaround, not a reason to ignore a reproducible product
 
 ## CI and test layers
 
-CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu. `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
+CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu. The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
 
 | Layer | CI | Paid provider calls |
 |---|---:|---:|
@@ -42,6 +42,53 @@ CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked 
 | Live model evaluation (`python -m evaluation --live`) | No | Yes, explicit opt-in and budget capped |
 
 Do not run live generation or live evaluation as part of routine verification. Ask the owner before any paid generation. `cvtailor doctor --verify-key` contacts the configured provider but does not generate content.
+
+## Web UI (`web/`)
+
+The Svelte UI ([ADR 0031](DECISIONS/0031-web-ui.md)) has its own checks. Node is pinned in `web/.nvmrc`. Run these from `web/`:
+
+```sh
+npm ci
+```
+
+```sh
+npm run check
+```
+
+```sh
+npm run test
+```
+
+```sh
+npm run test:e2e
+```
+
+```sh
+npm run check:dist
+```
+
+And from the repository root:
+
+```sh
+python scripts/generate_api_types.py --check
+```
+
+- `npm run check` runs `svelte-check` with warnings as errors.
+- `npm run test` runs the Vitest unit and component tests.
+- `npm run test:e2e` runs Playwright. It builds the UI five times into `web/test-results/` and starts five servers, each over a fresh synthetic store (`web/tests/e2e/server/`): `shell` (the mock API, port 4173), `workspace` (8765), `newapp` (8766, a scripted paid run), `profile` (8767, a stubbed key check) and `answers` (8768, answers-only applications, and the scripted run for "Draft CV and cover letter"). No provider key is set, and the stub providers make no network call.
+  - Building the store renders a CV with `pdflatex`, so TeX is needed.
+  - Python is `$CVTAILOR_PYTHON`, else the repository's `.venv` (`bin/python`, or `Scripts\python.exe` on Windows), else `python3` (`python` on Windows).
+  - `CVTAILOR_E2E_PORT_OFFSET` moves every port, and `CVTAILOR_E2E_SERVER_TIMEOUT_MS` gives slow machines longer to start.
+  - The `workspace` project runs one file at a time, because its files share one store.
+- `npm run check:dist` fails if a fresh build differs from the committed `web/dist`. Rebuild with `npm run build`.
+- `generate_api_types.py --check` fails if `web/src/api/generated.ts` no longer matches the API's OpenAPI schema. `tests/test_api_v2.py` runs the same check.
+- `tests/test_web_source_rules.py` (part of pytest) scans `web/src` for page limits, word and character budgets, pricing tables and work-authorization wording. These belong to the API. The fixture mock in `web/src/api/*mock*.ts` and `web/src/api/fixtures/` is excluded, because it stands in for the server.
+- The parity of the new UI with the Streamlit `test_ui_*` tests is tracked in [PARITY.md](design/redesign/PARITY.md), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
+
+CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows:
+- Ubuntu installs TeX Live from apt.
+- macOS and Windows install it with `teatimeguest/setup-texlive-action`, with the packages the templates load.
+- Playwright's report from a failed run is uploaded as an artifact.
 
 ## Focused checks
 

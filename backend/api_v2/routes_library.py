@@ -91,9 +91,9 @@ _SETUP_NAMES = {"api key": "API key", "pdflatex": "PDF engine (pdflatex)", "temp
 
 def _redact(text: str, config: Config) -> str:
     """Setup messages may name folders; the API never returns filesystem paths."""
-    for path, label in ((config.project_root, "the project folder"), (config.store.root, "the private store")):
-        text = text.replace(str(path), label)
-    return text
+    from services.display_paths import describe_paths
+
+    return describe_paths(text, config)
 
 
 def _setup_items(config: Config) -> List[dict]:

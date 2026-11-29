@@ -3,6 +3,7 @@
   import { targetItems, targetLabel } from '../../lib/cvsheet';
   import { BUSY, isSaved, type CardEvent } from '../../lib/suggestions';
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
+  import ClaimAiDraft from './ClaimAiDraft.svelte';
   import Counter from './Counter.svelte';
 
   let { store, number, pageLimit }: { store: WorkspaceStore; number: number; pageLimit: number | null } = $props();
@@ -80,6 +81,7 @@
         <div class="hint"><span id={ids.draftHint}>Must be true as written. A statement, not a question.</span><Counter text={card.draft} limit={claim.profile_entry_limit} id={ids.draftCount} /></div>
         {#if card.error && card.errorField === 'draft'}<p class="err" id={ids.err}>{card.error}</p>{/if}
       </div>
+      {#if !isSkill}<ClaimAiDraft {store} {number} />{/if}
       <div class="acts">
         <button class="btn primary" data-act="save-edit" onclick={() => send({ type: 'save-edit' })}>Save wording</button>
         <button class="btn quiet" data-act="cancel" onclick={() => send({ type: 'cancel' })}>Cancel</button>

@@ -62,7 +62,9 @@ def main() -> None:
                              "(no network). GET /__e2e/key-mode?mode=ok|fail switches the answer.")
     args = parser.parse_args()
 
-    scratch = Path(tempfile.mkdtemp(prefix="cvtailor-e2e-"))
+    # Resolved: macOS links /var to /private/var, and Windows may hand out an 8.3 short name
+    # (C:\Users\RUNNER~1\...). The store checks that folders resolve to themselves.
+    scratch = Path(tempfile.mkdtemp(prefix="cvtailor-e2e-")).resolve()
     # Playwright stops the server with SIGTERM: turn that into a normal exit so the store is removed.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     atexit.register(shutil.rmtree, scratch, True)
@@ -88,7 +90,10 @@ def main() -> None:
     stub_provider.install_answers_provider()  # drafting returns canned text; no key, no cost
     if args.newapp:
         os.environ["CVTAILOR_MAX_COST_USD"] = "2"
-        stub_provider.install_generation_run()  # no provider is ever built: the run is scripted
+    if args.newapp or args.answers:
+        # No provider is ever built: the run is scripted. The answers server needs it for
+        # "Draft CV and cover letter" on an answers-only application (WP12).
+        stub_provider.install_generation_run()
     if args.stub_key_check:
         install_key_stub(backend)
     from web_ui import mount_web_ui

@@ -120,3 +120,22 @@ export function dateLabel(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+
+/**
+ * "Posting: https://… · posted 20 Nov 2026 · from Example board, via Jobs on 29 Nov 2026", from the
+ * saved provenance (WP12). The URL is shown as plain text, never as a link. Null when none is saved.
+ */
+export function postingSource(provenance: unknown): string | null {
+  if (!isObj(provenance)) return null;
+  const text = (key: string): string => (typeof provenance[key] === 'string' ? (provenance[key] as string).trim() : '');
+  const parts: string[] = [];
+  if (text('url')) parts.push(`Posting: ${text('url')}`);
+  if (text('posted_at')) parts.push(`posted ${dateLabel(text('posted_at'))}`);
+  const via = text('transferred_at') ? `, via Jobs on ${dateLabel(text('transferred_at'))}` : '';
+  if (text('source')) parts.push(`from ${text('source')}${via}`);
+  else if (via) parts.push(via.slice(2));
+  if (!parts.length) return null;
+  const line = parts.join(' · ');
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+}

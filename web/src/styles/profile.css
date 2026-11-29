@@ -86,3 +86,7 @@
 .st-theme label:has(input:checked) { background: var(--signal-wash); font-weight: 600 }
 .st-theme input { width: 16px; height: 16px }
 .st-theme label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px }
+
+/* WP12: exact check output, folded away. */
+.st-tech { margin-top: 12px }
+.st-tech > summary { cursor: pointer; font-weight: 600 }

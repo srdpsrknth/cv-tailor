@@ -1,16 +1,21 @@
 <script lang="ts">
-  import { getContext, onMount } from 'svelte';
+  import { getContext, onMount, tick } from 'svelte';
   import type { EditApi } from '../api/edit';
   import type { AnswersApi } from '../api/answers';
   import type { WorkspaceApi } from '../api/types';
   import AnswersView from '../components/answers/AnswersView.svelte';
   import Bench from '../components/workspace/Bench.svelte';
+  import DraftCv from '../components/workspace/DraftCv.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
   import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
   import Versions from '../components/workspace/Versions.svelte';
   import type { CandidateStore } from '../lib/candidate.svelte';
-  import { cost, dateLabel, usd } from '../lib/reviewdata';
+  import { screenCommands } from '../lib/commands.svelte';
+  import type { Command } from '../lib/palette';
+  import { keyEvent } from '../lib/suggestions';
+  import { cost, dateLabel, postingSource, usd } from '../lib/reviewdata';
+  import { workspaceHref } from '../lib/routes';
   import { tabKeys } from '../lib/tabs';
   import { WorkspaceStore } from '../lib/workspace.svelte';
   import { pageScale, zoneFor } from '../lib/zones';
@@ -45,18 +50,77 @@
     parts.push(`${store.claims.length} suggested ${store.claims.length === 1 ? 'addition' : 'additions'}`);
     return `${parts.join(' · ')}.`;
   });
+  // A legacy application saved for portal answers only: it has no CV yet (WP12).
+  const answersOnly = $derived(detail?.status === 'Answers only');
+  const source = $derived(detail ? postingSource(detail.posting_provenance) : null);
+  const answersFrom = $derived(detail?.links?.answers_from?.job_id ?? null);
   const letter = $derived((detail?.content as { cover_letter?: { paragraphs?: string[] } } | undefined)?.cover_letter);
   const money = $derived(detail ? cost(detail) : null);
 
+  // --- command palette: the suggestion actions (ACCEPTANCE.md "Shortcuts") ----------------
+  // They act on the suggestion that last had focus, else the first one still to review.
+  let activeClaim = $state<number | null>(null);
+  function claimTarget(): number | null {
+    const cards = store.cards;
+    if (activeClaim !== null && cards.some((c) => c.number === activeClaim)) return activeClaim;
+    return (cards.find((c) => c.phase === 'pending') ?? cards[0])?.number ?? null;
+  }
+  async function focusClaim(number: number | null): Promise<void> {
+    doc = 'cv';
+    await tick();
+    const card = number === null ? null : document.querySelector<HTMLElement>(`article.claim[data-number="${number}"]`);
+    (card ?? document.getElementById('claims'))?.focus();
+  }
+  function moveClaim(step: number): void {
+    const cards = store.cards;
+    const at = cards.findIndex((c) => c.number === claimTarget());
+    const next = cards[Math.min(cards.length - 1, Math.max(0, at + step))];
+    if (next) activeClaim = next.number;
+    void focusClaim(next?.number ?? null);
+  }
+  function actOn(number: number, key: string): void {
+    const event = keyEvent(store.card(number).phase, key);
+    if (!event) return;
+    void focusClaim(number).then(() => store.dispatch(number, event));
+  }
+  function suggestionCommands(): Command[] {
+    if (!detail || answersOnly || store.cards.length === 0) return [];
+    const n = claimTarget();
+    if (n === null) return [];
+    const phase = store.card(n).phase;
+    const commands: Command[] = [
+      { id: 'sg-go', label: 'Go to suggested additions', keywords: 'claims review', run: () => void focusClaim(n) },
+      { id: 'sg-next', label: 'Next suggested addition', keywords: 'claim down', hint: 'J', run: () => moveClaim(1) },
+      { id: 'sg-prev', label: 'Previous suggested addition', keywords: 'claim up previous claim', hint: 'K', run: () => moveClaim(-1) },
+    ];
+    const can = (key: string) => keyEvent(phase, key) !== null;
+    if (can('a')) commands.push({ id: 'sg-add', label: `Mark S${n} true and add to profile`, keywords: 'accept claim', hint: 'A', run: () => actOn(n, 'a') });
+    if (can('e')) commands.push({ id: 'sg-edit', label: `Edit the wording of S${n}`, keywords: 'claim', hint: 'E', run: () => actOn(n, 'e') });
+    if (can('d')) commands.push({ id: 'sg-dismiss', label: `Dismiss S${n}`, keywords: 'reject claim suggestion', hint: 'D', run: () => actOn(n, 'd') });
+    if (can('u')) {
+      const label = phase === 'dismissed' ? `Restore S${n}` : `Undo adding S${n} to the profile`;
+      commands.push({ id: 'sg-undo', label, keywords: 'restore undo claim', hint: 'U', run: () => actOn(n, 'u') });
+    }
+    return commands;
+  }
+
   onMount(() => {
-    // An "Answers only" application has no CV or letter: it opens on the portal answers (WP9).
+    // An "Answers only" application has no CV or letter yet: it opens on the portal answers (WP9),
+    // and its CV and Cover letter tabs offer to draft them (WP12).
     void store.load().then(() => { if (store.detail?.status === 'Answers only') doc = 'answers'; });
+    const forgetCommands = screenCommands.provide(suggestionCommands);
     // Unsaved wording in an open editor makes a candidate switch ask first (ADR 0022).
-    return candidates.registerDirtyCheck(() =>
+    const forgetDirty = candidates.registerDirtyCheck(() =>
       store.edit.dirty || store.edit.active !== null ||
       store.cards.some((c) => (c.phase === 'editing' && c.draft !== c.wording) || (c.phase === 'cvedit' && c.cvDraft !== c.wording)),
     );
+    return () => { forgetCommands(); forgetDirty(); };
   });
+
+  function noteClaim(event: FocusEvent): void {
+    const card = (event.target as Element | null)?.closest<HTMLElement>('article.claim[data-number]');
+    if (card) activeClaim = Number(card.dataset.number);
+  }
 
   function skipToClaims(event: Event): void {
     event.preventDefault();
@@ -71,7 +135,10 @@
     <div>
       <div class="crumb"><a href="#library">Library</a> / {detail?.company || jobId}</div>
       <h1 id="screen-title" tabindex="-1">{title}</h1>
-      {#if provenance}<p class="sub">{provenance}</p>{/if}
+      {#if provenance && !answersOnly}<p class="sub">{provenance}</p>{/if}
+      {#if answersOnly}<p class="sub">Saved for portal answers only. It has no CV or cover letter yet.</p>{/if}
+      {#if source}<p class="sub ws-source" data-provenance>{source}</p>{/if}
+      {#if answersFrom}<p class="sub">Portal answers copied from <a href={workspaceHref(answersFrom)}>the answers-only application for this posting</a>, which is kept as it was.</p>{/if}
     </div>
     <div class="tools">
       <div class="seg doc-switch" role="tablist" aria-label="Document" use:tabKeys={(id: string) => (doc = id as Doc)}>
@@ -91,18 +158,28 @@
       <span class="banner-actions"><button class="linkbtn" onclick={() => store.load()}>Try again</button><a class="linkbtn" href="#library">Back to the library</a></span>
     </div>
   {:else}
-    <div id="doc-panel-cv" role="tabpanel" aria-labelledby="doc-tab-cv" hidden={doc !== 'cv'}>
-      <Bench {store} {zone} workspaceWidth={width} />
+    <div id="doc-panel-cv" role="tabpanel" aria-labelledby="doc-tab-cv" hidden={doc !== 'cv'} onfocusin={noteClaim}>
+      {#if answersOnly}
+        <DraftCv {store} shown={doc === 'cv'} />
+      {:else}
+        <Bench {store} {zone} workspaceWidth={width} />
+      {/if}
     </div>
 
     <div id="doc-panel-letter" role="tabpanel" aria-labelledby="doc-tab-letter" hidden={doc !== 'letter'}>
-      {#if doc === 'letter'}
+      {#if doc === 'letter' && answersOnly}
+        <div class="draftcv empty-state">
+          <h2>No cover letter for this application yet</h2>
+          <p>The cover letter is drafted together with the CV.</p>
+          <p><button class="btn" onclick={() => { doc = 'cv'; void Promise.resolve().then(() => document.getElementById('doc-tab-cv')?.focus()); }}>Go to the CV tab</button></p>
+        </div>
+      {:else if doc === 'letter'}
         <div class="single">
           <aside class="rules">
             <h2>Letter</h2>
             <ul class="checks">
               <li><svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--ctl)" stroke-width="1.5"/></svg>
-                <div><div class="t"><span class="num">{detail.letter_words ?? 'Not counted'}</span> body words</div><div class="d">{letter?.paragraphs?.length ?? 0} paragraphs, counted by the server from the saved letter.</div></div></li>
+                <div><div class="t"><span class="st-word">Counted:</span> <span class="num">{detail.letter_words ?? 'Not counted'}</span> body words</div><div class="d">{letter?.paragraphs?.length ?? 0} paragraphs, counted by the server from the saved letter.</div></div></li>
             </ul>
             <p class="muted small">Select a paragraph to edit it. The letter's word target covers all four paragraphs together.</p>
           </aside>

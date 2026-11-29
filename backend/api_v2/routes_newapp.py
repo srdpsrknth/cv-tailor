@@ -10,7 +10,8 @@ Read-only helpers that sit beside the generation routes in ``routes.py``:
 * ``new/work-rule``: the work-authorization wording for one country, **read from the
   candidate's profile rules** with the same precedence the pipeline applies (country
   override, home country, otherwise the profile's visa label).
-* ``spend``: this run's cost and the month's spend from the saved manifests.
+* ``spend``: this run's cost and the month's spend: every paid call recorded in the
+  candidate's applications (generation runs and drafts), split into reported and estimated.
 
 No route here calls a model or writes anything. Business rules stay in the services.
 """
@@ -108,8 +109,14 @@ class WorkRule(_Open):
 
 class SpendSummary(BaseModel):
     month_label: str
-    month_spend_usd: float
+    month_spend_usd: float = Field(description="Every paid call recorded this calendar month (UTC).")
+    month_generation_usd: float = Field(default=0.0, description="Generation and regeneration runs.")
+    month_drafts_usd: float = Field(default=0.0, description="Suggested-addition wording and portal-answers drafts.")
+    month_reported_usd: float = Field(default=0.0, description="The part the provider reported as its own charge.")
+    month_estimated_usd: float = Field(default=0.0, description="The part priced from token counts.")
+    month_basis: str = Field(default="none", description="`reported`, `estimated`, `mixed` or `none`.")
     applications_counted: int
+    drafts_counted: int = 0
     run_job_id: Optional[str] = None
     run_cost_usd: Optional[float] = None
     scope_note: str
@@ -279,7 +286,7 @@ def new_estimate(body: NewEstimateInput, who: Candidate = Depends(candidate)):
 
 @router.get("/profiles/{profile_id}/spend", response_model=SpendSummary, responses=_ERRORS)
 def new_spend(job_id: Optional[str] = Query(default=None, max_length=200), who: Candidate = Depends(candidate)):
-    """This run's cost and this month's spend, from the saved manifests. Free; reads only."""
+    """This run's cost and this month's spend, counting every recorded paid call. Free; reads only."""
     if job_id is not None and (not JOB_ID.match(job_id) or ".." in job_id):
         raise api_error(400, "invalid_job_id", "Invalid application identifier.")
     with translate():

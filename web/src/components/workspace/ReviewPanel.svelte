@@ -3,6 +3,7 @@
   import { checks, cost, dateLabel, freshness, tailoring, usd } from '../../lib/reviewdata';
   import type { Fit } from '../../lib/sheetfit';
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
+  import LayoutPreview from './LayoutPreview.svelte';
   import Regenerate from './Regenerate.svelte';
 
   /** One read-only review view. Shown as a tab panel, or as an Inspector section at ≥1600px. */
@@ -27,6 +28,7 @@
       </li>
     {/each}
   </ul>
+  {#if store && detail.content?.cv && detail.snapshot && Object.keys(detail.snapshot).length}<LayoutPreview {store} />{/if}
 {:else if which === 'tailoring'}
   <p class="muted small">Compared with the profile this draft was made from. Facts are unchanged; wording and order differ.</p>
   {#if changes.length === 0}<p class="muted small">No differences were recorded for this draft.</p>{/if}

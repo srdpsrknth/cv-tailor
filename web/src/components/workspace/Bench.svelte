@@ -271,7 +271,7 @@
 
   {#if zone === 'four'}
     <aside class="inspector" aria-label="Inspector">
-      <section class="insp-sec"><h2>Checks</h2><div class="pane"><ReviewPanel which="checks" {detail} {fit} compact /></div></section>
+      <section class="insp-sec"><h2>Checks</h2><div class="pane"><ReviewPanel which="checks" {detail} {fit} compact {store} /></div></section>
       <section class="insp-sec"><h2>Tailoring: how this CV differs from your profile</h2><div class="pane"><ReviewPanel which="tailoring" {detail} {fit} compact /></div></section>
       <section class="insp-sec"><h2>Profile changes</h2><div class="pane"><ReviewPanel which="profile" {detail} {fit} compact {store} /></div></section>
       <section class="insp-sec"><h2>Cost and model</h2><div class="pane"><ReviewPanel which="cost" {detail} {fit} compact /></div></section>

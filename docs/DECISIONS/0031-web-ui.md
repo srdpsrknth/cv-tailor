@@ -58,3 +58,29 @@ Evidence:
 - 81 unit and 53 Playwright tests passed, including a keyboard-only review and no horizontal scroll from 360 to 5120px.
 
 Design note: the measured sheet is drawn from the saved `content.json`, because a PDF shown in the browser's viewer exposes no text positions to anchor leader lines to. The real PDF is shown under the "PDF" tab, and the page-fit figures come from the server's measurement of that PDF.
+
+## Amendment (2026-11-29): every application has a CV, honest spend, no paths in the main view
+
+After wave 3 the owner decided four things. WP12 implements them. Streamlit and the CLI are unchanged until WP13.
+
+1. **Where a posting came from is saved.** A generation request may carry the posting's provenance: URL, source, posted date, and when it was handed over from Jobs. New application has optional "Posting URL" and "Posted on" fields. A Jobs hand-off fills them in, and they can be typed for a pasted posting.
+   - The URL must be `http` or `https`. It is stored and shown as plain text, never opened.
+   - It is validated before the paid run starts.
+   - It is written beside the posting as soon as the run creates the application's folder, so a failed or cancelled run keeps it.
+   - It never reaches a prompt, the cache key or the profile.
+2. **Every application has a CV; portal questions are an optional part of any application.**
+   - The new UI has no "answers only" creation path. New application takes optional portal questions with the posting. They are saved as the application's first answer sheet when the run creates the folder. Drafting answers stays a separate, confirmed, paid action.
+   - Existing answers-only applications open with "No CV for this application yet" in the CV and Cover letter tabs, and an offer: "Draft CV and cover letter (paid, about $X)", behind the usual confirm group and `confirm_paid`.
+   - **The draft goes into a new application, not the same one.** The services always create a fresh folder for a run, and generation writes `job_description.txt`, `profile_snapshot.json` and `generation_result.json`. Generating into the answers-only folder would overwrite its manifest and inputs, so its record of what was asked and answered would be lost. The new application starts with a copy of the latest answer-sheet revision and the provenance. A `linked_applications.json` file in each folder links the two. The answers-only folder gains only that file; its answer history is never touched. A history that needs recovery (a sync-conflict copy, diverged revisions) refuses the draft before anything is paid for.
+   - The profile-only "Not measured" sheet for answers-only applications is gone.
+3. **The month's spend counts every paid call.** This covers generation and regeneration runs (including failed and cancelled ones), AI wording drafts for suggested additions, and portal-answers drafts.
+   - Draft costs are appended to `source/paid_calls.jsonl` in the application they belong to. A line is only ever appended, never rewritten.
+   - A claim draft records its cost as soon as the provider answers, so a reply that cannot be used still counts.
+   - Each figure is split into **reported** (the provider's own charge) and **estimated** (priced from token counts). The status line reads "All paid calls in <month> $x", with ", estimated" or ", partly estimated" when that applies.
+   - Drafts made before 2026-11-29 left no record and cannot be counted. The API's `scope_note` says so.
+4. **No folder layout in the main view.** Settings and the setup checks describe local folders in words ("the private store", "the project folder"). The exact text, with paths, is kept for a collapsed "Technical details" disclosure. The API's main-view responses follow the same rule:
+   - setup checks return a described `detail` and the exact `technical` text
+   - the Desk redacts paths
+   - an application's manifest reports file names, not paths
+
+   The CLI and `doctor` keep printing paths, because there the path is the point.
