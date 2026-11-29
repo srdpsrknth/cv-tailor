@@ -1,0 +1,26 @@
+"""``/api/v2``: the JSON API the web UI uses (ADR 0031, WP3).
+
+Mount it with :func:`install_api_v2`. See ``routes`` for the endpoints, ``security`` for
+the local-only guard, ``runs`` for generation runs and ``errors`` for status mapping.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+# ``ui/services_bridge.py`` lives at the repository root, which uvicorn's ``--app-dir
+# backend`` does not put on the path when started from another directory.
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.append(_ROOT)
+
+from fastapi import FastAPI  # noqa: E402
+
+from .routes import PREFIX, router  # noqa: E402
+
+__all__ = ["PREFIX", "install_api_v2", "router"]
+
+
+def install_api_v2(app: FastAPI) -> None:
+    """Register the ``/api/v2`` router. No CORS middleware is added, deliberately."""
+    app.include_router(router)
