@@ -7,9 +7,7 @@ TITLE = "Suggested claims (confirm only what is true)"
 
 
 def _target(attach_to):
-    from services.suggested_claims import describe_target
-
-    return describe_target(attach_to)
+    return bridge.describe_claim_target(attach_to)
 
 
 def _begin_confirmation(prefix, numbers):
@@ -74,10 +72,8 @@ def _dismiss(config, profile_id, job_id, prefix, numbers):
 
 
 def _save_cv_revision(config, profile_id, job_id, prefix, number, source_id, replace_at, edit_key):
-    from services.claim_cv_revision import save_claim_cv_revision
-
     try:
-        revision = save_claim_cv_revision(
+        revision = bridge.save_claim_cv_revision(
             config, profile_id, job_id, number, st.session_state[edit_key], replace_at, source_id,
         )
     except (ValueError, OSError) as error:
@@ -88,16 +84,11 @@ def _save_cv_revision(config, profile_id, job_id, prefix, number, source_id, rep
 
 
 def _render_cv_revisions(config, profile_id, job_id, prefix, suggestions):
-    from services.claim_cv_revision import (
-        ARTIFACTS, claim_cv_options, list_claim_cv_revisions, read_claim_cv_artifact,
-    )
-    from services.suggested_claims import MAX_BULLET_CHARS, MAX_SKILL_CHARS
-
     accepted = {item["number"]: item for item in suggestions if item.get("status") == "accepted"}
     if not accepted:
         return
     try:
-        revisions = list_claim_cv_revisions(config, profile_id, job_id)
+        revisions = bridge.claim_cv_revisions(config, profile_id, job_id)
     except (OSError, ValueError) as error:
         st.warning(str(error))
         return
@@ -108,14 +99,15 @@ def _render_cv_revisions(config, profile_id, job_id, prefix, suggestions):
             format_func=lambda key: f"Revision {len(versions) - list(versions).index(key)} · claim #{versions[key]['claim']}",
         )
         if selected:
-            for label, column in zip(ARTIFACTS, st.columns(len(ARTIFACTS))):
+            formats = bridge.claim_cv_formats()
+            for label, column in zip(formats, st.columns(len(formats))):
                 try:
-                    data = read_claim_cv_artifact(config, profile_id, job_id, selected, label)
+                    data = bridge.claim_cv_artifact(config, profile_id, job_id, selected, label)
                 except (OSError, ValueError):
                     continue
                 with column:
                     st.download_button(
-                        f"Download revised {label}", data, file_name=ARTIFACTS[label],
+                        f"Download revised {label}", data, file_name=bridge.claim_cv_filename(label),
                         key=f"{prefix}_{selected}_{label}", on_click="ignore",
                     )
     if not st.checkbox("Use a confirmed claim in this CV", key=f"{prefix}_claim_cv_open"):
@@ -126,7 +118,7 @@ def _render_cv_revisions(config, profile_id, job_id, prefix, suggestions):
     )
     item = accepted[number]
     try:
-        source_id, current = claim_cv_options(config, profile_id, job_id, number)
+        source_id, current = bridge.claim_cv_options(config, profile_id, job_id, number)
     except (ValueError, OSError) as error:
         st.info(str(error))
         return
@@ -139,7 +131,7 @@ def _render_cv_revisions(config, profile_id, job_id, prefix, suggestions):
         st.text(f"Current wording: {current[replace_at]}")
     draft = st.session_state.get(f"{prefix}_claim_draft_{number}")
     confirmed = item.get("accepted_text") or item["proposed_text"]
-    limit = MAX_SKILL_CHARS if item["attach_to"]["type"] == "skill" else MAX_BULLET_CHARS
+    limit = bridge.claim_text_limit(item["attach_to"])
     proposed = draft.cv_bullet if draft and draft.profile_entry == confirmed else confirmed
     key = f"{prefix}_claim_cv_text_{number}"
     wording = st.text_area(
@@ -218,9 +210,6 @@ def render_claims_panel(config, profile_id, job_id, prefix):
             _render_cv_revisions(config, profile_id, job_id, prefix, suggestions)
             return
 
-        from services.claim_acceptance import MAX_CONFIRMED_TEXT
-        from services.suggested_claims import MAX_SKILL_CHARS
-
         edits = {}
         numbers = st.session_state[confirm_key]
         for item in pending:
@@ -232,13 +221,13 @@ def render_claims_panel(config, profile_id, job_id, prefix):
             is_skill = item["attach_to"]["type"] == "skill"
             edits[number] = st.text_area(
                 f"Profile entry for claim #{number}", key=edit_key,
-                max_chars=MAX_SKILL_CHARS if is_skill else MAX_CONFIRMED_TEXT,
+                max_chars=bridge.claim_profile_entry_limit(item["attach_to"]),
             )
             if not is_skill:
                 notes_key = f"{prefix}_claim_notes_{number}"
                 notes = st.text_area(
                     f"Confirmed context for AI drafting on claim #{number} (optional)",
-                    key=notes_key, max_chars=MAX_CONFIRMED_TEXT,
+                    key=notes_key, max_chars=bridge.claim_profile_entry_limit(item["attach_to"]),
                     help="Add what you did, how you did it, or what changed. To save it locally as written, use the profile entry field.",
                 )
                 st.caption(

@@ -672,3 +672,215 @@ def draft_claim(config, profile_id, job_id, number, notes):
     if claim is None:
         raise ValueError("This suggestion is no longer pending.")
     return draft_claim_wording(config, config.store.load(profile_id), claim, notes, build_provider(config))
+
+
+# --- word diff (Review) --------------------------------------------------------------------
+
+
+def diff_words(before: str, after: str) -> List[dict]:
+    """Word-level difference as ``{"op", "before", "after"}`` segments; no markup."""
+    from services.text_diff import word_diff
+
+    return word_diff(before, after)
+
+
+# --- CV layout preview (Documents) ---------------------------------------------------------
+
+
+def layout_source_revision(content, snapshot) -> str:
+    """Fingerprint of the saved CV text and profile snapshot a preview was made from."""
+    from services.application_layout_preview import layout_source_revision as revision
+
+    return revision(content, snapshot)
+
+
+def preview_saved_cv_layout(config, profile_id, job_id):
+    """Render a layout preview of the saved CV. Returns ``(pdf_bytes, report)``.
+
+    Raises ``ValueError`` (including when the PDF compiler fails); writes nothing.
+    """
+    from renderers import LaTeXRendererError
+    from services.application_layout_preview import preview_saved_cv_layout as preview
+
+    try:
+        return preview(config, profile_id, job_id)
+    except LaTeXRendererError as error:
+        raise ValueError(str(error)) from error
+
+
+def save_cv_layout_preview(config, profile_id, job_id, pdf: bytes, report: dict) -> Path:
+    """Publish a checked preview beside the original PDF; the original is kept."""
+    from services.application_layout_preview import save_cv_layout_preview as save
+
+    return save(config, profile_id, job_id, pdf, report)
+
+
+def layout_comparison_rows(report: dict) -> List[dict]:
+    """``{"label", "page_count", "blank_tails_mm"}`` rows: existing rules first, then preview."""
+    from services.application_layout_preview import layout_comparison_rows as rows
+
+    return rows(report)
+
+
+# --- portal answers editor -----------------------------------------------------------------
+
+
+def answers_max_questions() -> int:
+    from services.portal_answer_editor import MAX_QUESTIONS
+
+    return MAX_QUESTIONS
+
+
+def answers_load(config, profile_id, job_id) -> dict:
+    """Saved editor state: ``questions`` (with their ``answer``), ``public_sources``,
+    ``revision`` and ``warnings``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.load_editor(config, profile_id, job_id)
+
+
+def answers_new_question_id() -> str:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.new_question_id()
+
+
+def answers_split_pasted(text: str) -> List[str]:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.split_pasted_questions(text)
+
+
+def answers_parse_facts(text: str) -> tuple:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.parse_confirmed_facts(text)
+
+
+def answers_snapshot_usable(snapshot) -> bool:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.can_use_snapshot(snapshot)
+
+
+def answers_add_source(url: str, snippet: str) -> dict:
+    """A validated public source ``{"url", "snippet"}``; raises ``ValueError``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.add_public_source(url, snippet)
+
+
+def answers_draft(config, profile_id, job_id, questions, *, public_sources=(), use_current_profile=False) -> dict:
+    """Draft selected answers with the configured model (paid). Raises ``ValueError``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.draft_selected_answers(
+        config, profile_id, job_id, questions,
+        public_sources=public_sources, use_current_profile=use_current_profile,
+    )
+
+
+def answers_save(config, profile_id, job_id, *, expected_revision, questions, answers, public_sources=()) -> dict:
+    """Save a new answers revision; returns ``{"revision", "warnings"}``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.save_editor(
+        config, profile_id, job_id, expected_revision=expected_revision,
+        questions=questions, answers=answers, public_sources=public_sources,
+    )
+
+
+# --- suggested claims: CV revisions --------------------------------------------------------
+
+
+def describe_claim_target(attach_to: dict) -> str:
+    from services.suggested_claims import describe_target
+
+    return describe_target(attach_to)
+
+
+def claim_text_limit(attach_to: dict) -> int:
+    """Most characters the CV wording may have for this claim (skills are shorter)."""
+    from services.suggested_claims import MAX_BULLET_CHARS, MAX_SKILL_CHARS
+
+    return MAX_SKILL_CHARS if attach_to["type"] == "skill" else MAX_BULLET_CHARS
+
+
+def claim_profile_entry_limit(attach_to: dict) -> int:
+    """Most characters of the profile entry the candidate may confirm for this claim."""
+    from services.claim_acceptance import MAX_CONFIRMED_TEXT
+    from services.suggested_claims import MAX_SKILL_CHARS
+
+    return MAX_SKILL_CHARS if attach_to["type"] == "skill" else MAX_CONFIRMED_TEXT
+
+
+def claim_cv_formats() -> List[str]:
+    """Document formats a claim CV revision provides, e.g. ``["PDF", "Word", "Text"]``."""
+    from services.claim_cv_revision import ARTIFACTS
+
+    return list(ARTIFACTS)
+
+
+def claim_cv_filename(label: str) -> str:
+    from services.claim_cv_revision import ARTIFACTS
+
+    return ARTIFACTS[label]
+
+
+def claim_cv_revisions(config, profile_id, job_id) -> List[dict]:
+    from services.claim_cv_revision import list_claim_cv_revisions
+
+    return list_claim_cv_revisions(config, profile_id, job_id)
+
+
+def claim_cv_artifact(config, profile_id, job_id, revision, label) -> bytes:
+    from services.claim_cv_revision import read_claim_cv_artifact
+
+    return read_claim_cv_artifact(config, profile_id, job_id, revision, label)
+
+
+def claim_cv_options(config, profile_id, job_id, number):
+    """``(source_id, current_entries)`` for adding or replacing wording for a confirmed claim."""
+    from services.claim_cv_revision import claim_cv_options as options
+
+    return options(config, profile_id, job_id, number)
+
+
+def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id) -> str:
+    """Render and save a CV revision containing the confirmed wording; returns its id."""
+    from services.claim_cv_revision import save_claim_cv_revision as save
+
+    return save(config, profile_id, job_id, number, wording, replace_at, source_id)
+
+
+# --- re-render with edits (new revision; originals untouched) ------------------------------
+
+
+def render_source_id(config, profile_id, job_id, base_revision=None) -> str:
+    from services.application_render import render_source_id as source_id
+
+    return source_id(config, profile_id, job_id, base_revision)
+
+
+def render_revision(config, profile_id, job_id, *, edits=None, layout_preset="auto",
+                    base_revision=None, expected_source_id=None, enforce_limits=False) -> dict:
+    """Apply ``edits``, validate, re-render and save as a new revision (free, no model call)."""
+    from services.application_render import save_render_revision
+
+    return save_render_revision(
+        config, profile_id, job_id, edits=edits, layout_preset=layout_preset,
+        base_revision=base_revision, expected_source_id=expected_source_id,
+        enforce_limits=enforce_limits,
+    )
+
+
+def render_revisions(config, profile_id, job_id) -> List[dict]:
+    from services.application_render import list_render_revisions
+
+    return list_render_revisions(config, profile_id, job_id)
+
+
+def render_revision_artifact(config, profile_id, job_id, revision, name) -> bytes:
+    from services.application_render import read_render_artifact
+
+    return read_render_artifact(config, profile_id, job_id, revision, name)
