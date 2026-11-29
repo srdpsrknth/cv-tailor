@@ -1,0 +1,162 @@
+import type {
+  GenerationRequest,
+  GuiProfilePreference,
+  ProfileSummary as WireProfileSummary,
+  RememberProfileResponse,
+  RunEvent,
+  RunStarted,
+} from './generated';
+import type { ApiClient, ProfileSummary, StatusLine } from './types';
+
+/** The header every write must carry; the server refuses writes without it (CSRF guard). */
+export const CLIENT_HEADER = 'X-CV-Tailor';
+
+/** Event types that end a run's stream. */
+export const TERMINAL_EVENTS = new Set(['done', 'failed', 'cancelled']);
+
+/** An error response from /api/v2: `{detail: {code, message, problems}}`. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly problems: { path: string; message: string }[];
+
+  constructor(status: number, code: string, message: string, problems: { path: string; message: string }[] = []) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.problems = problems;
+  }
+}
+
+export interface HttpOptions {
+  /** Defaults to `/api/v2` on the same origin, which is the only origin the server accepts. */
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  /** Factory for EventSource, replaceable in tests. */
+  eventSource?: (url: string) => EventSource;
+}
+
+export interface RunSubscription {
+  close(): void;
+}
+
+/** The real client: the shell's `ApiClient` plus a generic request and run streaming. */
+export interface HttpApi extends ApiClient {
+  /** A JSON request to `/api/v2<path>`. Writes add the client header automatically. */
+  request<T>(method: string, path: string, body?: unknown): Promise<T>;
+  /** Start a paid generation. `confirm_paid` must already be true, from an explicit user action. */
+  startRun(profileId: string, body: GenerationRequest): Promise<RunStarted>;
+  /**
+   * Follow a run's server-sent events. Pass the last `seq` you saw as `after` to reattach
+   * after a reload: buffered events are replayed first. Closes itself after the terminal event.
+   */
+  subscribeRun(
+    profileId: string,
+    runId: string,
+    onEvent: (event: RunEvent) => void,
+    options?: { after?: number; onError?: (error: Event) => void },
+  ): RunSubscription;
+  cancelRun(profileId: string, runId: string): Promise<void>;
+}
+
+const enc = encodeURIComponent;
+
+async function readError(response: Response): Promise<ApiError> {
+  let code = 'http_error';
+  let message = `The local server answered ${response.status}.`;
+  let problems: { path: string; message: string }[] = [];
+  try {
+    const body = await response.json();
+    const detail = body?.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+      code = String(detail.code ?? code);
+      message = String(detail.message ?? message);
+      problems = Array.isArray(detail.problems) ? detail.problems : [];
+    } else if (Array.isArray(detail)) {
+      code = 'validation_error';
+      message = 'The request was not valid.';
+      problems = detail.map((d: { loc?: unknown[]; msg?: string }) => ({
+        path: (d.loc ?? []).join('.'),
+        message: String(d.msg ?? ''),
+      }));
+    }
+  } catch {
+    // Not JSON: keep the generic message.
+  }
+  return new ApiError(response.status, code, message, problems);
+}
+
+export function createHttpApi(options: HttpOptions = {}): HttpApi {
+  const base = (options.baseUrl ?? '/api/v2').replace(/\/$/, '');
+  const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const openEvents = options.eventSource ?? ((url: string) => new EventSource(url));
+
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const upper = method.toUpperCase();
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (upper !== 'GET' && upper !== 'HEAD') headers[CLIENT_HEADER] = '1';
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await doFetch(`${base}${path}`, {
+      method: upper,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+    });
+    if (!response.ok) throw await readError(response);
+    return (await response.json()) as T;
+  }
+
+  return {
+    request,
+
+    async listProfiles(): Promise<ProfileSummary[]> {
+      const rows = await request<WireProfileSummary[]>('GET', '/profiles');
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        usable: row.usable,
+        ...(row.unusable_reason ? { unusable_reason: row.unusable_reason } : {}),
+      }));
+    },
+
+    async getRememberedProfile(): Promise<string | null> {
+      const preference = await request<GuiProfilePreference>('GET', '/preferences/gui-profile');
+      return preference.profile_id ?? null;
+    },
+
+    async rememberProfile(profileId: string): Promise<void> {
+      const result = await request<RememberProfileResponse>('PUT', '/preferences/gui-profile', { profile_id: profileId });
+      if (!result.saved) throw new Error(result.warning ?? 'The preference could not be saved.');
+    },
+
+    async getStatus(_profileId: string): Promise<StatusLine> {
+      // No service reports month-to-date spend yet, and the API must not invent one
+      // (ADR 0031: pricing stays on the server). The shell hides the status line on rejection.
+      throw new ApiError(501, 'not_available', 'Status-line figures are not available from the API yet.');
+    },
+
+    startRun(profileId: string, body: GenerationRequest): Promise<RunStarted> {
+      return request<RunStarted>('POST', `/profiles/${enc(profileId)}/runs`, body);
+    },
+
+    subscribeRun(profileId, runId, onEvent, subscribeOptions = {}) {
+      const query = subscribeOptions.after ? `?after=${subscribeOptions.after}` : '';
+      const source = openEvents(`${base}/profiles/${enc(profileId)}/runs/${enc(runId)}/events${query}`);
+      const handle = (message: MessageEvent) => {
+        const event = JSON.parse(message.data) as RunEvent;
+        onEvent(event);
+        if (TERMINAL_EVENTS.has(event.type)) source.close();
+      };
+      for (const type of ['stage', 'cache', 'spend', 'done', 'failed', 'cancelled']) {
+        source.addEventListener(type, handle as EventListener);
+      }
+      if (subscribeOptions.onError) source.addEventListener('error', subscribeOptions.onError);
+      return { close: () => source.close() };
+    },
+
+    async cancelRun(profileId: string, runId: string): Promise<void> {
+      await request('POST', `/profiles/${enc(profileId)}/runs/${enc(runId)}/cancel`);
+    },
+  };
+}
