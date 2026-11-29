@@ -3,3 +3,5 @@ test-results/
 playwright-report/
 # The repository-wide "dist/" rule ignores build output; the built UI is committed (ADR 0031).
 !dist/
+# The repository-wide Python "lib/" rule would otherwise hide the UI's source modules.
+!src/lib/
