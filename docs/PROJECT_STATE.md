@@ -1,6 +1,6 @@
 # Project state
 
-- **Updated** 2026-11-28
+- **Updated** 2026-11-29
 - **Integration branch** `refactor/architecture-v2`
 - **Stable branch** `master`
 
@@ -75,7 +75,14 @@
     - full suite 2,120 passed, 3 skipped
     - after `npm ci`: `npm run check` clean, 254 unit tests, 143 Playwright tests, `check:dist` current, API types current
     - a visual pass at 390, 1440 and 2560px in both themes over 11 views found no horizontal scroll, no hidden nav links and no local path in a main view. One console 400 (an estimate for a legacy application without a posting) was then removed. `/code-review` at high found 8 issues, and all 8 are fixed. The last was the Draft CV and Regenerate screens spinning forever when the event stream dropped. They now reattach from the last event seen (`web/src/lib/runwatch.ts`), and a run that can't be reached shows an honest state with "Check status".
-  - **Only CI can confirm:** the macOS and Windows jobs. The Windows e2e servers (ports, `.venv\Scripts\python.exe`, temp paths) and `teatimeguest/setup-texlive-action`'s package list have not been run.
+  - **CI is green on Ubuntu, macOS and Windows** (2026-11-29, `4f33452`; runs [Tests 46317353930](https://github.com/srdpsrknth/cv-tailor/actions/runs/46317353930) and [Web UI 46317353975](https://github.com/srdpsrknth/cv-tailor/actions/runs/46317353975)). It had been red since the WP5 merge. Tests: 2,071–2,072 passed per OS, plus 64 LaTeX tests on Ubuntu. Web UI: 144 Playwright tests passed on each OS, with real TeX, no skips and no flaky retries. The fixes:
+    - **Windows text encoding:** tests read the UTF-8 fixtures without `encoding=`, so Windows decoded them as cp1252. The app code already named UTF-8 everywhere; `tests/test_text_io_encoding.py` now scans `backend/`, `ui/`, `scripts/`, `tests/` and the e2e server for text I/O without an encoding.
+    - **Windows paths in words:** `describe_paths` matched the store only with backslashes, so a forward-slash path read "a local folder". Now either separator matches.
+    - **Windows LaTeX (product bug):** pdflatex was given absolute paths. Windows' `%TEMP%` is an 8.3 short name with `~` for account names over eight characters, so the CV render failed there ("I can't find file `C:/Users/RUNNER'"). It now compiles from the file's folder with a bare file name.
+    - **Sideways scroll:** the ruler's "N spare" label overflowed the page at 990–1389px on every OS, and the header's right-hand group at 458–500px. The label now stacks inside the ruler, and the header stacks when its right-hand group overflows. A 10px sweep test guards both.
+    - **New application:** editing the posting left the old estimate usable for 350ms, and "Start paid draft" stayed enabled while a re-estimate ran, silently ignoring the click. Both are now blocked until the estimate is current.
+    - **TeX in web CI:** `teatimeguest/setup-texlive-action` is blocked for this repository ("Repository access blocked"). macOS now uses BasicTeX with `tlmgr`, and Windows MiKTeX with `choco`. See [Testing](TESTING.md#web-ui-web).
+    - Two test-only fixes: the palette label is "Ctrl K" off Apple platforms, and the newapp confirm click is retried.
   - **Open:** tool names (pdflatex, the provider) still appear in plain view.
   - **Re-verified on the merged branch (macOS):** full suite 2,120 passed, 3 skipped; web checks as above (254 unit, 143 Playwright, dist and types current).
   - **Next:** WP13 (switching the default UI). It needs the owner's approval and a real end-to-end check on macOS and Windows.

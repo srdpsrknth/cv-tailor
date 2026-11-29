@@ -31,7 +31,7 @@ This is an environment workaround, not a reason to ignore a reproducible product
 
 ## CI and test layers
 
-CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu. The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
+CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu (the web workflow renders CVs with TeX on all three). The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
 
 | Layer | CI | Paid provider calls |
 |---|---:|---:|
@@ -85,10 +85,19 @@ python scripts/generate_api_types.py --check
 - `tests/test_web_source_rules.py` (part of pytest) scans `web/src` for page limits, word and character budgets, pricing tables and work-authorization wording. These belong to the API. The fixture mock in `web/src/api/*mock*.ts` and `web/src/api/fixtures/` is excluded, because it stands in for the server.
 - The parity of the new UI with the Streamlit `test_ui_*` tests is tracked in [PARITY.md](design/redesign/PARITY.md), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
 
-CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows:
+CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows. No case is skipped on any OS: every one, including the CV renders, runs with real TeX.
 - Ubuntu installs TeX Live from apt.
-- macOS and Windows install it with `teatimeguest/setup-texlive-action`, with the packages the templates load.
-- Playwright's report from a failed run is uploaded as an artifact.
+- macOS installs BasicTeX with Homebrew, then the packages `templates/cv/main.tex.jinja2` loads with `tlmgr`.
+- Windows installs MiKTeX with `choco`, installs the same packages one by one and fetches any other package on the fly (`[MPM]AutoInstall=1`).
+- Third-party setup actions (such as `teatimeguest/setup-texlive-action`) are blocked for this repository and fail the job at "Set up job" with "Repository access blocked". Use only GitHub's own actions and package managers.
+- Playwright's report from a failed run is uploaded as an artifact (`playwright-<os>`), including each failure's `error-context.md` with the page snapshot.
+- `workspace-layout.spec.ts` sweeps every 10px from 360 to 2000px for sideways scroll. Five sampled widths had missed overflow that showed only between them.
+
+### Cross-platform rules the suites enforce
+
+- **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `ui/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
+- **pdflatex never gets an absolute path as its file argument.** It reads that argument as TeX, and Windows' `%TEMP%` is an 8.3 short name with `~` for any account name over eight characters. `test_cv_renders_in_a_folder_whose_path_tex_would_misread` renders in a folder named `RUNNER~1 50% #1`.
+- **Paths are matched with either separator** (`services/display_paths.py`), because Windows paths reach the text both ways.
 
 ## Focused checks
 
