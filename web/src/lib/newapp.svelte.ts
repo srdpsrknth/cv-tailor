@@ -1,6 +1,7 @@
 import { ApiError } from '../api/http';
 import type { ApiClient } from '../api/types';
 import type { EstimateView, ModelsResponse, NewOptions, PostingReading, WorkRule } from '../api/newapp';
+import { clearHandoff, peekHandoff, type PostingHandoff } from './handoff';
 import { initialRun, isActive, isTerminal, reduceRun, type RunAction, type RunState } from './newapp';
 import { runSpend } from './runspend.svelte';
 
@@ -90,6 +91,8 @@ export class NewAppStore {
   startError = $state('');
   cancelError = $state('');
   loadError = $state('');
+  /** A posting chosen in Jobs while this form already held other text: waits for the user's choice. */
+  pendingHandoff = $state<PostingHandoff | null>(null);
   run = $state<RunState>(initialRun());
 
   private touched: Touched = { company: false, role: false, country: false };
@@ -170,6 +173,43 @@ export class NewAppStore {
       if (this.country) void this.runRule();
     }
     await this.reattach();
+    if (!this.disposed) this.takeHandoff();
+  }
+
+  // --- hand-off from Jobs (WP11) -------------------------------------------------------
+
+  /**
+   * A posting chosen with "Use this posting" in Jobs (lib/handoff.ts), for this candidate only.
+   * An empty form takes it at once; text the user already has is never replaced without asking.
+   * While a run is going the hand-off simply waits.
+   */
+  private takeHandoff(): void {
+    if (this.run.phase !== 'idle') return;
+    const handoff = peekHandoff(this.profileId);
+    if (!handoff || handoff.job_description.trim() === '') return;
+    if (this.text.trim() === '' || this.text === handoff.job_description) this.useHandoff(handoff);
+    else this.pendingHandoff = handoff;
+  }
+
+  /** Fill the form from a hand-off: the source's company, role and verified country win over parsing. */
+  useHandoff(handoff: PostingHandoff | null = this.pendingHandoff): void {
+    if (!handoff) return;
+    this.pendingHandoff = null;
+    clearHandoff();
+    this.company = handoff.company;
+    this.role = handoff.role;
+    const code = handoff.work_country.trim();
+    // The field shows country names; the source gives an ISO code only when it verified one.
+    this.country = code ? (this.options?.countries.find((c) => c.code === code)?.name ?? code) : '';
+    this.touched = { company: handoff.company !== '', role: handoff.role !== '', country: code !== '' };
+    this.setText(handoff.job_description);
+    if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
+  }
+
+  /** Keep the text already in the form and drop the waiting hand-off. */
+  dismissHandoff(): void {
+    this.pendingHandoff = null;
+    clearHandoff();
   }
 
   dispose(): void {

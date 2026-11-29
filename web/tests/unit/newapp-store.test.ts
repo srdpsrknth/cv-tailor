@@ -3,6 +3,7 @@ import { ApiError } from '../../src/api/http';
 import { createMockApi } from '../../src/api/mock';
 import type { ApiClient } from '../../src/api/types';
 import { cacheLine, capLine, freshnessLine, isFree, rangeLabel, scaleBand, triggerLabel } from '../../src/lib/estimate';
+import { clearHandoff, peekHandoff, setHandoff, stampHandoff } from '../../src/lib/handoff';
 import { NewAppStore } from '../../src/lib/newapp.svelte';
 import { runSpend } from '../../src/lib/runspend.svelte';
 import type { EstimateView } from '../../src/api/newapp';
@@ -249,5 +250,57 @@ describe('estimate wording', () => {
   it('says how old the prices are, and when they are stale', () => {
     expect(freshnessLine(base)).toBe('Prices last checked 2026-10-26 (34 days ago).');
     expect(freshnessLine({ ...base, prices: { ...base.prices, stale: true } })).toMatch(/recheck/);
+  });
+});
+
+describe('the hand-off from Jobs (WP11 → WP6)', () => {
+  const handoff = (profileId = 'analyst_a') =>
+    stampHandoff({
+      job_description: POSTING, company: 'Nordwind Analytics GmbH', role: 'Analytics Engineer', work_country: 'NL',
+      provenance: { source: 'arbeitnow', url: 'https://example.test/job/1' },
+    }, profileId);
+  beforeEach(() => clearHandoff());
+
+  it('fills an empty form from the chosen posting, maps the code to the country name and clears the hand-off', async () => {
+    setHandoff(handoff());
+    const { store } = make();
+    await store.init();
+    expect(store.text).toBe(POSTING);
+    expect([store.company, store.role, store.country]).toEqual(['Nordwind Analytics GmbH', 'Analytics Engineer', 'Netherlands']);
+    expect(peekHandoff('analyst_a')).toBeNull();
+    // The source's company wins over what parsing reads from the first line.
+    await vi.waitFor(() => expect(store.reading?.valid).toBe(true));
+    expect(store.company).toBe('Nordwind Analytics GmbH');
+    await vi.waitFor(() => expect(store.rule?.kind).toBe('override'));
+  });
+
+  it('never replaces text the person already has without asking', async () => {
+    const { store } = make();
+    await store.init();
+    store.setText('My own half-written posting text.');
+    store.dispose();
+    setHandoff(handoff());
+    const again = new NewAppStore(createMockApi(), 'analyst_a', 1, { parse: 0, estimate: 0, rule: 0 });
+    await again.init();
+    expect(again.text).toBe('My own half-written posting text.');
+    expect(again.pendingHandoff?.role).toBe('Analytics Engineer');
+    again.dismissHandoff();
+    expect(again.text).toBe('My own half-written posting text.');
+    expect(peekHandoff('analyst_a')).toBeNull();
+    setHandoff(handoff());
+    const third = new NewAppStore(createMockApi(), 'analyst_a', 1, { parse: 0, estimate: 0, rule: 0 });
+    await third.init();
+    third.useHandoff();
+    expect(third.text).toBe(POSTING);
+    third.dispose();
+  });
+
+  it('ignores a hand-off made for another candidate', async () => {
+    setHandoff(handoff('marketer_b'));
+    // A new candidate epoch, so no draft from the tests above is restored.
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 2, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    expect(store.text).toBe('');
+    expect(store.pendingHandoff).toBeNull();
   });
 });

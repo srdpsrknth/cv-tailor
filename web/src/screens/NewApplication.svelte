@@ -60,6 +60,16 @@
     </div>
   {/if}
 
+  {#if idle && store.pendingHandoff}
+    <div class="banner" role="status">
+      <span>You chose the {store.pendingHandoff.role || 'posting'}{store.pendingHandoff.company ? ` at ${store.pendingHandoff.company}` : ''} in Jobs. This form already holds other posting text.</span>
+      <span class="banner-actions">
+        <button class="linkbtn" onclick={() => store.useHandoff()}>Replace with the posting from Jobs</button>
+        <button class="linkbtn" onclick={() => store.dismissHandoff()}>Keep my text</button>
+      </span>
+    </div>
+  {/if}
+
   {#if idle}
     <div class="na-grid">
       <div class="ng-post"><PostingPaste {store} /></div>

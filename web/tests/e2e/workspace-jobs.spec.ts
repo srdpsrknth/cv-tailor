@@ -67,12 +67,20 @@ test('searches with the keyboard, reads sample labelling and a failed source, an
   // A posting without a description says so before it is used.
   await expect(page.locator('article.jobs-card', { hasText: 'Data Platform Engineer' })).toContainText('published no description');
 
-  // Hand-off: keyboard activation, then New application holds the posting for WP6.
+  // Hand-off: keyboard activation, then New application holds the posting for WP6. Record the
+  // stored hand-off as it is written, because New application takes it and clears it on arrival.
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'cvtailor.posting-handoff') (window as unknown as { __handoff: string }).__handoff = value;
+      return setItem.call(this, key, value);
+    };
+  });
   const target = page.locator('article.jobs-card', { hasText: 'SQL Analyst' }).getByRole('button', { name: /Use this posting/ });
   await target.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#new$/);
-  const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem('cvtailor.posting-handoff')!));
+  const stored = await page.evaluate(() => JSON.parse((window as unknown as { __handoff: string }).__handoff));
   expect(stored.profile_id).toBe('analyst_a');
   expect(stored.company).toBe('Marktplatz Daten AG');
   expect(stored.role).toBe('SQL Analyst');
@@ -80,6 +88,11 @@ test('searches with the keyboard, reads sample labelling and a failed source, an
   expect(stored.provenance.url).toContain('arbeitnow');
   expect(stored.provenance.source).toBe('arbeitnow');
   expect(stored.provenance.transferred_at).toMatch(/\+00:00$/);
+  // New application shows the posting and the source's company and role, then forgets the hand-off.
+  await expect(page.getByLabel('Job posting')).toHaveValue(/dbt/);
+  await expect(page.getByLabel('Company', { exact: true })).toHaveValue('Marktplatz Daten AG');
+  await expect(page.getByLabel('Role', { exact: true })).toHaveValue('SQL Analyst');
+  expect(await page.evaluate(() => sessionStorage.getItem('cvtailor.posting-handoff'))).toBeNull();
 });
 
 test('an unknown country is explained on the field, and a bad limit is refused before any request', async ({ page }) => {
