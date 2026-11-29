@@ -43,6 +43,10 @@ import type {
   ClaimAcceptance,
   ClaimCvOptions,
   ClaimCvRevisions,
+  JobSearchDefaults,
+  JobsSearchRequest,
+  JobsSearchResponse,
+  SourcesResponse,
 } from './generated';
 import type { EditApi } from './edit';
 
@@ -96,5 +100,14 @@ export interface ShellApi {
   getStatus(profileId: string): Promise<StatusLine>;
 }
 
-/** The full client the app runs on: the shell, the workspace, its screens, the library, profile and settings. */
-export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi, AnswersApi, LibraryApi, ProfileSettingsApi {}
+/** Job search (WP11). Free: reads public job boards, never calls a model. */
+export interface JobsApi {
+  /** The profile's saved search preferences, as the form's starting values. */
+  getJobDefaults(profileId: string): Promise<JobSearchDefaults>;
+  searchJobs(profileId: string, body: JobsSearchRequest): Promise<JobsSearchResponse>;
+  /** Today's sources, with sample boards labelled. */
+  getJobSources(): Promise<SourcesResponse>;
+}
+
+/** The full client the app runs on: the shell, the workspace, its screens, the library, profile, settings and job search. */
+export interface ApiClient extends ShellApi, WorkspaceApi, EditApi, NewAppApi, AnswersApi, LibraryApi, ProfileSettingsApi, JobsApi {}

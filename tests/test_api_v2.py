@@ -219,6 +219,10 @@ COVERED = {
     # WP8 (tested in tests/test_api_v2_library.py)
     ("GET", "/api/v2/profiles/{profile_id}/library/health"),
     ("GET", "/api/v2/profiles/{profile_id}/desk"),
+    # WP11: Jobs (routes_jobs.py, tested in test_api_v2_jobs.py)
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/defaults"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/search"),
+    ("GET", "/api/v2/jobs/sources"),
 }
 
 
@@ -236,7 +240,7 @@ def test_every_candidate_route_takes_profile_id_from_the_path():
     for method, path in COVERED:
         if "{job_id}" in path or "/runs" in path or path.endswith(("/estimate", "/cache-check", "/edits/plan",
                                                                    "/edits/apply", "/sidecars", "/job-search",
-                                                                   "/document")):
+                                                                   "/document", "/jobs/defaults", "/jobs/search")):
             assert path.startswith("/api/v2/profiles/{profile_id}/"), path
 
 

@@ -69,6 +69,9 @@ def main() -> None:
     import make_store
 
     make_store.main(str(store), rules=args.newapp)
+    import stub_jobs
+
+    stub_jobs.install()  # Job search reads invented, offline sources (WP11).
     os.environ["CVTAILOR_STORE"] = str(store)
     os.environ.pop("CVTAILOR_PROFILE_ID", None)
     os.environ["CVTAILOR_PROVIDER"] = "openrouter"

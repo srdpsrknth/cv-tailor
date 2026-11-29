@@ -23,6 +23,7 @@ export type { RunSubscription } from './edit';
 import { newAppHttp } from './newapp';
 import { answersHttp } from './answers';
 import { createProfileSettingsHttp } from './profileApi';
+import { createJobsHttp } from './jobshttp';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
 
 /** The header every write must carry; the server refuses writes without it (CSRF guard). */
@@ -142,6 +143,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     ...newAppHttp(request),
     ...answersHttp(request),
     ...createProfileSettingsHttp(request), // WP10
+    ...createJobsHttp(request),
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
