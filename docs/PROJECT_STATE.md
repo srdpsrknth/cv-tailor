@@ -60,7 +60,7 @@
     - Month spend counts only saved-application manifests. Paid claim and answers drafts are excluded and are named in `scope_note`.
     - Settings' setup checks show local absolute paths (virtualenv, store). The Desk redacts them. Decide whether Settings should too.
   - The four open items above were decided by the owner on 2026-11-29 and are done in WP12 (below).
-- **WP12 (hardening) is built in worktree branch `claude/wp12-hardening-66a689`** (2026-11-29). It is **uncommitted** and waiting for the owner's approval. Streamlit is still the default UI.
+- **WP12 (hardening) is merged into `ui/redesign`** (2026-11-29, owner-approved; commit 812bd08, merge 5dbe44b). Streamlit is still the default UI.
   - **Owner decisions** (recorded in the [ADR 0031 amendment](DECISIONS/0031-web-ui.md#amendment-2026-11-29-every-application-has-a-cv-honest-spend-no-paths-in-the-main-view)):
     1. A run request carries the posting's provenance (URL, source, posted date, transfer time). New application has "Posting URL" and "Posted on" fields, filled from Jobs. The URL must be http(s). The provenance is written as soon as the run creates its folder, so a failed or cancelled run keeps it. The workspace shows it as plain text under the title.
     2. Every application has a CV. New application takes optional portal questions, saved as the first answer sheet. A legacy answers-only application shows "No CV for this application yet" and offers "Draft CV and cover letter (paid, about $X)". The draft goes into a **new linked application** that carries the answers and provenance, and the old one is never changed. The ADR amendment explains why.
@@ -77,7 +77,8 @@
     - a visual pass at 390, 1440 and 2560px in both themes over 11 views found no horizontal scroll, no hidden nav links and no local path in a main view. One console 400 (an estimate for a legacy application without a posting) was then removed. `/code-review` at high found 8 issues, and all 8 are fixed. The last was the Draft CV and Regenerate screens spinning forever when the event stream dropped. They now reattach from the last event seen (`web/src/lib/runwatch.ts`), and a run that can't be reached shows an honest state with "Check status".
   - **Only CI can confirm:** the macOS and Windows jobs. The Windows e2e servers (ports, `.venv\Scripts\python.exe`, temp paths) and `teatimeguest/setup-texlive-action`'s package list have not been run.
   - **Open:** tool names (pdflatex, the provider) still appear in plain view.
-  - **Next:** owner review and merge of WP12, then WP13 (switching the default UI). WP13 needs the owner's approval and a real end-to-end check.
+  - **Re-verified on the merged branch (macOS):** full suite 2,120 passed, 3 skipped; web checks as above (254 unit, 143 Playwright, dist and types current).
+  - **Next:** WP13 (switching the default UI). It needs the owner's approval and a real end-to-end check on macOS and Windows.
 
 ## Verification
 
