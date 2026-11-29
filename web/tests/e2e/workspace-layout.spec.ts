@@ -38,6 +38,23 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+// The five widths above miss overflow that only shows between them (the ruler's "N spare"
+// label at 990-1389px, the header's right-hand group at 458-500px), so sweep every 10px too.
+test('no horizontal scroll at any width from 360 to 2000', async ({ page }) => {
+  test.setTimeout(180_000);
+  const scrolled: string[] = [];
+  for (let width = 360; width <= 2000; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`./#workspace/${JOB}`);
+    await expect(page.locator('.pages .leaf').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 0) scrolled.push(`${width}px (+${overflow})`);
+  }
+  expect(scrolled, 'widths that scroll sideways').toEqual([]);
+});
+
 test('"lines spare" and the fit readout are identical at every width', async ({ page }) => {
   const seen = [];
   for (const width of WIDTHS) {

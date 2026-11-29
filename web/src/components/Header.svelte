@@ -16,16 +16,19 @@
 
   let header: HTMLElement;
   let nav: HTMLElement;
+  let right: HTMLElement;
   const keyLabel = paletteKeyLabel();
 
   /**
    * Measure whether the nav fits beside the candidate switcher. If not, give it its own
    * full-width row (class "stacked"). Links are never hidden or scrolled away.
+   * The right-hand group counts too: a nav that just fits can squeeze the switcher and the
+   * buttons until they spill past the edge and scroll the page sideways.
    * The class is managed here, not by Svelte, because the measurement needs a clean slate.
    */
   function fit(): void {
     header.classList.remove('stacked');
-    const over = shouldStack(nav.scrollWidth, nav.clientWidth);
+    const over = shouldStack(nav.scrollWidth, nav.clientWidth) || shouldStack(right.scrollWidth, right.clientWidth);
     header.classList.toggle('stacked', over);
     const pinned = getComputedStyle(header).position === 'sticky';
     document.documentElement.style.setProperty('--top-h', `${pinned ? header.offsetHeight : 0}px`);
@@ -65,7 +68,7 @@
       >{#if route.short}{route.short}<span class="nav-long">{route.label.slice(route.short.length)}</span>{:else}{route.label}{/if}</a>
     {/each}
   </nav>
-  <div class="right">
+  <div class="right" bind:this={right}>
     <CandidateSwitcher store={candidates} />
     <button class="btn quiet" id="open-pal" aria-label={`Command palette, ${keyLabel}`} title="Command palette" onclick={onOpenPalette}>
       <kbd>{keyLabel}</kbd>

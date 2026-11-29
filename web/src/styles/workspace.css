@@ -168,7 +168,10 @@ pre.diff .add { color: var(--ok); display: block; font-weight: 600 }
   background-image: repeating-linear-gradient(to bottom, var(--ctl) 0 1px, transparent 1px var(--pitch)), repeating-linear-gradient(to bottom, var(--ctl) 0 1px, transparent 1px calc(var(--pitch) * 5));
   background-size: 6px calc(100% - var(--pad) * 2), 12px calc(100% - var(--pad) * 2); background-position: 0 var(--pad), 0 var(--pad); background-repeat: no-repeat }
 .ruler .lbl { position: absolute; left: 16px; font-family: var(--num); font-size: 10px; font-stretch: 87.5%; color: var(--muted); line-height: 14px; white-space: nowrap }
-.ruler .lbl.spare-lbl { color: var(--signal) }
+/* "N spare" is wider than the ruler leaves after the label inset (about 36px), so it stacks
+   onto two lines that grow upwards from the same baseline, staying inside the 64px ruler
+   (a label past the leaf scrolled the page sideways). */
+.ruler .lbl.spare-lbl { color: var(--signal); white-space: normal; width: min-content; translate: 0 calc(14px - 100%) }
 .ruler .lim { position: absolute; left: -6px; width: 40px; border-top: 2px solid var(--ink) }
 .ruler .sp { position: absolute; left: -1px; width: 8px; background: var(--signal) }
 
