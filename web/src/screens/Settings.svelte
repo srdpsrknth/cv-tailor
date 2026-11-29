@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { screenCommands } from '../lib/commands.svelte';
   import type { KeyVerification, SettingsResponse, SetupCheck } from '../api/generated';
   import type { ApiClient } from '../api/types';
   import { shortcuts } from '../lib/shortcuts.svelte';
@@ -19,6 +20,7 @@
   let live = $state('');
 
   const money = (usd: number) => `$${usd.toFixed(2)}`;
+  const technical = $derived((checks ?? []).filter((c) => c.technical));
   const STATUS_WORD: Record<string, string> = { ok: 'OK', warn: 'Warning', fail: 'Problem' };
   const THEMES: { id: ThemeMode; label: string }[] = [
     { id: 'system', label: 'Follow system' },
@@ -51,7 +53,15 @@
     }
   }
 
-  onMount(() => { void loadSettings(); void loadChecks(); });
+  onMount(() => {
+    void loadSettings();
+    void loadChecks();
+    // The palette's "Verify key" (ACCEPTANCE.md "Shortcuts"): free, it generates nothing.
+    return screenCommands.provide(() => [
+      { id: 'verify-key', label: 'Verify key (free)', keywords: 'api key check provider', run: () => { document.getElementById('verify-key')?.focus(); void verify(); } },
+      { id: 'setup-checks', label: 'Run the setup checks again', keywords: 'doctor settings', run: () => void loadChecks() },
+    ]);
+  });
 </script>
 
 <section class="view st" aria-labelledby="screen-title">
@@ -103,7 +113,7 @@
         <span class="muted">(the key itself is never shown; it lives in <span class="num">{settings.key.env_var}</span>)</span>
       </p>
       <div class="st-row">
-        <button type="button" class="btn" disabled={verifying} onclick={verify}>{verifying ? 'Verifying…' : 'Verify key (free)'}</button>
+        <button type="button" class="btn" id="verify-key" disabled={verifying} onclick={verify}>{verifying ? 'Verifying…' : 'Verify key (free)'}</button>
         <span class="muted small">Asks the provider whether the key works. Nothing is generated and nothing is billed.</span>
       </div>
       {#if verification}
@@ -131,12 +141,22 @@
       <ul class="st-checks">
         {#each checks as c (c.check)}
           <li data-status={c.status}>
-            <span class="lead-text">{STATUS_WORD[c.status] ?? c.status}: {c.check}</span>
-            {#if c.detail}<span class="num" style="overflow-wrap:anywhere">{c.detail}</span>{/if}
+            <span class="lead-text">{STATUS_WORD[c.status] ?? c.status}: {c.label || c.check}</span>
+            {#if c.detail}<span style="overflow-wrap:anywhere">{c.detail}</span>{/if}
             {#if c.fix && c.status !== 'ok'}<span class="st-fix">How to fix: {c.fix}</span>{/if}
           </li>
         {/each}
       </ul>
+      {#if technical.length}
+        <!-- Exact local paths stay out of the main view (and out of screenshots) until asked for. -->
+        <details class="st-tech">
+          <summary>Technical details</summary>
+          <p class="muted small">The checks' exact output, including folder locations on this computer.</p>
+          <dl class="st-dl">
+            {#each technical as c (c.check)}<dt>{c.label || c.check}</dt><dd class="num" style="overflow-wrap:anywhere;white-space:pre-line">{c.technical}</dd>{/each}
+          </dl>
+        </details>
+      {/if}
     {/if}
     <p><button type="button" class="btn" disabled={checking} onclick={loadChecks}>{checking ? 'Checking…' : 'Run the checks again'}</button></p>
   </section>

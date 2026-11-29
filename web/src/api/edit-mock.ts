@@ -30,6 +30,22 @@ export function createEditMock(options: EditMockOptions, wait: () => Promise<voi
   const revisions: RenderRevision[] = [];
   let version = 0;
 
+  async function estimate(): Promise<Estimate> {
+    await wait();
+    if (options.failEstimate) throw new ApiError(400, 'invalid_request', 'The estimate could not be made.');
+    return {
+      ok: true,
+      label: 'Estimated $0.1800–$0.2400 for a fresh draft.',
+      is_estimate: true,
+      cost_usd: { low: 0.18, high: 0.24 },
+      expected_cost_usd: { low: 0.18, high: 0.24 },
+      cache: { hit: false },
+      cap: { usd: 2, high_exceeds: false, low_exceeds: false },
+      prices: {},
+      notes: [],
+    } as Estimate;
+  }
+
   return {
     async renderLimits() {
       await wait();
@@ -78,20 +94,12 @@ export function createEditMock(options: EditMockOptions, wait: () => Promise<voi
       await wait();
       return 'Analytics Engineer at Nordwind Analytics GmbH. Own the dbt project on Snowflake.';
     },
-    async estimateRun() {
+    estimateRun: estimate,
+    draftCvEstimate: estimate,
+    async draftCv(p: string, _j: string, body) {
       await wait();
-      if (options.failEstimate) throw new ApiError(400, 'invalid_request', 'The estimate could not be made.');
-      return {
-        ok: true,
-        label: 'Estimated $0.1800–$0.2400 for a fresh draft.',
-        is_estimate: true,
-        cost_usd: { low: 0.18, high: 0.24 },
-        expected_cost_usd: { low: 0.18, high: 0.24 },
-        cache: { hit: false },
-        cap: { usd: 2, high_exceeds: false, low_exceeds: false },
-        prices: {},
-        notes: [],
-      } as Estimate;
+      if (body.confirm_paid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid run first.');
+      return { run_id: 'b'.repeat(32), profile_id: p, events_url: '', cancel_url: '' };
     },
     async startRun(_p: string, body) {
       await wait();

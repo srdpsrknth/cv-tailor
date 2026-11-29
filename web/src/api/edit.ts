@@ -5,6 +5,7 @@
  * Nothing here holds a limit or a price: both arrive in the responses.
  */
 import type {
+  DraftCvRequest,
   Estimate,
   GenerationInput,
   GenerationRequest,
@@ -51,6 +52,13 @@ export interface EditApi {
   cancelRun(profileId: string, runId: string): Promise<void>;
   /** The run's state and outcome (its new application's id), once its stream has ended. */
   runStatus(profileId: string, runId: string): Promise<RunStatus>;
+  /** Free: what drafting a first CV and letter for an answers-only application would cost (WP12). */
+  draftCvEstimate(profileId: string, jobId: string, model?: string | null): Promise<Estimate>;
+  /**
+   * **Paid.** Draft a CV and cover letter for an answers-only application, into a new linked
+   * application that carries its answers. `body.confirm_paid` must come from an explicit confirm.
+   */
+  draftCv(profileId: string, jobId: string, body: DraftCvRequest): Promise<RunStarted>;
 }
 
 type Request = <T>(method: string, path: string, body?: unknown) => Promise<T>;
@@ -80,6 +88,10 @@ export function createEditEndpoints(request: Request, base: string) {
     },
     runStatus: (profileId: string, runId: string) => request<RunStatus>('GET', `/profiles/${enc(profileId)}/runs/${enc(runId)}`),
     estimateRun: (profileId: string, input: GenerationInput) => request<Estimate>('POST', `/profiles/${enc(profileId)}/estimate`, input),
+    draftCvEstimate: (profileId: string, jobId: string, model: string | null = null) =>
+      request<Estimate>('POST', `${app(profileId, jobId)}/draft-cv/estimate`, { model }),
+    draftCv: (profileId: string, jobId: string, body: DraftCvRequest) =>
+      request<RunStarted>('POST', `${app(profileId, jobId)}/draft-cv`, body),
     undoClaimRequest: (profileId: string, jobId: string, number: number, backup: string, force: boolean) =>
       request<ClaimUndo>('POST', `${app(profileId, jobId)}/claims/${number}/undo`, { backup, force }),
   };

@@ -84,3 +84,12 @@ li[data-s="skipped"] .na-sq { border-style: dashed }
 .na-facts dt { color: var(--muted); font-size: 12px }
 .na-facts dd { margin: 0; overflow-wrap: anywhere }
 .na-posting { margin: 0; font-family: var(--doc); font-size: 14px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; border-top: 1px solid var(--line); padding-top: 12px }
+
+/* WP12: where the posting came from, and the portal's questions. */
+.na .f textarea.na-q { min-height: 140px }
+@container newapp (min-width: 720px) { .na .f textarea.na-q { min-height: 160px } }
+.na-questions > summary { cursor: pointer; list-style-position: inside }
+.na-questions > summary h2 { display: inline }
+.na-questions:not([open]) { gap: 0 }
+.na-post-stack { display: grid; gap: 16px; min-width: 0 }
+.na-provenance { overflow-wrap: anywhere }

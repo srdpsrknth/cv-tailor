@@ -23,8 +23,14 @@ _SCHEMA = {"type": "object", "properties": {key: {"type": "string"} for key in _
            "required": list(_FIELDS), "additionalProperties": False}
 
 
-def draft_claim_wording(config, profile, claim, notes: str, provider) -> ClaimDraft:
-    """Make one drafting request without writing to the profile or application."""
+def draft_claim_wording(config, profile, claim, notes: str, provider, on_cost=None) -> ClaimDraft:
+    """Make one drafting request without writing to the profile or application.
+
+    ``on_cost(record)``, when given, is called as soon as the provider has answered, with
+    the call's ``cost_usd``, ``cost_source`` (``reported`` or ``estimated``), ``provider``,
+    ``model`` and token counts. It runs before the reply is parsed, so a reply the app
+    cannot use is still recorded as paid.
+    """
     notes = notes.strip()
     if not notes or len(notes) > MAX_CONFIRMED_TEXT:
         raise ValueError(f"Enter 1–{MAX_CONFIRMED_TEXT} characters of confirmed context.")
@@ -58,6 +64,17 @@ def draft_claim_wording(config, profile, claim, notes: str, provider) -> ClaimDr
     except ProviderError as error:
         raise ValueError("The provider could not draft wording. Your notes are still available.") from error
 
+    cost = response.reported_cost_usd
+    if cost is None:
+        cost = estimate_cost(response.input_tokens, response.output_tokens, model, provider.name)
+    if on_cost is not None:
+        on_cost({
+            "cost_usd": cost,
+            "cost_source": "estimated" if response.reported_cost_usd is None else "reported",
+            "provider": provider.name, "model": model,
+            "input_tokens": response.input_tokens, "output_tokens": response.output_tokens,
+        })
+
     try:
         draft = json.loads(response.text)
         if not isinstance(draft, dict) or any(not isinstance(draft.get(field), str) for field in _FIELDS):
@@ -67,9 +84,4 @@ def draft_claim_wording(config, profile, claim, notes: str, provider) -> ClaimDr
             raise ValueError("The CV wording is too long.")
     except (TypeError, ValueError) as error:
         raise ValueError("The model did not return usable wording. You can edit your entry manually.") from error
-    cost = response.reported_cost_usd
-    return ClaimDraft(
-        entry, bullet,
-        cost if cost is not None else estimate_cost(response.input_tokens, response.output_tokens, model, provider.name),
-        cost_estimated=cost is None,
-    )
+    return ClaimDraft(entry, bullet, cost, cost_estimated=response.reported_cost_usd is None)

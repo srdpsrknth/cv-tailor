@@ -109,9 +109,28 @@ def _secret(config: Config) -> Optional[str]:
         return None
 
 
-def _check_dict(check, secret: Optional[str]) -> dict:
-    row = check.as_dict()
-    return {k: _scrub(v, secret) for k, v in row.items()}
+#: Each setup check's name in words (the doctor's own names are command-line words).
+CHECK_LABELS = {
+    "python": "Python", "virtualenv": "Project environment", "store": "Private store",
+    "timezone": "Timezone", "templates": "Document templates", "pdflatex": "PDF engine (pdflatex)",
+    "fonts": "Fonts", "libreoffice": "LibreOffice (Word page counts)", "outputs": "Outputs folder",
+    "api key": "API key", "profile": "Profile",
+}
+
+
+def _check_dict(check, secret: Optional[str], config: Config) -> dict:
+    """One check for the main view: paths described in words, the exact text kept aside."""
+    from services.display_paths import describe_paths
+
+    row = {k: _scrub(v, secret) for k, v in check.as_dict().items()}
+    detail, fix = describe_paths(row.get("detail", ""), config), describe_paths(row.get("fix", ""), config)
+    exact = "\n".join(part for part in (row.get("detail", ""), row.get("fix", "")) if part)
+    shown = "\n".join(part for part in (detail, fix) if part)
+    return {
+        "check": row["check"], "status": row["status"],
+        "label": CHECK_LABELS.get(row["check"], row["check"].replace("_", " ").capitalize()),
+        "detail": detail, "fix": fix, "technical": exact if exact != shown else "",
+    }
 
 
 # --- routes ----------------------------------------------------------------------------------
@@ -213,4 +232,4 @@ def setup_checks(config: Config = Depends(get_config)):
             "Optional. Install LibreOffice (libreoffice.org) to check Word page counts. PDFs are unaffected.",
         ))
         checks += [doctor.check_outputs(config), doctor.check_api_key(config, verify=False)]
-        return {"checks": [_check_dict(c, secret) for c in checks]}
+        return {"checks": [_check_dict(c, secret, config) for c in checks]}

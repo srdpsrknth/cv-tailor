@@ -265,9 +265,9 @@ export function countryRuleLines(rules: Json | undefined): CountryRuleLine[] {
   }
   const names = new Set(Object.keys(overrides).map((c) => c.trim().toLowerCase()));
   const home = asList(r.home_countries).filter((c) => !names.has(c.trim().toLowerCase()));
-  for (const country of home) lines.push({ where: country, text: 'Home country: no immigration label is added to the CV, and the letter carries no sponsorship wording.' });
+  for (const country of home) lines.push({ where: country, text: 'Home country: the CV adds no immigration label, and the letter does not raise sponsorship.' });
   const permit = asList(r.local_permit_countries);
-  if (permit.length) lines.push({ where: permit.join(', '), text: 'These countries issue their own permit, so an EU Blue Card is not claimed there.' });
+  if (permit.length) lines.push({ where: permit.join(', '), text: 'Recorded in your rules as countries that issue their own local permit.' });
   const visa = asText(r.visa_label);
   lines.push({
     where: 'Any other country',

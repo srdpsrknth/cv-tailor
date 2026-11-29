@@ -10,6 +10,7 @@
   import { CandidateStore } from './lib/candidate.svelte';
   import type { Command } from './lib/palette';
   import { Router } from './lib/router.svelte';
+  import { screenCommands } from './lib/commands.svelte';
   import { runSpend } from './lib/runspend.svelte';
   import { INNER_ROUTES, navCurrent, pageTitle, ROUTES } from './lib/routes';
   import { shortcuts } from './lib/shortcuts.svelte';
@@ -69,6 +70,8 @@
     { id: 'theme-light', label: 'Theme: light', keywords: 'appearance', run: () => theme.set('light') },
     { id: 'theme-dark', label: 'Theme: dark', keywords: 'appearance night', run: () => theme.set('dark') },
     { id: 'shortcuts', label: 'Show keyboard shortcuts', keywords: 'help keys', hint: '?', run: () => { shortcutsOpen = true; } },
+    // The screen on show adds its own actions: suggestion review in the workspace, Verify key in Settings.
+    ...screenCommands.all,
   ]);
 
   async function focusHeading(): Promise<void> {

@@ -203,6 +203,14 @@
    "fix": ""
   },
   {
+   "check": "store",
+   "status": "ok",
+   "label": "Private store",
+   "detail": "the private store (1: demo_candidate; profiles and outputs)",
+   "fix": "",
+   "technical": "/home/example/cv-store (1: demo_candidate; profiles and outputs)"
+  },
+  {
    "check": "pdflatex",
    "status": "ok",
    "detail": "found",

@@ -2,7 +2,9 @@
   import { getContext, onDestroy, onMount, tick, untrack } from 'svelte';
   import type { ApiClient } from '../api/types';
   import BeforeRun from '../components/newapp/BeforeRun.svelte';
+  import PortalQuestions from '../components/newapp/PortalQuestions.svelte';
   import PostingPaste from '../components/newapp/PostingPaste.svelte';
+  import PostingSource from '../components/newapp/PostingSource.svelte';
   import ReadFields from '../components/newapp/ReadFields.svelte';
   import RunOptions from '../components/newapp/RunOptions.svelte';
   import RunPanel from '../components/newapp/RunPanel.svelte';
@@ -49,7 +51,7 @@
   <div class="wshead">
     <div>
       <h1 id="screen-title" tabindex="-1">New application</h1>
-      <p class="sub">Paste a posting, check what was read from it, then start a draft. Nothing is sent until you confirm.</p>
+      <p class="sub">Paste a posting, check what was read from it, then start a draft of the CV and cover letter. Nothing is sent until you confirm.</p>
     </div>
   </div>
 
@@ -72,8 +74,8 @@
 
   {#if idle}
     <div class="na-grid">
-      <div class="ng-post"><PostingPaste {store} /></div>
-      <div class="ng-fields"><ReadFields {store} /><RunOptions {store} /></div>
+      <div class="ng-post na-post-stack"><PostingPaste {store} /><PortalQuestions {store} /></div>
+      <div class="ng-fields"><ReadFields {store} /><PostingSource {store} /><RunOptions {store} /></div>
       <div class="ng-run"><BeforeRun {store} /></div>
     </div>
   {:else}
@@ -86,6 +88,9 @@
           <div><dt>Role</dt><dd>{store.role || 'Not given'}</dd></div>
           <div><dt>Country</dt><dd>{store.country || 'Not given'}</dd></div>
           <div><dt>CV layout</dt><dd>{store.options?.layouts.find((l) => l.id === store.layoutId)?.label ?? store.layoutId}</dd></div>
+          <div><dt>Posting URL</dt><dd class="na-provenance">{store.url.trim() || 'Not given'}</dd></div>
+          <div><dt>Posted on</dt><dd>{store.postedOn || 'Not given'}</dd></div>
+          <div><dt>Portal questions</dt><dd>{store.sentQuestions ? `${store.sentQuestions} saved with the application` : 'None'}</dd></div>
         </dl>
         <!-- A scrollable region must be reachable by keyboard. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

@@ -10,7 +10,15 @@ Read this first to resume the UI redesign on any device or with any coding assis
 - **WP3 is merged** (2026-11-29): `/api/v2`, documented in [API_V2.md](API_V2.md).
 - **WP5 is merged and the Svelte gate passed** (2026-11-29): the Library and workspace review work against the real API.
 - **Wave 3 is merged** (2026-11-29): New application (WP6), edit and re-render (WP7), Library and Desk (WP8), Portal answers (WP9), Profile and Settings (WP10) and Jobs (WP11). Every `/api/v2` route is in [API_V2.md](API_V2.md). The verification results and open items are in [PROJECT_STATE](PROJECT_STATE.md#current-work).
-- **Next step:** WP12 (hardening) then WP13 (switching the default UI). **WP13 needs the owner's approval** and a real end-to-end check. Until then Streamlit stays the default and `master` is untouched.
+- **WP12 (hardening) is built** (2026-11-29, uncommitted in its worktree, waiting for approval):
+  - the owner's four decisions of 2026-11-29: provenance with the run, every application has a CV, honest month spend, no paths in the main view (see the ADR 0031 amendment)
+  - three-OS web CI
+  - the ACCEPTANCE status table
+  - [PARITY.md](design/redesign/PARITY.md)
+  - the `web/src` source scan
+
+  Results are in [PROJECT_STATE](PROJECT_STATE.md#current-work).
+- **Next step:** WP13 (switching the default UI). **WP13 needs the owner's approval** and a real end-to-end check. Until then Streamlit stays the default and `master` is untouched.
 - **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It now uses the real API; add `?api=mock` for mock data.
 
 ## Read in this order
@@ -81,9 +89,9 @@ python -m pytest -q -m "not requires_latex"
 - `workspace`, on 8765, has WP8's library applications
 - `newapp`, on 8766, has a stubbed paid run
 - `profile`, on 8767, has a stubbed key check
-- `answers`, on 8768, has answers-only applications
+- `answers`, on 8768, has answers-only applications and the scripted run for "Draft CV and cover letter" (WP12)
 
-`CVTAILOR_E2E_PORT_OFFSET` moves all the ports at once. `CVTAILOR_E2E_*_PORT` moves one. For a manual look, run `python web/tests/e2e/server/serve.py --answers --dist web/dist --port 8790`.
+`CVTAILOR_E2E_PORT_OFFSET` moves all the ports at once. `CVTAILOR_E2E_*_PORT` moves one. `CVTAILOR_E2E_SERVER_TIMEOUT_MS` gives slow machines longer to start. The `workspace` project runs one file at a time, because its files share one store. See [TESTING](TESTING.md#web-ui-web). For a manual look, run `python web/tests/e2e/server/serve.py --answers --dist web/dist --port 8790`.
 
 ### Wave 1 (done, merged 2026-11-29)
 

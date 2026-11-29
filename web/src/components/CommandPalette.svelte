@@ -33,7 +33,9 @@
 
   function run(command: Command): void {
     open = false;
-    command.run();
+    // Run after the dialog has closed and handed focus back, so a command that moves focus
+    // (to a suggestion, a confirm group) keeps it.
+    void tick().then(() => setTimeout(() => command.run(), 0));
   }
 
   function onKeydown(event: KeyboardEvent): void {

@@ -42,3 +42,65 @@ Run failed or cost cap reached; key invalid; offline; answer-sheet save conflict
 - "Run details" is now **Cost and model**.
 - The old "Changes" tab (how the CV differs from the profile) became **Tailoring**, so it doesn't clash with "Profile changes".
 - Still open, lower priority: show tool names (pdflatex, OpenRouter) only under "Technical details", and move the provenance line under the title into Cost and model.
+
+## Status (WP12, 2026-11-29)
+
+Every line above, checked against the build on `ui/redesign` plus WP12. Tests are in `web/tests/e2e/` (e2e) and `web/tests/unit/` (unit) unless named otherwise.
+
+### Keyboard and focus
+| Item | Status | Covered by |
+|---|---|---|
+| Editable CV and letter bullets: focusable, "Edit bullet: …", Enter edits, Esc restores, the counter is announced; focus rings use `--sheet-signal` | Done | e2e `workspace-revise.spec.ts` "keyboard only: edit a bullet, restore it with Esc…", "a cover-letter paragraph edits in place…". The ring colour is in `styles/edit.css`; it has no automated contrast test |
+| Skip links to `main` and, in the workspace, to the suggestions; `main` has an id and tabindex -1 | Done | e2e `behaviour.spec.ts` "skip link is the first tab stop…"; `workspace-review.spec.ts` (Tab reaches "Skip to suggested additions") |
+| On a route change, the title is "<Screen> · <candidate> · CV Tailor" and focus moves to the h1 | Done | e2e `behaviour.spec.ts` "a route change sets the title and moves focus…"; `workspace-layout.spec.ts` (workspace title) |
+| ARIA tabs pattern; the portal-answers questions are a real tablist | Done | e2e `workspace-review.spec.ts` "the review and document tabs follow the ARIA tabs pattern"; `workspace-answers.spec.ts` keyboard path (tablist "Portal questions", arrows) |
+| Library and Desk rows: the company cell is a link; rows have no tabindex or aria-selected | Done | e2e `workspace-library.spec.ts` "the company is a real link and plain rows have no tabindex or aria-selected", "lists what needs the candidate…" |
+| A paid run's start, cancel and finish move focus to the progress heading or the next action, and announce the result | Done | e2e `newapp.spec.ts` (start, cancel, failed and cap states); `workspace-revise.spec.ts` "Regenerate asks first…"; WP12 `workspace-answers.spec.ts` "an answers-only application offers a first CV…" |
+| Esc cancels any confirm or edit state | Done | e2e `newapp.spec.ts` (Esc closes the confirm group, focus returns to the trigger); `workspace-review.spec.ts`; WP12 `workspace-parity.spec.ts` (Esc closes only the AI-draft confirm) |
+
+### Announcements and errors
+| Item | Status | Covered by |
+|---|---|---|
+| The confirm, edit and CV-wording states announce what appeared and how to reach the confirm button | Done | e2e `workspace-review.spec.ts` (the `#claims-live` text at each step) |
+| Empty or over-limit wording shows a visible message with aria-invalid and aria-describedby; the button stays enabled and explains itself | Done | e2e `workspace-review.spec.ts` ("Over by 10 characters. Shorten to 320."); `workspace-revise.spec.ts` |
+| One counter component: "over by N", aria-invalid, a debounced polite status (portal answers too) | Done | e2e `workspace-answers.spec.ts` "the counter says 'over by N'…"; unit `answers.test.ts`, `workspace-data.test.ts` ("over by") |
+| The page-fit readout announces only when pass/fail changes | Done, untested | `Bench.svelte` speaks only when the pass state changes, never on load. No test: the synthetic store has no revision that crosses the page limit |
+| The candidate-switch banner is role=status; unsaved edits make a switch ask first | Done | e2e `behaviour.spec.ts` "switching clears screen state, and asks first when edits are unsaved" |
+| New application: inline validation of the minimum length and pasted commands; the rule text is aria-live polite; the Draft button is disabled with a stated reason | Done | e2e `newapp.spec.ts` "refuses a pasted command and a short posting…", "the work-authorization rule comes from the profile and is announced politely"; WP12 adds the URL check ("a typed posting URL must be http or https…") |
+
+### Shortcuts
+| Item | Status | Covered by |
+|---|---|---|
+| A/E/D/U act only on a focused suggestion, J/K only in the list; Settings can turn single keys off | Done | e2e `settings-keys.spec.ts` "single-key shortcuts: J/K move in the workspace, then stop once turned off"; `workspace-review.spec.ts` |
+| The palette is a combobox (aria-autocomplete=list, a live result count, the empty message outside the listbox) with "Go to" for every screen, "Previous claim", "Dismiss" and "Verify key" | Done in WP12 | unit `palette.test.ts`; e2e `behaviour.spec.ts` "the palette has a 'Go to' entry for every screen, and Settings adds 'Verify key'"; `workspace-palette.spec.ts` (Next, Previous, Edit, Dismiss and Add for the suggestion in focus) |
+
+### Landmarks and semantics
+| Item | Status | Covered by |
+|---|---|---|
+| `<header>` for the banner; the status line is a labelled region with aria-live off, not contentinfo | Done | e2e `behaviour.spec.ts` "at 390px / 1440px: a <header> banner, one main, a status region that is not contentinfo…"; unit `wp12.test.ts` |
+| Check-list items lead with their status text | Done in WP12 (the letter's word count now reads "Counted: …") | e2e `workspace-palette.spec.ts` "every check-list item leads with its status word"; `settings-keys.spec.ts` (setup checks) |
+| The visible label is inside the accessible name (palette button, theme button) | Done | e2e `behaviour.spec.ts` (every header link and button at 390 and 1440px); unit `header.test.ts` |
+
+### Honesty and safety
+| Item | Status | Covered by |
+|---|---|---|
+| Undo names the backup it restores and asks if other profile edits happened since | Done | e2e `workspace-revise.spec.ts` "undo after other profile changes asks first…" |
+| Status-line spend values are labelled by scope and update after each run | Done in WP12 ("This run", "All paid calls in <month>", and ", estimated" or ", partly estimated") | unit `wp12.test.ts` "labels each spend figure by its scope…"; e2e `newapp.spec.ts` (updates after the run); `behaviour.spec.ts` |
+| Review progress counts saved and dismissed separately | Done | unit `suggestions.test.ts` ("1 saved, 1 dismissed, 2 to review"); e2e `workspace-library.spec.ts` (Desk "2 of 2 still to review") |
+
+### States still to design
+| State | Status | Covered by |
+|---|---|---|
+| Run failed, cost cap reached | Done | e2e `newapp.spec.ts` "a failed run says what happened…", "the cost cap state is its own designed state…" |
+| Key invalid, key verification failed | Done | e2e `settings-keys.spec.ts` "Verify key (free): a failure says so with a fix hint…" |
+| Offline | Done | e2e `newapp.spec.ts` "offline: no estimate and a retry before the run; a banner, not a lost run, during it" |
+| Answer-sheet save conflict (diverged history, sync-conflict file) | Done | e2e `workspace-answers.spec.ts` "a 409 from the server blocks saving…", "a sync-conflict file in the history blocks saving…" |
+| Copy failed | Done | e2e `workspace-answers.spec.ts` "copy reports success, or explains and selects the text…" |
+| Empty profile (first run) | Done | e2e `behaviour.spec.ts` "no usable profile: says so and lists why"; `profile-editor.spec.ts` (creating a profile points to the CLI) |
+
+### Naming
+| Item | Status | Covered by |
+|---|---|---|
+| Suggested additions (S1 …), Profile changes, Cost and model, Tailoring | Done | e2e `workspace-review.spec.ts`, `workspace-layout.spec.ts` (tab and heading names) |
+| Lower priority: tool names (pdflatex, OpenRouter) only under "Technical details" | Partly | WP12 moves local **paths** under "Technical details" (owner decision 4). Tool names still appear in plain view: "PDF engine (pdflatex)" in Settings, and the provider in paid-confirm text. The provider is kept there on purpose, because the person should know who receives their data |
+| Lower priority: move the provenance line under the title into Cost and model | Not done | It stays under the title; WP12 puts the posting's source line there too. A layout choice for the owner |

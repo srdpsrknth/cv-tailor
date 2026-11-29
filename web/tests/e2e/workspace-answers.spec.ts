@@ -269,3 +269,79 @@ for (const scheme of ['light', 'dark'] as const) {
     }
   });
 }
+
+// --- WP12: every application has a CV --------------------------------------------------------
+
+test('an answers-only application offers a first CV in a new linked application and keeps its answers', async ({ page, request }) => {
+  const job = await openAnswers(page, request, 'Ferrow Analytics');
+  const before = await (await request.get(`/api/v2/profiles/${PROFILE}/applications/${job}/answers`)).json();
+
+  // The CV tab is an empty state with the paid offer; the old profile-only sheet is gone.
+  await page.getByRole('tab', { name: 'CV', exact: true }).click();
+  const panel = page.locator('#doc-panel-cv');
+  await expect(panel.getByRole('heading', { name: 'No CV for this application yet' })).toBeVisible();
+  await expect(panel.locator('.sheet, .page')).toHaveCount(0);
+  await expect(page.getByText('Not measured')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Cover letter' }).click();
+  await expect(page.getByRole('heading', { name: 'No cover letter for this application yet' })).toBeVisible();
+  await page.getByRole('button', { name: 'Go to the CV tab' }).click();
+  await expect(page.getByRole('tab', { name: 'CV', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+  // The paid action sits behind the confirm group: nothing is sent before "Start paid draft".
+  const trigger = panel.getByRole('button', { name: /^Draft CV and cover letter \(paid, about \$\d+\.\d\d\)$/ });
+  await expect(trigger).toBeEnabled();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const group = panel.getByRole('group', { name: 'This draft is paid.' });
+  await expect(group).toBeFocused();
+  await page.keyboard.press('Tab');
+  const sent = page.waitForRequest((r) => r.url().endsWith('/draft-cv') && r.method() === 'POST');
+  await page.keyboard.press('Enter');
+  expect(JSON.parse((await sent).postData() ?? '{}')).toMatchObject({ confirm_paid: true });
+
+  await expect(panel.getByRole('heading', { name: 'CV and cover letter ready' })).toBeFocused({ timeout: 20_000 });
+  const href = (await panel.getByRole('link', { name: 'Open the new application' }).getAttribute('href')) ?? '';
+  const fresh = decodeURIComponent(href.replace('#workspace/', ''));
+  expect(fresh).not.toBe(job);
+
+  // The new application carries the answers and the provenance; the old answer sheet is unchanged.
+  const copied = await (await request.get(`/api/v2/profiles/${PROFILE}/applications/${fresh}/answers`)).json();
+  expect(copied.questions.map((q: { text: string; answer: string }) => [q.text, q.answer])).toEqual(
+    before.questions.map((q: { text: string; answer: string }) => [q.text, q.answer]));
+  const detail = await (await request.get(`/api/v2/profiles/${PROFILE}/applications/${fresh}`)).json();
+  expect(detail.posting_provenance.url).toBe('https://jobs.example.org/ferrow/analytics-engineer');
+  expect(detail.links.answers_from.job_id).toBe(job);
+  const after = await (await request.get(`/api/v2/profiles/${PROFILE}/applications/${job}/answers`)).json();
+  expect(after).toEqual(before);
+
+  // Reopened, the answers-only application points to the linked one instead of offering to pay again.
+  await page.reload();
+  await page.getByRole('tab', { name: 'CV', exact: true }).click();
+  await expect(panel.getByRole('link', { name: 'Open the application with the CV' })).toHaveAttribute('href', href);
+  await expect(panel.getByRole('button', { name: /Draft CV and cover letter/ })).toHaveCount(0);
+  await page.goto(`./${href}`);
+  await expect(page.getByText('Portal answers copied from')).toBeVisible();
+});
+
+test('a dropped event stream reattaches and the paid draft still finishes (no endless spinner)', async ({ page, request }) => {
+  await openAnswers(page, request, 'Ashdown Analytics');
+  // The first connection to the run's event stream is cut; later ones go through.
+  let streams = 0;
+  let statusReads = 0;
+  await page.route('**/runs/*/events**', async (route) => {
+    streams += 1;
+    if (streams === 1) await route.abort('connectionreset');
+    else await route.continue();
+  });
+  page.on('request', (r) => { if (/\/runs\/[0-9a-f]+$/.test(r.url()) && r.method() === 'GET') statusReads += 1; });
+
+  await page.getByRole('tab', { name: 'CV', exact: true }).click();
+  const panel = page.locator('#doc-panel-cv');
+  await panel.getByRole('button', { name: /^Draft CV and cover letter \(paid/ }).click();
+  await panel.getByRole('group', { name: 'This draft is paid.' }).getByRole('button', { name: 'Start paid draft' }).click();
+  await expect(panel.getByRole('heading', { name: 'CV and cover letter ready' })).toBeVisible({ timeout: 20_000 });
+  expect(streams).toBeGreaterThanOrEqual(2);
+  expect(statusReads).toBeGreaterThanOrEqual(1); // it read the run's status before following it again
+  await expect(panel.getByRole('link', { name: 'Open the new application' })).toBeVisible();
+  await expect(panel.locator('[data-run-contact]')).toHaveCount(0);
+});

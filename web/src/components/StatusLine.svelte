@@ -10,6 +10,8 @@
   }: { stage: string; status: StatusLine | null; onShowShortcuts: () => void } = $props();
 
   const money = (value: number) => `$${value.toFixed(2)}`;
+  /** How sure the month's figure is: the provider's own charges, or priced from token counts. */
+  const BASIS: Record<string, string> = { estimated: ', estimated', mixed: ', partly estimated' };
   let bar: HTMLElement;
 
   /** Hide the lowest-priority segments until the rest fit. The shortcuts hint (priority 0) always stays. */
@@ -58,7 +60,8 @@
     <span data-seg="run" data-pri="5">This run <b class="num">{money(status.run_cost_usd)}</b></span>
   {/if}
   {#if status}
-    <span data-seg="month" data-pri="6">Spent in {status.month_label} <b class="num">{money(status.month_spend_usd)}</b></span>
+    <!-- Every paid call this month: runs, regenerations and drafts (WP12). -->
+    <span data-seg="month" data-pri="6" title="Every paid call this month: generation, regeneration, and drafts of suggested additions and portal answers">All paid calls in {status.month_label} <span><b class="num">{money(status.month_spend_usd)}</b>{BASIS[status.month_basis ?? ''] ?? ''}</span></span>
   {/if}
   <button class="muted shortcuts" data-seg="keys" data-pri="0" onclick={onShowShortcuts}><kbd>?</kbd> shortcuts</button>
 </div>

@@ -174,7 +174,11 @@ export function createNewAppMock(wait: () => Promise<void>): Pick<NewAppApi, key
     },
     async getSpend(_p, jobId) {
       await wait();
-      return { month_label: 'November', month_spend_usd: monthSpend, applications_counted: 3, run_job_id: jobId ?? null, run_cost_usd: jobId ? 0.21 : null, scope_note: 'Counts the cost recorded in this candidate’s saved applications.' };
+      return {
+        month_label: 'November', month_spend_usd: monthSpend, month_basis: 'reported', applications_counted: 3,
+        run_job_id: jobId ?? null, run_cost_usd: jobId ? 0.21 : null,
+        scope_note: 'Counts every paid call recorded in this candidate’s applications.',
+      };
     },
   };
 }

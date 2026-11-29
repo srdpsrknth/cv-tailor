@@ -1,0 +1,107 @@
+"""An append-only record of paid calls that write no generation manifest (WP12).
+
+A generation run records its calls in ``source/generation_result.json``. Two other paid
+actions belong to an application but write no manifest: the AI wording draft for one
+suggested addition, and a portal-answers draft. Each of those appends one JSON line to
+``source/paid_calls.jsonl`` in that application, so the month's spend can count every
+paid call. Lines are only ever appended; nothing here rewrites or removes one.
+
+Each line is ``{"at", "kind", "cost_usd", "cost_source", "provider", "model",
+"input_tokens", "output_tokens"}``. ``cost_source`` is ``reported`` when the provider
+returned its own charge, else ``estimated`` (priced from the token counts by
+``services.pricing``). This module prices nothing.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Optional
+
+logger = logging.getLogger(__name__)
+
+LOG_NAME = "paid_calls.jsonl"
+#: What each kind of record is, in the words the UI uses.
+KINDS = {
+    "claim_draft": "AI wording draft for a suggested addition",
+    "answers_draft": "Portal answers draft",
+}
+#: A log larger than this is not read (a damaged or foreign file); its spend is not counted.
+MAX_LOG_BYTES = 5_000_000
+
+
+def _number(value) -> Optional[float]:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def record_paid_call(
+    source_folder: Path,
+    *,
+    kind: str,
+    cost_usd: Optional[float],
+    cost_source: str,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    input_tokens: Optional[int] = None,
+    output_tokens: Optional[int] = None,
+    now: Optional[datetime] = None,
+) -> dict:
+    """Append one record. Raises ``ValueError`` for an unknown kind, ``OSError`` on I/O."""
+    if kind not in KINDS:
+        raise ValueError(f"Unknown paid-call kind {kind!r}.")
+    record = {
+        "at": (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds"),
+        "kind": kind,
+        "cost_usd": None if _number(cost_usd) is None else round(max(float(cost_usd), 0.0), 8),
+        "cost_source": "reported" if cost_source == "reported" else "estimated",
+        "provider": provider,
+        "model": model,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+    }
+    folder = Path(source_folder)
+    if not folder.is_dir():
+        raise OSError(f"{folder.name} is not an application's source folder.")
+    line = (json.dumps(record, separators=(",", ":")) + "\n").encode("utf-8")
+    descriptor = os.open(folder / LOG_NAME, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(descriptor, line)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    return record
+
+
+def read_paid_calls(source_folder: Path) -> List[dict]:
+    """Every readable record, oldest first. Unreadable lines are skipped, never repaired."""
+    path = Path(source_folder) / LOG_NAME
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOG_BYTES:
+            return []
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    records = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("kind") in KINDS:
+            records.append(row)
+    return records
+
+
+def safe_record(source_folder: Path, **record) -> None:
+    """:func:`record_paid_call`, logging a failure instead of raising.
+
+    The call has already been paid for and its result is in hand; failing to note the
+    cost must not throw that result away. The month's spend then under-counts, which the
+    server log records.
+    """
+    try:
+        record_paid_call(source_folder, **record)
+    except (OSError, ValueError):
+        logger.warning("Could not record the cost of a paid %s.", record.get("kind"), exc_info=True)

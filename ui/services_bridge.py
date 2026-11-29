@@ -232,8 +232,13 @@ def run_generation(
     use_cache: bool = True,
     balance_cv_pages: bool = False,
     status: Optional[Callable[[str], None]] = None,
+    seed=None,
 ) -> GenerationOutcome:
     """Generate documents for one posting, in-process.
+
+    ``seed`` (an :class:`services.application_seed.ApplicationSeed`, web UI only) is
+    written into the application folder as soon as the run creates it: the posting's
+    provenance, pasted portal questions, or an answers-only application's carried answers.
 
     Calls :func:`services.tailor_service.tailor_documents` directly rather than
     going through the HTTP API: the UI and the API are both interfaces over the
@@ -243,6 +248,7 @@ def run_generation(
     Every failure is converted into a message rather than a traceback, because the
     UI's job is to explain, and a stack trace in a browser helps nobody.
     """
+    from services.application_seed import seeding
     from services.tailor_service import tailor_documents
 
     def report(message: str) -> None:
@@ -270,18 +276,19 @@ def run_generation(
     before = {a["job_id"] for a in list_applications(config, profile_id, limit=None)}
     layout_options = {"balance_cv_pages": True} if balance_cv_pages else {}
     try:
-        result = tailor_documents(
-            job_description=job_description,
-            profile=profile,
-            company_name=company or None,
-            role_title=role or None,
-            work_country=work_country or None,
-            status_callback=report,
-            config=config,
-            profile_id=profile_id,
-            use_cache=use_cache,
-            **layout_options,
-        )
+        with seeding(seed):
+            result = tailor_documents(
+                job_description=job_description,
+                profile=profile,
+                company_name=company or None,
+                role_title=role or None,
+                work_country=work_country or None,
+                status_callback=report,
+                config=config,
+                profile_id=profile_id,
+                use_cache=use_cache,
+                **layout_options,
+            )
     except Exception as error:  # noqa: BLE001 - converted for display
         return GenerationOutcome(
             ok=False,
@@ -552,21 +559,20 @@ def saved_posting(config, profile_id, job_id):
     return read_saved_posting(folder) or "No posting was saved."
 
 
-def save_posting_provenance(config, profile_id, job_id, provenance):
-    """Persist known source metadata beside the accepted input, never in the profile."""
+def save_posting_provenance(config, profile_id, job_id, provenance, *, strict=False):
+    """Persist known source metadata beside the accepted input, never in the profile.
+
+    The URL must be ``http(s)`` and dates ISO dates. With ``strict`` (the web API) a bad field
+    raises ``ValueError``; otherwise (Streamlit, as before) it is left out and the rest is kept.
+    Returns what was stored.
+    """
     from services.application_review import application_folder
-    import json
+    from services.posting import clean_posting_provenance, write_posting_provenance
 
     folder = application_folder(config, profile_id, job_id)
-    allowed = {
-        key: value
-        for key, value in provenance.items()
-        if key in ("url", "source", "posted_at", "transferred_at")
-        and isinstance(value, (str, type(None)))
-    }
-    (folder / "source" / "posting_provenance.json").write_text(
-        json.dumps(allowed, indent=2), encoding="utf-8"
-    )
+    cleaned = clean_posting_provenance(provenance, drop_invalid=not strict)
+    write_posting_provenance(folder / "source", cleaned)
+    return cleaned
 
 
 def source_coverage():
@@ -706,7 +712,28 @@ def draft_claim(config, profile_id, job_id, number, notes):
                   if item["number"] == number and item.get("status", "pending") == "pending"), None)
     if claim is None:
         raise ValueError("This suggestion is no longer pending.")
-    return draft_claim_wording(config, config.store.load(profile_id), claim, notes, build_provider(config))
+    source = _application_source(config, profile_id, job_id)
+    return draft_claim_wording(
+        config, config.store.load(profile_id), claim, notes, build_provider(config),
+        on_cost=lambda record: _record_paid(source, "claim_draft", record),
+    )
+
+
+def _application_source(config, profile_id, job_id) -> Path:
+    from services.application_review import application_folder
+
+    return application_folder(config, profile_id, job_id) / "source"
+
+
+def _record_paid(source: Path, kind: str, record: dict) -> None:
+    """Note a paid draft's cost in its application (append-only), so the month counts it."""
+    from services.paid_call_log import safe_record
+
+    safe_record(
+        source, kind=kind, cost_usd=record.get("cost_usd"), cost_source=record.get("cost_source", "estimated"),
+        provider=record.get("provider"), model=record.get("requested_model") or record.get("model"),
+        input_tokens=record.get("input_tokens"), output_tokens=record.get("output_tokens"),
+    )
 
 
 # --- word diff (Review) --------------------------------------------------------------------
@@ -815,10 +842,15 @@ def answers_draft(config, profile_id, job_id, questions, *, public_sources=(), u
     """Draft selected answers with the configured model (paid). Raises ``ValueError``."""
     from services import portal_answer_editor
 
-    return portal_answer_editor.draft_selected_answers(
+    # Resolved before the paid call, so a missing folder refuses the draft instead of losing it.
+    source = _application_source(config, profile_id, job_id)
+    result = portal_answer_editor.draft_selected_answers(
         config, profile_id, job_id, questions,
         public_sources=public_sources, use_current_profile=use_current_profile,
     )
+    if result.get("usage"):
+        _record_paid(source, "answers_draft", result["usage"])
+    return result
 
 
 def answers_estimate(config, profile_id, job_id, questions, *, public_sources=(), use_current_profile=False) -> dict:
@@ -1025,6 +1057,27 @@ def new_cancel_token():
     from services.generation_progress import CancelToken
 
     return CancelToken()
+
+
+def application_links(folder):
+    """``answers_from`` and ``cv_drafted_in`` links of one application folder (WP12)."""
+    from services.application_seed import read_links
+
+    return read_links(folder)
+
+
+def generation_seed(provenance=None, portal_questions=()):
+    """Validated provenance and pasted portal questions for a run; raises ``ValueError``."""
+    from services.application_seed import seed_from_request
+
+    return seed_from_request(provenance, portal_questions)
+
+
+def answers_only_seed(config, profile_id, job_id):
+    """``(seed, inputs)`` to draft a first CV for an answers-only application (WP12)."""
+    from services.application_seed import seed_from_answers_only
+
+    return seed_from_answers_only(config, profile_id, job_id)
 
 
 def run_generation_with_progress(

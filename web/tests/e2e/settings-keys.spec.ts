@@ -64,6 +64,13 @@ test('setup checks include fonts, LaTeX and LibreOffice, each with a status word
     await expect(item.locator('.lead-text')).toHaveText(/^(OK|Warning|Problem): /);
     if (status !== 'ok') await expect(item).toContainText('How to fix:');
   }
+  // WP12: the store's temporary folder (a local path) appears only under "Technical details".
+  await expect(checks).toContainText('the private store');
+  await expect(checks).not.toContainText('cvtailor-e2e-');
+  const details = page.locator('details.st-tech');
+  await expect(details).not.toHaveAttribute('open');
+  await details.locator('summary').click();
+  await expect(details).toContainText('cvtailor-e2e-');
 });
 
 test('single-key shortcuts: J/K move in the workspace, then stop once turned off (and ? too)', async ({ page }) => {

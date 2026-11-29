@@ -219,3 +219,18 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--ctl); border-bottom: 0 
 .lib-table td:first-child a { color: var(--signal); font-weight: 600; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 32px }
 @media (max-width: 999px) { .lib-table :is(th, td):nth-child(3) { display: none } }
 @media (max-width: 560px) { .lib-table { min-width: 0 } .lib-table :is(th, td):nth-child(5) { display: none } th, td { padding: 0 8px; white-space: normal } }
+
+/* WP12: where the posting came from, and the empty CV of an answers-only application. */
+.ws-source { overflow-wrap: anywhere }
+.draftcv.empty-state { max-width: 68ch; display: grid; gap: 12px; padding: 24px; border: 1px dashed var(--ctl); border-radius: var(--radius); background: var(--panel) }
+.draftcv.empty-state h2 { margin: 0 }
+.draftcv.empty-state p { margin: 0 }
+
+/* WP12: the paid AI wording draft inside a suggestion's editor. */
+.ai-draft { border-top: 1px solid var(--line); padding-top: 8px }
+.ai-draft > summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600 }
+.ai-body { display: grid; gap: 8px; margin-top: 8px }
+.ai-body textarea { width: 100% }
+.layout-preview { display: grid; gap: 8px; margin-top: 12px }
+.layout-preview table { width: 100% }
+.layout-preview iframe { width: 100%; min-height: 480px; border: 1px solid var(--line) }

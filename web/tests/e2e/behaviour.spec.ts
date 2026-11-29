@@ -140,3 +140,70 @@ test.describe('shell behaviour', () => {
     expect(loaded).toEqual(expect.arrayContaining(['Archivo', 'Martian Mono']));
   });
 });
+
+// --- WP12: the remaining ACCEPTANCE.md items for the shell -------------------------------
+
+test.describe('landmarks, names and palette entries (ACCEPTANCE.md)', () => {
+  for (const width of [390, 1440]) {
+    test(`at ${width}px: a <header> banner, one main, a status region that is not contentinfo, and visible labels inside names`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('./?mock=single#desk');
+      await expect(page.getByRole('heading', { name: 'Desk', level: 1 })).toBeVisible();
+      await expect(page.getByRole('banner')).toHaveCount(1);
+      expect(await page.getByRole('banner').evaluate((el) => el.tagName)).toBe('HEADER');
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await expect(page.getByRole('contentinfo')).toHaveCount(0);
+      const status = page.getByRole('region', { name: 'Status' });
+      await expect(status).toHaveAttribute('aria-live', 'off');
+      await expect(status).toContainText('This run $0.21');
+      await expect(status).toContainText('All paid calls in November $0.82, partly estimated');
+
+      // WCAG 2.5.3: whatever a control shows must be part of the name a voice user says.
+      const problems = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>('header.top a, header.top button')) {
+          const shown = el.innerText.replace(/\s+/g, ' ').trim().toLowerCase();
+          const label = el.getAttribute('aria-label');
+          if (!shown || label === null) continue;
+          if (!label.toLowerCase().includes(shown)) out.push(`"${shown}" is not in "${label}"`);
+        }
+        return out;
+      });
+      expect(problems).toEqual([]);
+      // At phone widths the palette button gives way (Ctrl+K still opens it); the theme button keeps
+      // its icon, and its hidden label is still in its name.
+      await expect(page.getByRole('button', { name: /^Command palette, (⌘K|Ctrl\+K)$/ })).toHaveCount(width <= 560 ? 0 : 1);
+      await expect(page.getByRole('button', { name: /^Theme: (System|Light|Dark)$/ })).toBeVisible();
+    });
+  }
+
+  test('the palette has a "Go to" entry for every screen, and Settings adds "Verify key"', async ({ page }) => {
+    await page.goto('./?mock=single#desk');
+    await page.keyboard.press('Control+k');
+    const options = page.getByRole('listbox', { name: 'Actions' }).getByRole('option');
+    for (const screen of ['Desk', 'New application', 'Jobs', 'Library', 'Profile', 'Settings']) {
+      await expect(options.filter({ hasText: new RegExp(`^Go to ${screen}$`) })).toHaveCount(1);
+    }
+    await expect(options.filter({ hasText: 'Verify key' })).toHaveCount(0); // only on Settings
+    await page.getByRole('combobox', { name: 'Search actions' }).fill('settings');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused();
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Search actions' }).fill('verify');
+    await expect(options).toHaveText(['Verify key (free)']);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.st-result')).toBeVisible();
+  });
+
+  test('Settings keeps local folder paths under a closed "Technical details"', async ({ page }) => {
+    await page.goto('./?mock=single#settings');
+    const checks = page.locator('.st-checks');
+    await expect(checks).toContainText('OK: Private store');
+    await expect(checks).toContainText('the private store');
+    await expect(checks).not.toContainText('/home/example');
+    const details = page.locator('details.st-tech');
+    await expect(details).not.toHaveAttribute('open');
+    await details.locator('summary').click();
+    await expect(details).toContainText('/home/example/cv-store');
+  });
+});

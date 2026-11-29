@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
-  import type { Estimate, RunStatus } from '../../api/generated';
+  import type { Estimate, RunEvent, RunStatus } from '../../api/generated';
   import { ApiError } from '../../api/http';
-  import type { RunSubscription } from '../../api/edit';
+  import { watchRun, type RunWatch, type WatchState } from '../../lib/runwatch';
+  import RunContact from './RunContact.svelte';
   import { aboutCost, capLine, failureMessage, progressLine, rangeLabel, whoGetsIt, type RunPhase } from '../../lib/regenerate';
   import { workspaceHref } from '../../lib/routes';
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
@@ -27,8 +28,9 @@
   let problem = $state<string | null>(null);
   let group = $state<HTMLElement | undefined>();
   let heading = $state<HTMLElement | undefined>();
-  let subscription: RunSubscription | null = null;
-  let lastSeq = 0;
+  let watch: RunWatch | null = null;
+  let contact = $state<WatchState>('live');
+  let settled = false;
 
   const about = $derived(estimate ? aboutCost(estimate) : null);
   const busy = $derived(phase === 'running' || phase === 'cancelling');
@@ -50,7 +52,28 @@
       estimateError = error instanceof Error ? error.message : 'The cost could not be estimated.';
     }
   });
-  onDestroy(() => subscription?.close());
+  onDestroy(() => watch?.close());
+
+  /** Follow the run; a dropped connection reattaches from the last event (lib/runwatch.ts). */
+  function follow(id: string): void {
+    settled = false;
+    contact = 'live';
+    watch = watchRun(store.api, store.profileId, id, {
+      onEvent: (event) => void onEvent(event),
+      onState: (state) => {
+        contact = state;
+        // Finished while we were away, with no terminal event left to replay: settle from the outcome.
+        if (state === 'finished' && !settled) void settleFromStatus();
+      },
+    });
+  }
+
+  async function settleFromStatus(): Promise<void> {
+    const status = runId ? await store.api.runStatus(store.profileId, runId).catch(() => null) : null;
+    const outcome = status?.outcome;
+    if (!outcome || settled) return;
+    await onEvent({ type: outcome.ok ? 'done' : outcome.cancelled ? 'cancelled' : 'failed', seq: Number.MAX_SAFE_INTEGER, at: '' } as RunEvent);
+  }
 
   async function ask(): Promise<void> {
     confirming = true;
@@ -73,8 +96,7 @@
     try {
       const started = await store.api.startRun(store.profileId, { ...input, balance_cv_pages: true, confirm_paid: true });
       runId = started.run_id;
-      lastSeq = 0;
-      subscription = store.api.subscribeRun(store.profileId, started.run_id, onEvent, { onError: () => undefined });
+      follow(started.run_id);
       confirming = false;
       await tick();
       heading?.focus();
@@ -90,12 +112,11 @@
     }
   }
 
-  async function onEvent(event: import('../../api/generated').RunEvent): Promise<void> {
-    lastSeq = Math.max(lastSeq, event.seq);
+  async function onEvent(event: RunEvent): Promise<void> {
     const line = progressLine(event);
     if (line) stage = line;
-    if (event.type === 'done' || event.type === 'failed' || event.type === 'cancelled') {
-      subscription?.close();
+    if ((event.type === 'done' || event.type === 'failed' || event.type === 'cancelled') && !settled) {
+      settled = true;
       let status: RunStatus | null = null;
       try {
         status = runId ? await store.api.runStatus(store.profileId, runId) : null;
@@ -165,6 +186,7 @@
         {#if phase === 'running'}Regenerating{:else if phase === 'cancelling'}Cancelling{:else if phase === 'done'}Regeneration finished{:else if phase === 'cancelled'}Regeneration cancelled{:else}Regeneration did not finish{/if}
       </h3>
       {#if busy}<p class="muted small">{stage}. This can take a minute.</p>
+        <RunContact state={contact} onCheck={() => void watch?.check()} />
         <button class="btn" data-act="regen-cancel" disabled={phase === 'cancelling'} onclick={cancel}>{phase === 'cancelling' ? 'Cancelling' : 'Cancel the run'}</button>
         <p class="muted small">Cancel stops before the next paid call. A call already in progress finishes and is billed.</p>
       {:else if phase === 'done'}

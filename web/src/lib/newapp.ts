@@ -238,3 +238,52 @@ export function announce(state: RunState): string {
     default: return '';
   }
 }
+
+
+// --- where the posting came from (WP12) ------------------------------------------------------
+
+/** Provenance as the run request sends it. Every field is plain text; the URL is never fetched. */
+export interface Provenance {
+  url: string | null;
+  source: string | null;
+  posted_at: string | null;
+  transferred_at: string | null;
+}
+
+/**
+ * Why a posting URL cannot be saved, or null when it is empty or a plain web address. The server
+ * checks again; this only lets the form say so before the paid button is pressed.
+ */
+export function postingUrlProblem(value: string): string | null {
+  const text = value.trim();
+  if (text === '') return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return 'The posting URL must be a web address starting with http:// or https://.';
+  }
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname || parsed.username || parsed.password || /\s/.test(text)) {
+    return 'The posting URL must be a web address starting with http:// or https://.';
+  }
+  return null;
+}
+
+/**
+ * What to save about the posting's origin. A Jobs hand-off's source and hand-over time stay only
+ * while its URL is kept: a different URL is a different posting. The hand-off's exact posted
+ * time is kept while the date field still shows its day.
+ */
+export function provenanceFor(url: string, postedOn: string, handoff: Provenance | null): Provenance | null {
+  const link = url.trim();
+  const fromJobs = handoff !== null && (handoff.url ?? '') === link;
+  const day = postedOn.trim();
+  const posted = day === '' ? null : fromJobs && handoff?.posted_at && handoff.posted_at.slice(0, 10) === day ? handoff.posted_at : day;
+  const result: Provenance = {
+    url: link || null,
+    source: fromJobs ? handoff?.source ?? null : null,
+    posted_at: posted,
+    transferred_at: fromJobs ? handoff?.transferred_at ?? null : null,
+  };
+  return Object.values(result).some((v) => v) ? result : null;
+}

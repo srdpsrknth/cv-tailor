@@ -3,11 +3,14 @@ call is made.** Two independent stubs, installed by ``serve.py``:
 
 ``install_answers_provider()`` (every e2e server, WP9) replaces ``services.provider.build_provider``.
 The stub answers the portal-answers prompt from the questions inside it: a question that mentions
-relocation gets "needs facts", every other one gets a short draft that cites the posting.
+relocation gets "needs facts", every other one gets a short draft that cites the posting. A
+suggested addition's wording draft (WP12) gets wording built from the person's notes.
 
 ``install_generation_run()`` (``--newapp`` only, WP6) replaces ``bridge.run_generation_with_progress``
 with a scripted run that emits WP1's progress events, honours the cancel token between stages, and
-writes the manifest a real run leaves, so the spend endpoint has something to read. The real
+writes the manifest a real run leaves, so the spend endpoint has something to read. Like the real
+pipeline, it creates the application folder once both drafts exist (or when the cap stops it with
+drafts kept), and that is when the run's seed (provenance, portal questions) is written. The real
 estimate, cache check and API routes around it stay real. The posting text picks the ending (an
 unmarked posting finishes):
   SLOW-RUN      each stage takes 1.5 s, so a test can cancel or reload mid-run
@@ -52,7 +55,17 @@ def _write_manifest(config, profile_id: str, job_id: str, usd: float, status: st
     }), encoding="utf-8")
 
 
-def stub_run(config, profile_id, job_description, *, on_event=None, cancel_token=None, **options):
+def _create(config, profile_id: str, job_id: str, job_description: str, seed) -> None:
+    """Create the folder as ``tailor_documents`` does, so the seed is written by the same hook."""
+    from services.application_seed import seeding
+    from services.application_store import ApplicationStore
+
+    with seeding(seed):
+        ApplicationStore(config.store.outputs_dir(profile_id).parent, job_id, profile_id).create(
+            config.store.load(profile_id).model_dump(), job_description)
+
+
+def stub_run(config, profile_id, job_description, *, on_event=None, cancel_token=None, seed=None, **options):
     global _counter
     with _lock:
         _counter += 1
@@ -84,11 +97,14 @@ def stub_run(config, profile_id, job_description, *, on_event=None, cancel_token
             return bridge.GenerationOutcome(ok=False, error="The cover letter did not pass validation after 3 attempts.")
         if stage == "drafting_cover_letter" and "CAP-REACHED" in job_description:
             total, calls = CAP + 0.01, calls + 1
+            _create(config, profile_id, job_id, job_description, seed)
             _write_manifest(config, profile_id, job_id, total, "failed")
             message = (f"Cost cap reached: ${total:.6f} spent against CVTAILOR_MAX_COST_USD=${CAP:.6f} "
                        f"after {calls} call(s). No further requests were made.")
             emit("failed", spend=_spend(total, calls), job_id=job_id, drafts_saved=True, error=message)
             return bridge.GenerationOutcome(ok=False, error=message, drafts_saved=True)
+        if stage == "layout_attempt":
+            _create(config, profile_id, job_id, job_description, seed)
         time.sleep(pause)
         if cost:
             total, calls = total + cost, calls + 1
@@ -117,6 +133,13 @@ def install_answers_provider() -> None:
 
         def generate(self, prompt, *, schema=None, max_tokens=None, model=None):
             payload = json.loads(prompt.rsplit("\n", 1)[1])
+            if "confirmed_notes" in payload:
+                # The AI wording draft for one suggested addition (WP12 parity): built from the notes.
+                notes = payload["confirmed_notes"].rstrip(".")
+                return provider_module.ProviderResponse(json.dumps({
+                    "profile_entry": f"{notes}, as confirmed by the candidate.",
+                    "cv_bullet": f"{notes}.",
+                }), 300, 60, reported_cost_usd=0.0013, reported_model="stub")
             answers = []
             for question in payload["questions"]:
                 if "relocat" in question["text"].lower():

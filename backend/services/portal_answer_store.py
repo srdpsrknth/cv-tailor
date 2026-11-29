@@ -117,6 +117,10 @@ def save_answer_sheet(
     if previous.revision != expected_revision:
         raise AnswerSheetConflict("Saved answers changed since you opened them. Reload the latest revision before saving.")
 
+    return _write_revision(directory, profile_id, job_id, previous, questions, edits, public_sources)
+
+
+def _write_revision(directory, profile_id, job_id, previous, questions, edits, public_sources) -> AnswerSheet:
     revision_id = uuid4().hex
     sheet = AnswerSheet(
         profile_id=profile_id, job_id=job_id, revision=revision_id, questions=list(questions),
@@ -150,3 +154,26 @@ def save_answer_sheet(
             temporary_path.unlink(missing_ok=True)
 
     return _read_sheet(directory, profile_id, job_id)
+
+
+def seed_answer_sheet(
+    source_folder: Path,
+    *,
+    profile_id: str,
+    job_id: str,
+    questions: Sequence[AnswerQuestion],
+    edits: Sequence[AnswerEdit] = (),
+    public_sources: Sequence[PublicAnswerSource] = (),
+) -> AnswerSheet:
+    """Write the first revision of a new application's answer sheet (WP12).
+
+    Used while a generation creates its folder, before anyone can have edited answers
+    there. It never writes over a history: if any revision (or anything else) is already
+    in the folder it raises :class:`AnswerSheetConflict` and changes nothing.
+    """
+    profile_id = validate_profile_id(profile_id)
+    directory = Path(source_folder).resolve() / "portal_answers"
+    if directory.exists() and any(directory.iterdir()):
+        raise AnswerSheetConflict("This application already has saved answers; they were left as they are.")
+    empty = AnswerSheet(profile_id=profile_id, job_id=job_id)
+    return _write_revision(directory, profile_id, job_id, empty, questions, edits, public_sources)
