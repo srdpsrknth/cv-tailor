@@ -672,3 +672,51 @@ def draft_claim(config, profile_id, job_id, number, notes):
     if claim is None:
         raise ValueError("This suggestion is no longer pending.")
     return draft_claim_wording(config, config.store.load(profile_id), claim, notes, build_provider(config))
+
+
+# --- profile editing (WP2): validated, backed-up, atomic; profile_id is explicit ---------
+
+
+def _edit_store(config, profile_id):
+    """The store for an edit, after an explicit id check. No config default, no guessing."""
+    resolved = validate_profile_id(profile_id)
+    if not config.store.exists(resolved):
+        raise UnknownProfileError(config.store.unknown_message(resolved))
+    return config.store, resolved
+
+
+def plan_profile_edit(config, profile_id, operations):
+    """Exactly what ``operations`` would change in the profile. Writes nothing.
+
+    Returns a ``ProfileEditPlan`` (``.as_dict()`` is JSON-ready: ``changes``, ``diff``,
+    ``approach``, ``warnings``, ``base_sha256``). Raises ``ProfileEditError`` (with
+    ``.problems``) for an invalid edit.
+    """
+    from services.profile_edit import plan_profile_edit as plan
+
+    store, resolved = _edit_store(config, profile_id)
+    return plan(store, resolved, operations)
+
+
+def apply_profile_edit(config, profile_id, operations, *, expected_base_sha256=None):
+    """Write the edit to the private profile (backup first, atomic, rolled back on failure).
+
+    Pass the plan's ``base_sha256`` as ``expected_base_sha256`` to refuse the write if the file
+    changed since it was planned.
+    """
+    from services.profile_edit import apply_profile_edit as apply
+
+    store, resolved = _edit_store(config, profile_id)
+    return apply(store, resolved, operations, expected_base_sha256=expected_base_sha256)
+
+
+def profile_sidecar_status(config, profile_id):
+    """Read-only status of the writing voice and candidate guidance files.
+
+    ``{"writing_voice": {...}, "candidate_guidance": {...}}``; each has ``present``, ``valid``,
+    ``state`` (absent / valid / invalid), ``summary`` and ``problem``. Never returns file text.
+    """
+    from services.profile_edit import profile_sidecar_status as status
+
+    _, resolved = _edit_store(config, profile_id)
+    return status(config, resolved)
