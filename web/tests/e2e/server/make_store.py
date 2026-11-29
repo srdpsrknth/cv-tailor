@@ -190,7 +190,7 @@ def _application(store: Path, profile_id: str, fixture: str, job_id: str, *, com
 
 
 #: Answers-only applications for the portal-answers tests (found by company, since ids carry a random suffix).
-ANSWERS_COMPANIES = ["Fernhill Logistics", "Quillon Freight", "Marlow Stores", "Sync Conflict Co", "Layout Check Ltd"]
+ANSWERS_COMPANIES = ["Harbourline Logistics", "Quillon Freight", "Marlow Stores", "Sync Conflict Co", "Layout Check Ltd"]
 
 
 def _answers_only(store: Path) -> None:
@@ -209,7 +209,7 @@ def _answers_only(store: Path) -> None:
             (history / "1700000000000000000-abc.sync-conflict-20261129-101500.json").write_text("{}", encoding="utf-8")
 
 
-def main(target: str, rules: bool = False) -> None:
+def main(target: str, rules: bool = False, answers: bool = False) -> None:
     store = Path(target)
     if store.exists() and any(store.iterdir()):
         raise SystemExit(f"{store} is not empty")
@@ -221,7 +221,8 @@ def main(target: str, rules: bool = False) -> None:
                  created="2026-11-27T16:40:00+00:00", claims=CLAIMS, render=True)
     _application(store, PROFILE_ID, "synthetic_analyst", SECOND_JOB, company="Contoso Metrics Ltd",
                  created="2026-11-21T09:05:00+00:00", claims=[], render=False)
-    _answers_only(store)
+    if answers:
+        _answers_only(store)  # WP9: its own server, so the library tests see a fixed set
     from make_library_store import add_library_applications  # WP8: more applications in mixed states
 
     os.environ["CVTAILOR_STORE"] = str(store)

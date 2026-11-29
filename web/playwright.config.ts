@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 // Parallel worktrees share one machine: CVTAILOR_E2E_PORT_OFFSET moves every port at once, and
-// CVTAILOR_E2E_PORT / CVTAILOR_E2E_API_PORT / CVTAILOR_E2E_NEWAPP_PORT / CVTAILOR_E2E_PROFILE_PORT move one port each.
+// CVTAILOR_E2E_PORT / CVTAILOR_E2E_API_PORT / CVTAILOR_E2E_NEWAPP_PORT / CVTAILOR_E2E_PROFILE_PORT / CVTAILOR_E2E_ANSWERS_PORT move one port each.
 const env = process.env;
 const OFFSET = Number(env.CVTAILOR_E2E_PORT_OFFSET ?? 0);
 const PORT = Number(env.CVTAILOR_E2E_PORT ?? 4173 + OFFSET);
@@ -11,6 +11,8 @@ const API_PORT = Number(env.CVTAILOR_E2E_API_PORT ?? 8765 + OFFSET);
 const NEWAPP_PORT = Number(env.CVTAILOR_E2E_NEWAPP_PORT ?? 8766 + OFFSET);
 // WP10: its own server and store, because its tests edit the profile and the key check is stubbed.
 const PROFILE_PORT = Number(env.CVTAILOR_E2E_PROFILE_PORT ?? 8767 + OFFSET);
+// WP9: its own server and store, because its tests change answers-only applications.
+const ANSWERS_PORT = Number(env.CVTAILOR_E2E_ANSWERS_PORT ?? 8768 + OFFSET);
 
 // The workspace tests run the real FastAPI app over a fresh synthetic store (web/tests/e2e/server).
 // Python: $CVTAILOR_PYTHON, else the repository's .venv, else python3 on PATH.
@@ -33,7 +35,7 @@ export default defineConfig({
     // The workspace against the real /api/v2. Tests share one store and change it, so they run in order.
     {
       name: 'workspace',
-      testMatch: /workspace-(?!revise).*\.spec\.ts/,
+      testMatch: /workspace-(?!revise|answers).*\.spec\.ts/,
       fullyParallel: false,
       use: { baseURL: `http://localhost:${API_PORT}/app/` },
     },
@@ -59,6 +61,13 @@ export default defineConfig({
       fullyParallel: false,
       use: { baseURL: `http://localhost:${PROFILE_PORT}/app/` },
     },
+    // Portal answers (WP9): its own server and store with five answers-only applications.
+    {
+      name: 'answers',
+      testMatch: /workspace-answers\.spec\.ts$/,
+      fullyParallel: false,
+      use: { baseURL: `http://localhost:${ANSWERS_PORT}/app/` },
+    },
   ],
   // Tests run against fresh builds in scratch folders, so they never depend on a stale web/dist.
   webServer: [
@@ -83,6 +92,12 @@ export default defineConfig({
     {
       command: `npx vite build --outDir test-results/dist-profile --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-profile --port ${PROFILE_PORT} --stub-key-check`,
       url: `http://localhost:${PROFILE_PORT}/app/`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: `npx vite build --outDir test-results/dist-answers --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --answers --dist test-results/dist-answers --port ${ANSWERS_PORT}`,
+      url: `http://localhost:${ANSWERS_PORT}/app/`,
       reuseExistingServer: false,
       timeout: 180_000,
     },

@@ -56,6 +56,7 @@ def main() -> None:
     parser.add_argument("--dist", required=True)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--newapp", action="store_true", help="add country rules to the analyst and stub the paid run (New application tests)")
+    parser.add_argument("--answers", action="store_true", help="add the answers-only applications the portal-answers tests change")
     parser.add_argument("--stub-key-check", action="store_true",
                         help="Configure a synthetic key and answer the provider key check from a stub "
                              "(no network). GET /__e2e/key-mode?mode=ok|fail switches the answer.")
@@ -68,7 +69,7 @@ def main() -> None:
     store = scratch / "store"
     import make_store
 
-    make_store.main(str(store), rules=args.newapp)
+    make_store.main(str(store), rules=args.newapp, answers=args.answers)
     import stub_jobs
 
     stub_jobs.install()  # Job search reads invented, offline sources (WP11).

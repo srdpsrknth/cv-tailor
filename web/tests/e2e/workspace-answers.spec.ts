@@ -39,11 +39,11 @@ test('an answers-only application opens on the portal answers', async ({ page, r
 });
 
 test('keyboard path: add, draft with a confirm, use the draft, edit, save', async ({ page, request }) => {
-  const job = await openAnswers(page, request, 'Fernhill Logistics');
+  const job = await openAnswers(page, request, 'Harbourline Logistics');
 
   // Add three questions in one paste, by keyboard.
   await page.getByLabel('Paste questions from the portal').focus();
-  await page.keyboard.type('Why do you want to work at Fernhill?\n\nWould you relocate to Berlin?\n\nWhat are your salary expectations?');
+  await page.keyboard.type('Why do you want to work at Harbourline?\n\nWould you relocate to Berlin?\n\nWhat are your salary expectations?');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(tabs(page)).toHaveCount(3);
@@ -94,11 +94,11 @@ test('keyboard path: add, draft with a confirm, use the draft, edit, save', asyn
 
   // Type over the first answer; a second paid draft must not replace it.
   await tabs(page).first().click();
-  await answer(page).fill('My own answer about Fernhill.');
+  await answer(page).fill('My own answer about Harbourline.');
   await page.getByRole('button', { name: /^Draft selected answers \(paid/ }).click();
   await page.getByRole('button', { name: 'Confirm and draft' }).click();
   await expect(page.getByRole('group', { name: /New draft for question 1/ })).toBeVisible();
-  await expect(answer(page)).toHaveValue('My own answer about Fernhill.');
+  await expect(answer(page)).toHaveValue('My own answer about Harbourline.');
   await expect(tabs(page).first()).toContainText('new draft ready');
   await page.getByRole('button', { name: 'Use this draft' }).click();
   await expect(answer(page)).toHaveValue(/Stub draft/);
