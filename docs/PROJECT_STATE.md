@@ -23,7 +23,14 @@
   - **WP2:** `services/profile_edit`, with a dry-run plan, validation, backup, atomic write and rollback.
   - **WP4:** the `web/` Svelte shell, served at `/app/` with committed `web/dist`, running against a mock API. CI checks types, unit tests, Playwright from 360 to 5120px, and that the build is current.
   - **Verification on macOS:** the combined full suite gave 1,922 passed, 3 skipped (LaTeX included). Web checks: `npm run check` clean, 35 unit tests, `check:dist` current.
-  - **Next:** wave 2. WP3 builds the `/api/v2` router over the bridge, then WP5, the workspace spike and Svelte go/no-go gate. Both wait on the owner's go-ahead.
+  - **Fix:** the WP4 merge had left out `web/src/lib`, hidden by the root `lib/` ignore rule. It is now re-included and committed (ab6c74e).
+- **WP3 (`/api/v2`) is merged** (2026-11-29, owner-approved). The API routes, security and runs are described in [API_V2.md](API_V2.md).
+  - Every candidate route takes an explicit `profile_id`, and paid operations need `confirm_paid`.
+  - Server-sent-event runs support reattach and cancel.
+  - A local-only guard covers the Host header, origin checks and a write header. No CORS headers are sent.
+  - Generated TypeScript types and a real HTTP client sit behind the mock interface.
+  - **Verification on the merged branch (macOS):** full suite 2,020 passed, 3 skipped. After a clean `npm ci`: `npm run check` clean, 41 unit tests, 44 Playwright tests, `check:dist` current, API types current.
+  - **Next:** WP5, the workspace spike and the Svelte go/no-go gate.
 
 ## Verification
 

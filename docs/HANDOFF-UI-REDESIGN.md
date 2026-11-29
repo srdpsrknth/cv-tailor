@@ -7,10 +7,10 @@ Read this first to resume the UI redesign on any device or with any coding assis
 - **Branch:** `ui/redesign` on GitHub (`origin/ui/redesign`), cut from `refactor/architecture-v2`. `master` is untouched.
 - **Approved by the owner on 2026-11-28:** [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md).
 - **Wave 1 is merged** (WP0 bridge consolidation and render service; WP1 progress, cancel and estimate; WP2 profile edits; WP4 web shell at `/app/`). The full suite passes. See [PROJECT_STATE](PROJECT_STATE.md#current-work) for details.
-- **Next step:** wave 2, which waits on the owner's go-ahead.
-  - **WP3:** the `/api/v2` router, run on the strongest model. It needs the new bridge functions from WP0, WP1 and WP2.
+- **WP3 is merged** (2026-11-29): `/api/v2`, documented in [API_V2.md](API_V2.md).
+- **Next step:** WP5, the workspace spike.
   - **WP5:** the workspace spike and Svelte go/no-go gate.
-- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It uses a mock API until WP3 lands.
+- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. Its screens still use the mock API until WP5 switches them to the real client.
 
 ## Read in this order
 
