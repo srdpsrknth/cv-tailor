@@ -55,22 +55,33 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra
-      # macOS and Windows: TeX Live with the packages the CV and letter templates load
-      # (templates/cv, templates/cover_letter, cover_letter_latex_template), cached between runs.
-      - name: Install TeX Live (macOS, Windows)
-        if: runner.os != 'Linux'
-        uses: teatimeguest/setup-texlive-action@v3
-        with:
-          packages: |
-            scheme-basic
-            collection-latexrecommended
-            collection-latexextra
-            collection-fontsrecommended
-            babel-english
-            lato
-            carlito
-            fontaxes
-            mweights
+      # macOS and Windows install TeX through their own package managers: third-party setup
+      # actions are blocked for this repository ("Repository access blocked" at "Set up job").
+      # The packages are the ones templates/cv/main.tex.jinja2 loads (carlito needs fontaxes
+      # and mweights).
+      - name: Install BasicTeX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask basictex
+          echo "/Library/TeX/texbin" >> "$GITHUB_PATH"
+          export PATH="/Library/TeX/texbin:$PATH"
+          sudo tlmgr update --self
+          sudo tlmgr install carlito fontaxes mweights lato microtype geometry xcolor enumitem \
+            needspace hyperref refcount amsfonts
+      - name: Install MiKTeX (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install miktex --no-progress -y
+          bin="/c/Program Files/MiKTeX/miktex/bin/x64"
+          echo "C:\Program Files\MiKTeX\miktex\bin\x64" >> "$GITHUB_PATH"
+          export PATH="$bin:$PATH"
+          # Packages a document asks for are fetched while it compiles; the rest up front.
+          initexmf --admin --set-config-value='[MPM]AutoInstall=1'
+          miktex --admin packages update-package-database
+          miktex --admin packages update
+          miktex --admin packages install carlito fontaxes mweights lato microtype geometry \
+            xcolor enumitem needspace hyperref refcount amsfonts
+          initexmf --admin --update-fndb
       - run: pdflatex --version
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
