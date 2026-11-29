@@ -108,8 +108,10 @@
           </aside>
           <div class="out" bind:clientWidth={letterWidth}>
             <div class="readout"><span class="big">Cover letter</span><span class="note">{letter?.paragraphs?.length ?? 0} paragraphs, {detail.letter_words ?? 'uncounted'} words</span></div>
-            <RenderBar {store} />
-            <Versions {store} />
+            {#if store.canRerender && letter}
+              <RenderBar {store} />
+              <Versions {store} />
+            {/if}
             {#if letter}
               <div class="pages"><LetterSheet content={detail.content} snapshot={detail.snapshot} k={pageScale(letterWidth, 1)} edit={store.edit} /></div>
             {:else}

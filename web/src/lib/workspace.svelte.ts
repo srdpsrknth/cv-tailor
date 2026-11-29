@@ -69,6 +69,11 @@ export class WorkspaceStore {
     return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order, this.edit.edits);
   });
 
+  /** An answers-only application has no CV or letter to re-render (WP9), so it has no edit session. */
+  get canRerender(): boolean {
+    return !!this.detail && this.detail.status !== 'Answers only';
+  }
+
   async load(): Promise<void> {
     this.loading = true;
     this.loadError = null;
@@ -86,7 +91,7 @@ export class WorkspaceStore {
         pages: typeof r.pages === 'number' ? r.pages : null,
       }));
       this.cards = claims.map((claim) => initialCard(claim, this.revisions.find((r) => r.claim === claim.number)?.id ?? null));
-      void this.edit.load();
+      if (this.canRerender) void this.edit.load();
       void this.api.getAnswers(this.profileId, this.jobId).then(
         (sheet) => { this.answers = sheet; },
         () => { this.answers = null; },

@@ -18,10 +18,27 @@ async function loaded(options = {}) {
 }
 
 describe('workspace store against the mock API', () => {
+  it('asks for no re-render data for an answers-only application, which has nothing to re-render', async () => {
+    const api = createMockApi();
+    const real = api.getApplication.bind(api);
+    api.getApplication = async (p, j) => ({ ...(await real(p, j)), status: 'Answers only' });
+    const sourceId = vi.spyOn(api, 'renderSourceId');
+    const limits = vi.spyOn(api, 'renderLimits');
+    const store = new WorkspaceStore(api, 'analyst_a', JOB);
+    await store.load();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.detail?.status).toBe('Answers only');
+    expect(store.canRerender).toBe(false);
+    expect(sourceId).not.toHaveBeenCalled();
+    expect(limits).not.toHaveBeenCalled();
+  });
+
+
   it('loads the application, the claims and the API fit figures', async () => {
     const store = await loaded();
     expect(store.cards.map((c) => c.phase)).toEqual(['pending', 'pending', 'pending', 'pending']);
     expect(store.fit?.limit).toBe(2);
+    expect(store.canRerender).toBe(true);
     expect(store.blocks.length).toBeGreaterThan(20);
   });
 

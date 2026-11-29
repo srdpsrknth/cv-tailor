@@ -237,8 +237,10 @@
     </div>
     <p class="vh" aria-live="polite">{fitSpoken}</p>
 
-    <RenderBar {store} onpreview={previewVersion} />
-    <Versions {store} onpreview={previewVersion} />
+    {#if store.canRerender}
+      <RenderBar {store} onpreview={previewVersion} />
+      <Versions {store} onpreview={previewVersion} />
+    {/if}
 
     {#if show === 'sheet'}
       <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Select a bullet to edit it. Fit figures are measured on the rendered PDF.</p>
