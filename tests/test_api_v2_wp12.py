@@ -115,7 +115,7 @@ def test_a_failed_run_keeps_the_provenance_and_questions(store, monkeypatch):
     outcome = bridge.run_generation(Config.from_env(), PROFILE, POSTING, seed=seed)
     assert not outcome.ok
     source = store / "outputs" / PROFILE / "20261129_seeded_job" / "source"
-    assert json.loads((source / "posting_provenance.json").read_text()) == PROVENANCE
+    assert json.loads((source / "posting_provenance.json").read_text(encoding="utf-8")) == PROVENANCE
     sheet = bridge.answers_load(Config.from_env(), PROFILE, "20261129_seeded_job")
     assert [q["text"] for q in sheet["questions"]] == QUESTIONS and sheet["revision"]
     assert all(q["answer"] == "" for q in sheet["questions"]) and sheet["warnings"] == []
@@ -149,7 +149,7 @@ def test_a_cancelled_real_run_after_the_folder_exists_keeps_the_seed(
     folders = [p for p in config.store.outputs_dir(profile_id).iterdir() if p.is_dir()]
     assert folders, "the run created no folder"
     source = folders[0] / "source"
-    assert json.loads((source / "posting_provenance.json").read_text()) == PROVENANCE
+    assert json.loads((source / "posting_provenance.json").read_text(encoding="utf-8")) == PROVENANCE
     assert len(list((source / "portal_answers").glob("*.json"))) == 1
     assert seen[-1]["type"] == "cancelled", seen[-1]
     assert not outcome.ok and outcome.details["cancelled"]
@@ -458,6 +458,20 @@ def test_a_folder_that_only_starts_like_the_store_is_not_named_as_the_store():
     config = SimpleNamespace(store=SimpleNamespace(root=Path("/Users/someone/store")), project_root=Path("/nowhere/x"))
     assert describe_paths("/Users/someone/store-old/profiles", config) == "a local folder"
     assert describe_paths("/Users/someone/store/profiles", config) == "the private store (profiles)"
+
+
+def test_a_windows_store_is_named_whichever_separator_the_text_uses():
+    # On Windows str(Path(...)) uses backslashes, but paths reach the text with either.
+    from types import SimpleNamespace
+
+    from services.display_paths import describe_paths
+
+    config = SimpleNamespace(store=SimpleNamespace(root=r"C:\Users\someone\store"), project_root=None)
+    assert describe_paths(r"C:\Users\someone\store\profiles\demo", config) == "the private store (demo)"
+    assert describe_paths("C:/Users/someone/store/profiles/demo", config) == "the private store (demo)"
+    assert describe_paths("C:/Users/someone/store-old", config) == "a local folder"
+    config = SimpleNamespace(store=SimpleNamespace(root="/srv/store"), project_root=None)
+    assert describe_paths(r"\srv\store\outputs", config) == "the private store (outputs)"
 
 
 def test_streamlit_keeps_the_valid_provenance_fields_when_one_is_bad(store):

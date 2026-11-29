@@ -50,7 +50,10 @@ def describe_paths(text, config) -> str:
         if not raw or raw in ("/", "\\"):
             continue
         # Only the folder itself or something inside it: "/x/store-old" is not "/x/store".
-        pattern = re.compile(re.escape(raw) + r"""((?:[\\/][^\s'"(),;:]+)*)(?![^\s\\/'"(),;:])""")
+        # Either separator matches, so "C:/x/store" and "C:\\x\\store" both name the store
+        # (Windows paths reach the text both ways).
+        folder = r"[\\/]".join(re.escape(part) for part in re.split(r"[\\/]", raw))
+        pattern = re.compile(folder + r"""((?:[\\/][^\s'"(),;:]+)*)(?![^\s\\/'"(),;:])""")
 
         def name(match, label=label):
             rest = match.group(1).strip("/\\")
