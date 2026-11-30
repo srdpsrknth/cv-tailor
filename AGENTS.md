@@ -11,6 +11,9 @@ Read [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md#current-work) for active wo
 - [`docs/TESTING.md`](docs/TESTING.md) for test commands, CI coverage, and test limits.
 - [`docs/HOW_TO_GENERATE.md`](docs/HOW_TO_GENERATE.md) for the user-facing workflow.
 - [`docs/MAC_SETUP.md`](docs/MAC_SETUP.md) for fresh macOS setup.
+- [`docs/SHORTCUTS.md`](docs/SHORTCUTS.md) for desktop shortcuts and the `cvstart`, `cvstop`, `cvstatus`, `cvrestart` terminal commands.
+
+To install desktop shortcuts and terminal aliases, follow docs/SHORTCUTS.md.
 
 For setup and user workflows, use [`skills/cv-tailor-setup/SKILL.md`](skills/cv-tailor-setup/SKILL.md). Before generating or revising a real application, read [the application skill](.agents/skills/cv-tailor-application/SKILL.md). Follow the [user guide](docs/HOW_TO_GENERATE.md#confirm-first-suggestions) for the current claim review and CV revision workflow. Use the model-curation skill for model catalogue or evaluation work.
 
