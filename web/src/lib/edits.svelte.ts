@@ -56,6 +56,8 @@ export class EditSession {
     readonly jobId: string,
     private content: () => unknown,
     private say: (message: string) => void,
+    /** A new version was saved: the workspace shows it from now on. */
+    private onSaved?: () => void,
   ) {}
 
   edits = $derived(this.state.edits);
@@ -171,6 +173,7 @@ export class EditSession {
       if (mine !== this.seq) return;
       this.revisions = [revision, ...this.revisions.filter((r) => r.id !== revision.id)];
       this.renderedSignature = this.signature;
+      this.onSaved?.();
       const warnings = revision.warnings ?? [];
       this.outcome = { kind: 'saved', revision, warnings };
       this.say(`Saved as ${this.versionLabel(revision)}. The original is unchanged.${warnings.length ? ` ${warnings.length} ${warnings.length === 1 ? 'check' : 'checks'} to read.` : ''}`);

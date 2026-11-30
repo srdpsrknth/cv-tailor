@@ -134,6 +134,8 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | POST | `{a}/render/revisions` | `render_revision` | Edits and preset; 409 if `expected_source_id` is stale; 422 on a validation failure |
 | GET | `{a}/render/revisions` | `render_revisions` | |
 | GET | `{a}/render/revisions/{rev}/artifacts/{name}` | `render_revision_artifact` | |
+| GET | `{a}/revisions` | `revision_timeline` | Claim and render revisions together, newest first (`number` 1 = oldest, `kind`, `label`, `pages`, `saved_at`, `files` in the `Revisions/` folder). Copies any revision missing from `Revisions/` first |
+| GET | `{a}/revisions/{rev}/content` | `revision_content` | The `content` and profile `snapshot` a revision was rendered from |
 | POST | `/api/v2/diff` | `diff_words` | Plain-text segments |
 | POST | `{a}/layout-preview` | `preview_saved_cv_layout`, `layout_comparison_rows` | Writes nothing; the preview is held in memory |
 | GET | `{a}/layout-preview/{id}/pdf` | — | The preview PDF, served inline |

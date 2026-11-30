@@ -366,4 +366,7 @@ def save_render_revision(
         }
         write_json(stage / "revision.json", record)
         stage.rename(root / revision)
+    from services.revision_files import publish_revision_quietly
+
+    publish_revision_quietly(config, profile_id, job_id, revision)
     return record

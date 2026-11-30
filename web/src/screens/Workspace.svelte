@@ -8,6 +8,7 @@
   import DraftCv from '../components/workspace/DraftCv.svelte';
   import DraftLetter from '../components/workspace/DraftLetter.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
+  import RevisionBanner from '../components/workspace/RevisionBanner.svelte';
   import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
   import Versions from '../components/workspace/Versions.svelte';
@@ -16,6 +17,8 @@
   import type { Command } from '../lib/palette';
   import { keyEvent } from '../lib/suggestions';
   import { cost, dateLabel, postingSource, usd } from '../lib/reviewdata';
+  import { letterChanged } from '../lib/revisions';
+  import { wordCount } from '../lib/edits';
   import { workspaceHref } from '../lib/routes';
   import { tabKeys } from '../lib/tabs';
   import { WorkspaceStore } from '../lib/workspace.svelte';
@@ -57,7 +60,13 @@
   const cvOnly = $derived(detail?.status === 'CV only');
   const source = $derived(detail ? postingSource(detail.posting_provenance) : null);
   const answersFrom = $derived(detail?.links?.answers_from?.job_id ?? null);
-  const letter = $derived((detail?.content as { cover_letter?: { paragraphs?: string[] } } | undefined)?.cover_letter);
+  const letter = $derived((store.viewContent as { cover_letter?: { paragraphs?: string[] } } | undefined)?.cover_letter);
+  /** The letter on show is a revision's, with different text: its word count is counted here, the original's is the server's. */
+  const letterWords = $derived(
+    store.showingRevision && letterChanged(detail?.content, store.viewContent)
+      ? (letter?.paragraphs ?? []).reduce((sum, p) => sum + wordCount(p), 0)
+      : (detail?.letter_words ?? null),
+  );
   const money = $derived(detail ? cost(detail) : null);
 
   // --- command palette: the suggestion actions (ACCEPTANCE.md "Shortcuts") ----------------
@@ -185,18 +194,19 @@
             <h2>Letter</h2>
             <ul class="checks">
               <li><svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--ctl)" stroke-width="1.5"/></svg>
-                <div><div class="t"><span class="st-word">Counted:</span> <span class="num">{detail.letter_words ?? 'Not counted'}</span> body words</div><div class="d">{letter?.paragraphs?.length ?? 0} paragraphs, counted by the server from the saved letter.</div></div></li>
+                <div><div class="t"><span class="st-word">Counted:</span> <span class="num">{letterWords ?? 'Not counted'}</span> body words</div><div class="d">{letter?.paragraphs?.length ?? 0} paragraphs, counted by the server from the saved letter.</div></div></li>
             </ul>
             <p class="muted small">Select a paragraph to edit it. The letter's word target covers all four paragraphs together.</p>
           </aside>
           <div class="out" bind:clientWidth={letterWidth}>
-            <div class="readout"><span class="big">Cover letter</span><span class="note">{letter?.paragraphs?.length ?? 0} paragraphs, {detail.letter_words ?? 'uncounted'} words</span></div>
+            <div class="readout"><span class="big">Cover letter</span><span class="note">{letter?.paragraphs?.length ?? 0} paragraphs, {letterWords ?? 'uncounted'} words</span></div>
+            <RevisionBanner {store} subject="letter" />
             {#if store.canRerender && letter}
               <RenderBar {store} />
               <Versions {store} />
             {/if}
             {#if letter}
-              <div class="pages"><LetterSheet content={detail.content} snapshot={detail.snapshot} k={pageScale(letterWidth, 1)} edit={store.edit} /></div>
+              <div class="pages"><LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} k={pageScale(letterWidth, 1)} edit={store.showingRevision ? undefined : store.edit} /></div>
             {:else}
               <p class="muted">No cover letter is saved with this application.</p>
             {/if}

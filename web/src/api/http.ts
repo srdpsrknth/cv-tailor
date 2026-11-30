@@ -8,6 +8,8 @@ import type {
   ClaimAcceptance,
   ClaimCvOptions,
   ClaimCvRevisions,
+  RevisionContent,
+  RevisionTimeline,
   ClaimDraftOut,
   LayoutPreview,
   LayoutPreviewSaved,
@@ -188,6 +190,12 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     },
     claimRevisions(profileId, jobId) {
       return request<ClaimCvRevisions>('GET', `${app(profileId, jobId)}/claim-revisions`);
+    },
+    revisionTimeline(profileId, jobId) {
+      return request<RevisionTimeline>('GET', `${app(profileId, jobId)}/revisions`);
+    },
+    revisionContent(profileId, jobId, revision) {
+      return request<RevisionContent>('GET', `${app(profileId, jobId)}/revisions/${enc(revision)}/content`);
     },
     draftClaim(profileId, jobId, number, notes, confirmPaid) {
       return request<ClaimDraftOut>('POST', `${app(profileId, jobId)}/claims/${number}/draft`, { notes, confirm_paid: confirmPaid });

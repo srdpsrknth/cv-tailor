@@ -453,6 +453,30 @@ class RenderRevisions(BaseModel):
     revisions: List[RenderRevision]
 
 
+# --- all revisions, in time order ------------------------------------------------------------
+
+
+class RevisionEntry(BaseModel):
+    id: str
+    kind: str  # "claim" (a suggested addition used in the CV) or "render" (edited and re-rendered)
+    number: int  # 1 = oldest, across both kinds; the "revNN" in the Revisions folder
+    label: str  # "with-S1" or "edited"
+    claim: Optional[int] = None
+    pages: Optional[int] = None  # CV pages of the revision's PDF
+    saved_at: str
+    files: List[str] = Field(default_factory=list)  # names inside the application's Revisions folder
+
+
+class RevisionTimeline(BaseModel):
+    folder: str
+    revisions: List[RevisionEntry]
+
+
+class RevisionContent(BaseModel):
+    content: Dict[str, Any]
+    snapshot: Dict[str, Any]
+
+
 # --- diff and layout preview ----------------------------------------------------------------
 
 

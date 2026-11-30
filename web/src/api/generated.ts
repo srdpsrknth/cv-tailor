@@ -776,8 +776,29 @@ export interface RenderRevisions {
   revisions: RenderRevision[];
 }
 
+export interface RevisionContent {
+  content: Record<string, unknown>;
+  snapshot: Record<string, unknown>;
+}
+
+export interface RevisionEntry {
+  id: string;
+  kind: string;
+  number: number;
+  label: string;
+  claim?: number | null;
+  pages?: number | null;
+  saved_at: string;
+  files?: string[];
+}
+
 export interface RevisionId {
   revision: string;
+}
+
+export interface RevisionTimeline {
+  folder: string;
+  revisions: RevisionEntry[];
 }
 
 /** One progress event (WP1 ``ProgressEvent.as_dict``), as sent over SSE. */
@@ -1231,6 +1252,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/render/source-id";
     request: never;
     response: SourceId;
+  };
+  "revision_timeline": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions";
+    request: never;
+    response: RevisionTimeline;
+  };
+  "revision_content": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content";
+    request: never;
+    response: RevisionContent;
   };
   "upload_cv": {
     method: "POST";

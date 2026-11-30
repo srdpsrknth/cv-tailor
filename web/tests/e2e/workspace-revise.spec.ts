@@ -19,6 +19,11 @@ async function open(page: Page, width = 1440): Promise<void> {
   await expect(page.locator('[data-fit-note]')).toBeVisible();
   await expect(page.locator('.pages .leaf').first()).toBeVisible();
   await expect(page.locator('[data-edit-note]')).toBeVisible();
+  // Once a revision exists the workspace opens on it, read-only; these tests edit the original draft.
+  if (await page.locator('[data-revision-banner="revision"]').count()) await page.locator('[data-act="show-original"]').first().click();
+  await expect(page.locator('[data-revision-banner="revision"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Edit bullet: / }).first()).toBeVisible();
+  await expect(page.locator('[data-density] option').first()).toBeAttached(); // the version list and limits have loaded
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
@@ -319,3 +324,101 @@ for (const scheme of ['light', 'dark'] as const) {
     }
   });
 }
+
+// --- the workspace opens on the newest saved version -------------------------------------------
+
+const WRITE = { 'X-CV-Tailor': '1' };
+const timeline = async (page: Page) => (await (await page.request.get(`${API}/revisions`)).json()) as {
+  folder: string; revisions: { id: string; kind: string; number: number; label: string; files: string[] }[];
+};
+
+async function openLatest(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`./#workspace/${JOB}`);
+  await expect(page.locator('[data-revision-banner]')).toBeVisible();
+  await expect(page.locator('.pages .leaf').first()).toBeVisible();
+}
+
+test('after a reload the workspace shows the newest revision, and the original draft is one click away', async ({ page }) => {
+  const { revisions, folder } = await timeline(page);
+  expect(folder).toBe('Revisions');
+  expect(revisions.length).toBeGreaterThanOrEqual(2);
+  const newest = revisions[0];
+  expect(newest.number).toBe(revisions.length);
+  // Every revision has human-friendly copies, numbered by time.
+  for (const r of revisions) expect(r.files.some((f) => new RegExp(`_rev${String(r.number).padStart(2, '0')}_${r.label}\\.pdf$`).test(f))).toBe(true);
+
+  await openLatest(page);
+  const banner = page.locator('[data-revision-banner="revision"]');
+  await expect(banner).toContainText(new RegExp(`^Showing revision ${newest.number} \\(latest, ${newest.kind === 'claim' ? 'with S\\d+' : 'edited'}\\), saved .+\\. The original draft is kept\\.`));
+  await expect(bullets(page)).toHaveCount(0); // read-only
+
+  const content = (await (await page.request.get(`${API}/revisions/${newest.id}/content`)).json()).content;
+  await expect(page.locator('.pages .leaf').first()).toContainText(content.cv.experience[0].bullets[0].slice(0, 40));
+
+  // PDF view: the Version select defaults to the newest, labelled "(latest)"; the original stays listed.
+  await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  const select = page.locator('[data-pdf-version]');
+  await expect(select.locator('option:checked')).toContainText('(latest)');
+  await expect(select.locator('option')).toHaveCount(revisions.length + 1);
+  await expect(select.locator('option').last()).toHaveText('Original draft');
+  await expect(page.locator('.pdf-frame iframe')).toHaveAttribute('src', new RegExp(newest.id));
+
+  // Word view: the newest revision's files come first, then the original draft's.
+  await page.getByRole('button', { name: 'Word', exact: true }).click();
+  await expect(page.locator('[data-word-revision]')).toContainText(`Revision ${newest.number} (latest)`);
+  await expect(page.locator('[data-word-revision-files] a').first()).toHaveAttribute('href', new RegExp(newest.id));
+
+  // One click back to the original draft, which is editable again.
+  await page.getByRole('button', { name: 'Sheet', exact: true }).click();
+  await banner.getByRole('button', { name: 'Show the original draft' }).click();
+  await expect(page.locator('[data-revision-banner="original"]')).toContainText('Showing the original draft.');
+  await expect(bullets(page).first()).toBeVisible();
+  await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  await expect(select).toHaveValue('original');
+  await page.locator('[data-revision-banner="original"]').getByRole('button', { name: 'Show the latest revision' }).click();
+  await expect(banner).toBeVisible();
+});
+
+test('the cover letter tab shows a revised letter and says so', async ({ page }) => {
+  const detail = await (await page.request.get(`${API}`)).json();
+  const paragraphs: string[] = [...detail.content.cover_letter.paragraphs];
+  paragraphs[3] = paragraphs[3].replace('I would welcome', 'I would gladly welcome');
+  expect(paragraphs[3]).not.toBe(detail.content.cover_letter.paragraphs[3]);
+  const made = await page.request.post(`${API}/render/revisions`, { headers: WRITE, data: { edits: { cover_letter: { paragraphs } } } });
+  expect(made.status(), await made.text()).toBe(201);
+
+  await openLatest(page);
+  await page.getByRole('tab', { name: 'Cover letter' }).click();
+  await expect(page.locator('#doc-panel-letter [data-revision-banner="revision"]')).toContainText('Showing the cover letter of revision');
+  await expect(page.locator('.letter-leaf')).toContainText('I would gladly welcome');
+  await page.locator('#doc-panel-letter [data-revision-banner="revision"]').getByRole('button', { name: 'Show the original draft' }).click();
+  await expect(page.locator('.letter-leaf')).not.toContainText('I would gladly welcome');
+});
+
+test('using a suggestion in the CV saves a revision that the workspace then shows, with copies in Revisions', async ({ page }) => {
+  await open(page);
+  const before = (await timeline(page)).revisions.length;
+  const card = page.locator('article.claim[data-number="2"]');
+  await card.focus();
+  await page.keyboard.press('a');
+  await card.getByRole('button', { name: /Yes, this is true/ }).click();
+  await expect(card).toHaveAttribute('data-phase', 'inprofile');
+  await card.getByRole('button', { name: 'Use in this CV' }).click();
+  await card.getByRole('radio', { name: /Add as a new/ }).check();
+  await card.getByRole('button', { name: 'Approve wording and save CV revision' }).click();
+  await expect(card).toHaveAttribute('data-phase', 'incv', { timeout: 90_000 });
+
+  const after = await timeline(page);
+  expect(after.revisions).toHaveLength(before + 1);
+  expect(after.revisions[0]).toMatchObject({ kind: 'claim', label: 'with-S2', number: before + 1 });
+  const names = after.revisions[0].files;
+  expect(names).toHaveLength(3);
+  expect(names.filter((f) => /_rev\d\d_with-S2\.(pdf|docx|txt)$/.test(f))).toHaveLength(3);
+  // The same session now shows the new revision, and a reload still does.
+  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`Showing revision ${before + 1} (latest, with S2)`);
+  await expect(page.locator('.pages')).toContainText('inclusion and exclusion criteria');
+  await page.reload();
+  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`Showing revision ${before + 1} (latest, with S2)`);
+  await expect(page.locator('.pages')).toContainText('inclusion and exclusion criteria');
+});

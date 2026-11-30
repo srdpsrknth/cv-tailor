@@ -389,11 +389,22 @@ Everything lands in your private store, **not** in this repository:
     2026_CV_<your_name>_<role>_upload.txt   <- plain-text copy for manual portal paste
     2026_cover_letter_<company>_<role>.pdf  <- the cover letter
     2026_cover_letter_<company>_<role>.docx <- Word version, if a form wants it
+    Revisions/                              <- your revised CVs, easy to find (see below)
+        2026_CV_<your_name>_<role>_rev01_with-S1.pdf
+        2026_CV_<your_name>_<role>_rev02_edited.pdf
     source/
         content.json          <- the editable text (see revisions below)
         job_description.txt   <- the posting it worked from
         generation_result.json<- what was produced and whether it passed
 ```
+
+**Revisions.** Each time you use a suggestion in the CV ("with-S1") or re-render after editing
+("edited"), the new documents (PDF, Word, text, and the cover letter files after an edit) are
+also copied into the `Revisions/` folder, named after the original files and numbered by time
+(`rev01` is the oldest, across both kinds). The copies the workspace itself uses stay inside
+`source/` as the audit trail and are not changed. CV Tailor only adds files to `Revisions/`: it
+never overwrites or deletes one, so you can rename or move a copy. Opening an older application
+copies any revision that has no copy yet.
 
 Not sure where your store is? `cvtailor doctor` prints it. Find the newest folder by
 date:
@@ -552,7 +563,8 @@ two-page layout locally; **Open the revision PDF** shows the result. The origina
 cover letter remain available. The CLI can still use confirmed facts in a new generation.
 
 In the legacy Streamlit UI the same steps are under **Suggested claims (confirm only what is
-true)** and **Use a confirmed claim in this CV**, with revised files under **Revised CVs**.
+true)** and **Use a confirmed claim in this CV**, with revised files under **Revised CVs**. In
+the web workspace the same files are in the application's `Revisions/` folder.
 
 ---
 
@@ -708,8 +720,14 @@ the window is wide enough, with these tabs beside them:
 - **Cost and model**: what this application cost, which models were requested and which
   replied. Missing historical values are marked **Not recorded**.
 
-Click text on a page to edit it, then re-render: free, no model call. **Saved versions**
-lists earlier renders. **Regenerate** and **Draft CV and cover letter** (for an older
+The workspace opens on the **newest saved revision**. A line above the document says which one
+("Showing revision 2 (latest, with S1), saved 30 Nov 14:03. The original draft is kept.") and
+offers **Show the original draft**. The PDF view's **Version** select starts on the newest
+revision, the Word view lists its files first, and the Cover letter tab shows a revised letter
+the same way. A revision is read-only: to edit wording, show the original draft, click text on
+a page to edit it, then re-render: free, no model call. An edit starts from the original draft,
+not from a revision, so it does not include wording added by an earlier "with-S" revision.
+**Saved versions** lists earlier renders. **Regenerate** and **Draft CV and cover letter** (for an older
 answers-only application) are paid, and each asks you to confirm first. The PDF, Word and
 plain-text files download from the workspace. **Portal answers** lets you draft (paid),
 edit, copy and save answers to the application's questions; unsaved text survives a reload.

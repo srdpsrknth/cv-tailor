@@ -16,6 +16,7 @@ from services.application_layout_preview import layout_source_revision
 from services.application_review import application_folder, read_json
 from services.application_store import write_json
 from services.candidate_guidance import load_candidate_acronyms
+from services.revision_files import publish_revision_quietly
 from services.claim_acceptance import _apply_to_data, _resolve, confirmed_claim_text
 from services.validation import ProfileRules, validate_cv
 
@@ -177,4 +178,5 @@ def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_
         if claim_cv_options(config, profile_id, job_id, number)[0] != source_id:
             raise ValueError("Another CV revision was saved. Review your edit against the latest version.")
         stage.rename(root / revision)
+    publish_revision_quietly(config, profile_id, job_id, revision)
     return revision

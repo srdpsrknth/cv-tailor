@@ -131,7 +131,8 @@
     <div class="leaf" data-page={p + 1}>
       <div class="unit">
         <section class="sheet" aria-label={`CV page ${p + 1} of ${pages.length}`}>
-          <div class="body">{#each page as i (i)}{@render blockView(blocks[i], true)}{/each}</div>
+          <!-- `pages` lags `blocks` by one measure: skip an index the new blocks no longer have. -->
+          <div class="body">{#each page as i (i)}{#if blocks[i]}{@render blockView(blocks[i], true)}{/if}{/each}</div>
           {#if last && spareLines > 0}
             <div class="spare" style={`height:${spareTailPx}px`} aria-hidden="true"><span>{spareLines} {spareLines === 1 ? 'line' : 'lines'} spare</span></div>
           {/if}

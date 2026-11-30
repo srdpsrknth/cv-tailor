@@ -706,6 +706,27 @@ def render_revision_artifact(revision: str, name: str, app: Application = Depend
                      name, inline=inline)
 
 
+# --- every revision, newest first ---------------------------------------------------------
+
+
+@router.get("/profiles/{profile_id}/applications/{job_id}/revisions", response_model=s.RevisionTimeline,
+            responses=_ERRORS)
+def revision_timeline(app: Application = Depends(application)):
+    """Claim and render revisions together, newest first. Also copies any revision that is
+    missing from the application's human-friendly ``Revisions`` folder."""
+    with translate():
+        return {"folder": "Revisions", "revisions": bridge.revision_timeline(app.config, app.profile_id, app.job_id)}
+
+
+@router.get("/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content",
+            response_model=s.RevisionContent, responses=_ERRORS)
+def revision_content(revision: str, app: Application = Depends(application)):
+    """The CV and letter text (and profile snapshot) a revision was rendered from."""
+    _check_revision(revision)
+    with translate():
+        return bridge.revision_content(app.config, app.profile_id, app.job_id, revision)
+
+
 # --- word diff ----------------------------------------------------------------------------
 
 
