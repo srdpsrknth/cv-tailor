@@ -6,9 +6,9 @@ Read this first to resume the job-search redesign on any device, with any coding
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
-- **Phase (cont.):** WP3 (engine) is claimed by Claude Code (Opus 5.5) and restarted from scratch on `arundhathi/job-search-redesign--wp3`.
-- **Next step:** WP3 publishes the connector→engine contract first on `--wp3`; WP4 can then start in parallel on a separate `--wp4` branch against that contract and the committed WP2 contracts.
-- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped, 12 Google GenAI deprecation warnings at WP2 code commit `715e336`.
+- **Phase (cont.):** WP3 (engine) is in review on `arundhathi/job-search-redesign--wp3`: `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it. It waits for the owner's OK to merge into the integration branch.
+- **Next step:** owner reviews and approves merging `--wp3` into `arundhathi/job-search-redesign`. WP4 (connectors) can start now against the published contract; WP5 and WP6 start after the merge.
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`.
 
 ## Connector→engine contract (WP3, published for WP4)
 
@@ -17,6 +17,16 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Capabilities:** `server_filters`, `full_inventory`, `max_pages`, `cache` (`disk`, `memory` for transient-only terms, `none`), `requires_key`, `requires_attribution`. WP4's registry adds the policy verdict, evidence date and official quota.
 - **Normalised job shape:** `models.job.Job`. `Job.source` is the board's config `source_id` (e.g. `personio:acme`), `Job.family` derives the family, `Job.source_id` is the provider's posting id, `description_kind` is `full`, `snippet` or `none`, and `attribution` credits an aggregator. `BoardFetch.raw_records` counts payload records so the funnel shows parse losses; `complete` is true only for a full fresh inventory.
 - **Ownership:** WP3 owns `backend/models/job.py`, `contract.py` and the normalisation seam `jobsearch.normalize.annotate()`. WP4 may extend the bodies of the normalisation helpers (country inference, language detection) but keeps their signatures; shape changes go through WP3. WP4 owns `backend/jobsearch/sources/` and the registry, which replace WP3's interim `jobsearch/adapters.py`. Old `backend/services/job_*.py` stay until WP9.
+
+## WP3 implementation notes (engine choices within ADR 0033)
+
+These apply ADR 0033 where it leaves room. They are agent choices, not owner decisions; change them through review.
+
+- **Modules:** `contract`, `fetch` (budget, pacing, 429, size cap, feed cache), `orchestrate`, `adapters` (interim, wraps the legacy normalisers), `normalize` (seam), `query`, `match`, `rank`, `service`. Old `services/job_*.py` stay until WP9; the API and bridge still use them (WP7).
+- **Fetch defaults:** ADR §3 values. The CLI `--max-requests` default is now 30. A 503 without `Retry-After` is not retried. Fair scheduling keeps one request per not-yet-read board in reserve, so a paged board stops early with state `partial`. Feed bodies are cached only after the board parsed successfully. Cursors use a content hash of the snapshot, so a cached rerun keeps them valid.
+- **Eligibility:** with no work-authorisation rules in the profile, country eligibility isn't checked and the result says so. A country that is neither home nor an override needs employer support ("check"). An unknown country is "check" when rules exist. A sponsorship refusal makes a posting ineligible only where support or a local permit is needed; an offer adds a ranking signal and stays "check". `visa_status` and the override's `work_authorization` label appear in the explanation only.
+- **Languages:** wording maps to CEFR as native → C2, fluent/verhandlungssicher/very good → C1, good/gute → B2, basic/Grundkenntnisse → A2; other phrasing stays unknown. A confirmed C2 meets any stated or unstated level; otherwise an unstated or unconfirmed level gives "check". A required language missing from the profile is ineligible.
+- **Visibility:** `include_uncertain_locations: false` hides inferred and unknown countries; a seniority filter keeps postings with no stated level. Interim adapters keep Ashby on hold (ADR §1) and report the other new families as `unsupported`.
 
 ## Read in this order
 
@@ -68,7 +78,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done (de64d5d) | `arundhathi/job-search-redesign` | `de64d5d` |
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
-| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | claimed: Claude Code (Opus 5.5), 2026-11-30 | `arundhathi/job-search-redesign--wp3` | |
+| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | in review | `arundhathi/job-search-redesign--wp3` | `5d31d30` |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
@@ -127,6 +137,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-11-30, Claude Code (Opus 5.5), WP3
+- Changed: published the connector→engine contract (`contract.py`, `Job.family`, `description_kind`, `attribution`). Built the engine in `backend/jobsearch/`: concurrent fetch with per-board isolation, per-host pacing, a run budget with fair scheduling, 429/Retry-After handling, a 5 MiB cap, cancellation and a ten-minute private feed cache (memory-only for Arbeitnow); the query language and single matcher; eligibility from home, permit and override countries with sponsorship stance; CEFR language checks; the seniority lexicon; explainable ranking; one global page with a cursor; and a funnel with exclusions by reason. Wired the CLI `jobs search` to `jobsearch.service` with every saved filter. Updated `HOW_TO_GENERATE.md`.
+- Tests: new `test_jobsearch_fetch.py`, `test_jobsearch_engine.py`, `test_jobsearch_match.py` and CLI cases cover D1–D7, D14 and D15 offline. `python scripts/test.py full` → 2,342 passed, 5 skipped at `5d31d30` (baseline 2,259 + 83 new tests). No web files changed.
+- Commits: `85776e5` claim takeover, `86439e0` contract, `f56f511` fetch, `82899dc` CLI wiring, `55b3a46` engine tests, `d608301` docs, `5d31d30` CLI defaults test port, plus WIP `wip(job-search)` and this handoff commit.
+- Next: owner review of `--wp3`, then merge into the integration branch (ask first). WP4 replaces `jobsearch/adapters.py` with `jobsearch/sources/` and the registry.
+- Blockers or questions: Q1 (credential, D17/R26). The API, bridge and web UI still use the old engine until WP7.
 
 ### 2026-11-30, Claude Code (Opus 5.5), WP3 claim takeover
 - Changed: the earlier WP3 run (claimed by Codex (GPT-6) at 21:54) stopped on another machine with no pushed work beyond the claim commit `91a2a27`. With the user's OK on 2026-11-30 the WP was restarted from scratch and the claim moved to Claude Code (Opus 5.5). Fixed the stale "Next step", recorded WP0's commit `de64d5d`, and added open question Q1 on the Bundesagentur credential (D17/R26).
