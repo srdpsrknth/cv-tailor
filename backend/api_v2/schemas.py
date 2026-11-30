@@ -410,6 +410,8 @@ class ClaimCvRevisionRequest(BaseModel):
     wording: str
     replace_at: Optional[int] = None
     source_id: str
+    #: The version to build on: null is the latest, "original" the original draft, else a revision id.
+    base_revision: Optional[str] = None
 
 
 class RevisionId(BaseModel):
@@ -431,6 +433,7 @@ class SourceId(BaseModel):
 class RenderRequest(BaseModel):
     edits: Optional[Dict[str, Any]] = None
     layout_preset: str = "auto"
+    #: The version to edit: null is the latest, "original" the original draft, else a revision id (forks the history).
     base_revision: Optional[str] = None
     expected_source_id: Optional[str] = None
     enforce_limits: bool = False
@@ -458,10 +461,14 @@ class RenderRevisions(BaseModel):
 
 class RevisionEntry(BaseModel):
     id: str
-    kind: str  # "claim" (a suggested addition used in the CV) or "render" (edited and re-rendered)
-    number: int  # 1 = oldest, across both kinds; the "revNN" in the Revisions folder
-    label: str  # "with-S1" or "edited"
+    kind: str  # "claim" (a suggested addition used in the CV), "render" (edited and re-rendered) or "restore" (a copy of an older version)
+    number: int  # 1 = oldest, in creation order; the "revNN" in the Revisions folder
+    label: str  # "with-S1", "edited" or "restored"
     claim: Optional[int] = None
+    parent: Optional[str] = None  # the revision this one was built on; null is the original draft
+    parent_number: Optional[int] = None
+    summary: str = ""  # one plain-English line: what this revision changed
+    layout_preset: Optional[str] = None  # density the revision was rendered with, when recorded
     pages: Optional[int] = None  # CV pages of the revision's PDF
     saved_at: str
     files: List[str] = Field(default_factory=list)  # names inside the application's Revisions folder
@@ -470,6 +477,10 @@ class RevisionEntry(BaseModel):
 class RevisionTimeline(BaseModel):
     folder: str
     revisions: List[RevisionEntry]
+
+
+class FolderOpened(BaseModel):
+    folder: str
 
 
 class RevisionContent(BaseModel):

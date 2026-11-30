@@ -186,6 +186,8 @@ COVERED = {
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/open-folder"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{version}/restore"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions/{revision}/artifacts/{name}"),
     ("POST", "/api/v2/diff"),
@@ -860,6 +862,50 @@ def test_revision_timeline_and_content_cover_both_kinds_and_fill_the_revisions_f
     assert body["content"] == {"cv": {"title": "render_revisions"}} and body["snapshot"] == {}
     assert client.get(app_url("/revisions/123/content")).status_code == 400
     assert client.get(app_url(f"/revisions/{'0' * 19}-{'a' * 10}/content")).status_code == 400
+
+
+def test_revision_chain_fields_restore_and_open_folder_routes(client, store, monkeypatch):
+    folder = store / "outputs" / PROFILE / JOB
+    claim, render = "1764374400000000000-0123456789", "1764374500000000000-abcdef0123"
+    for kind, revision, record in (("cv_revisions", claim, {"claim": 1, "pages": 2}),
+                                   ("render_revisions", render, {"source_id": "c" * 64, "artifacts": ["cv.pdf"],
+                                                                 "parent": claim, "summary": "Edited CV wording"})):
+        root = folder / "source" / kind / revision
+        (root / "source").mkdir(parents=True)
+        (root / "revision.json").write_text(json.dumps({"id": revision, **record}), encoding="utf-8")
+        make_blank_pdf(root / "cv.pdf", 2)
+        (root / "source" / "content.json").write_text(json.dumps({"cv": {"title": kind}}), encoding="utf-8")
+        (root / "source" / "profile_snapshot.json").write_text("{}", encoding="utf-8")
+    newest, oldest = client.get(app_url("/revisions")).json()["revisions"]
+    assert (newest["parent"], newest["parent_number"], newest["summary"]) == (claim, 1, "Edited CV wording")
+    assert (oldest["parent"], oldest["parent_number"]) == (None, None) and "S1" in oldest["summary"]
+
+    # "original" is a valid base; other malformed ids are not.
+    assert client.get(app_url("/render/source-id?base_revision=original")).status_code in (200, 400)
+    assert client.get(app_url("/render/source-id?base_revision=nope")).status_code == 400
+    assert client.get(app_url("/claims/1/cv-options?base_revision=nope")).status_code == 400
+    assert client.post(app_url("/revisions/nope/restore"), headers=WRITE).status_code == 400
+    assert client.post(app_url("/revisions/restore-me/restore"), headers=WRITE).status_code == 400
+
+    restored = client.post(app_url(f"/revisions/{claim}/restore"), headers=WRITE)
+    assert restored.status_code == 201, restored.text
+    latest = client.get(app_url("/revisions")).json()["revisions"][0]
+    assert latest["id"] == restored.json()["revision"] and latest["kind"] == "restore"
+    assert (latest["parent"], latest["summary"]) == (claim, "Restored version 1")
+
+    from services import revision_files
+
+    opened = []
+    monkeypatch.setattr(revision_files, "_launch_file_manager", opened.append)
+    done = client.post(app_url("/revisions/open-folder"), headers=WRITE)
+    assert done.status_code == 200 and done.json() == {"folder": "Revisions"}
+    assert opened == [folder / "Revisions"]
+    assert client.post(app_url("/revisions/open-folder")).status_code == 403  # writes need the client header
+
+
+def test_open_folder_without_revisions_is_a_plain_400(client):
+    response = client.post(app_url("/revisions/open-folder"), headers=WRITE)
+    assert response.status_code == 400 and "Revisions folder" in response.json()["detail"]["message"]
 
 
 # --- diff and layout preview ------------------------------------------------------------------

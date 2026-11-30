@@ -180,6 +180,7 @@ export interface ClaimCvRevisionRequest {
   wording: string;
   replace_at?: number | null;
   source_id: string;
+  base_revision?: string | null;
 }
 
 export interface ClaimCvRevisions {
@@ -408,6 +409,10 @@ export interface ExpiryInfo {
   status: string;
   reason: string;
   is_live: boolean;
+}
+
+export interface FolderOpened {
+  folder: string;
 }
 
 export interface GenerationInput {
@@ -787,6 +792,10 @@ export interface RevisionEntry {
   number: number;
   label: string;
   claim?: number | null;
+  parent?: string | null;
+  parent_number?: number | null;
+  summary?: string;
+  layout_preset?: string | null;
   pages?: number | null;
   saved_at: string;
   files?: string[];
@@ -1259,11 +1268,23 @@ export interface Operations {
     request: never;
     response: RevisionTimeline;
   };
+  "open_revisions_folder": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/open-folder";
+    request: never;
+    response: FolderOpened;
+  };
   "revision_content": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content";
     request: never;
     response: RevisionContent;
+  };
+  "restore_revision": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{version}/restore";
+    request: never;
+    response: RevisionId;
   };
   "upload_cv": {
     method: "POST";

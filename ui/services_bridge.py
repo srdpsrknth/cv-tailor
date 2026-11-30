@@ -942,18 +942,21 @@ def claim_cv_artifact(config, profile_id, job_id, revision, label) -> bytes:
     return read_claim_cv_artifact(config, profile_id, job_id, revision, label)
 
 
-def claim_cv_options(config, profile_id, job_id, number):
-    """``(source_id, current_entries)`` for adding or replacing wording for a confirmed claim."""
+def claim_cv_options(config, profile_id, job_id, number, base_revision=None):
+    """``(source_id, current_entries)`` for adding or replacing wording for a confirmed claim.
+
+    ``base_revision``: ``None`` is the newest version, ``"original"`` the original draft, else a revision id.
+    """
     from services.claim_cv_revision import claim_cv_options as options
 
-    return options(config, profile_id, job_id, number)
+    return options(config, profile_id, job_id, number, base_revision)
 
 
-def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id) -> str:
+def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id, base_revision=None) -> str:
     """Render and save a CV revision containing the confirmed wording; returns its id."""
     from services.claim_cv_revision import save_claim_cv_revision as save
 
-    return save(config, profile_id, job_id, number, wording, replace_at, source_id)
+    return save(config, profile_id, job_id, number, wording, replace_at, source_id, base_revision)
 
 
 # --- re-render with edits (new revision; originals untouched) ------------------------------
@@ -1006,6 +1009,20 @@ def revision_content(config, profile_id, job_id, revision) -> dict:
     from services.revision_files import read_revision_content
 
     return read_revision_content(config, profile_id, job_id, revision)
+
+
+def restore_revision(config, profile_id, job_id, version) -> dict:
+    """Save a new revision that copies ``version`` (a revision id or ``"original"``); never destructive."""
+    from services.revision_files import restore_revision as restore
+
+    return restore(config, profile_id, job_id, version)
+
+
+def open_revisions_folder(config, profile_id, job_id) -> str:
+    """Open the application's ``Revisions`` folder in Finder or Explorer (local only); returns its name."""
+    from services.revision_files import open_revisions_folder as open_folder
+
+    return open_folder(config, profile_id, job_id)
 
 
 def render_revision_artifact(config, profile_id, job_id, revision, name) -> bytes:
