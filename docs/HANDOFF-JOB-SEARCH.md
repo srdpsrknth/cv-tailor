@@ -5,9 +5,9 @@ Read this first to resume the job-search redesign on any device, with any coding
 ## Where things stand
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
-- **Phase:** bootstrap done (2026-11-30). This file, the [plan](JOB_SEARCH_REDESIGN_PLAN.md) and the [ADR 0033 skeleton](DECISIONS/0033-job-search-design.md) exist. No code has changed yet.
-- **Next step:** **WP1, research and the ADR 0033 draft.** See the plan.
-- **Test baseline:** the inherited baseline on `refactor/architecture-v2` (see [PROJECT_STATE](PROJECT_STATE.md) and [TESTING](TESTING.md)). Record the real numbers in the first session log entry.
+- **Phase:** WP1 research and the Proposed ADR 0033 are in review. See the [dated source evidence](analysis/job-sources-research.md#wp1-revalidation-2026-11-30). No application code changed.
+- **Next step:** Complete the WP1 owner check-in below and record the answers in Decisions. If the owner authorizes paid discovery, record the bounded pilot result before closing WP1. WP2 starts after the check-in gate.
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,182 passed, 5 skipped, 12 Google GenAI deprecation warnings. WP1's final run matched the baseline.
 
 ## Read in this order
 
@@ -39,14 +39,15 @@ Don't reopen these without the user.
 | 2026-11-30 | user | **LLM and cost:** search stays free and deterministic by default. An optional, confirm-first, paid enrichment step may use OpenRouter (the user has a key). Evaluate whether OpenRouter's web-search features give useful discovery at acceptable cost. Keep cost low and visible. |
 | 2026-11-30 | user | **Hand-off:** (a) a result opens New application with the full description and provenance; (b) New application accepts **any pasted posting URL** (this pulls it out of ADR 0031's deferred list); (c) a per-profile **shortlist** with saved, applied and dismissed statuses. |
 | 2026-11-30 | user | **Sync:** this tracked file is the single source of truth. It holds no personal data. |
+| 2026-11-30 | user | **Existing profile defaults (R8, R11–R15):** label and include uncertain locations, eligibility marked “check” and mixed or unknown posting languages in the first search. English-only is explicit. Offer individual confirmation of inferred CEFR levels when editing a profile, with migration optional. |
+| 2026-11-30 | user | **Jooble (R2):** defer building the adapter until terms covering the personal desktop workflow and the regional keys are available. |
+| 2026-11-30 | user | **OpenRouter discovery research (R2):** authorize a one-time WP1 pilot of up to four generic DE/IE searches, with a USD 0.02 spend limit. The R24 confirm-first enrichment rules still apply. |
 
 ## Open questions for the user
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-1. **R8, R11–R15. Defaults for existing profiles.** Should the first search include uncertain locations, unconfirmed eligibility and mixed/unknown posting languages with labels, with English-only as an explicit saved-search option? Should inferred CEFR levels be offered for individual confirmation when the profile is edited, with migration optional?
-2. **R2. Jooble.** Should WP4 prepare a disabled DE/IE adapter gated on terms that cover personal desktop use, attribution, caching and shortlist retention, then run a live check only with owner-provided regional keys and permission? The alternative is to leave Jooble as a manual link until those terms and keys are available.
-3. **R2. OpenRouter discovery.** Should paid web discovery stay deferred, or may WP1 run a one-time pilot with up to four generic DE/IE searches and a USD 0.02 spending limit to measure verified jobs added beyond deterministic feeds? The estimate is USD 0.006 at the example rates. This question does not change the separate confirm-first R24 enrichment decision.
+- *(None. WP1 check-in answers are in the Decisions table.)*
 
 ## Work packages
 
