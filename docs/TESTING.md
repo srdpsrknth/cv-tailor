@@ -98,6 +98,7 @@ CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows.
 - **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `ui/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
 - **pdflatex never gets an absolute path as its file argument.** It reads that argument as TeX, and Windows' `%TEMP%` is an 8.3 short name with `~` for any account name over eight characters. `test_cv_renders_in_a_folder_whose_path_tex_would_misread` renders in a folder named `RUNNER~1 50% #1`.
 - **Paths are matched with either separator** (`services/display_paths.py`), because Windows paths reach the text both ways.
+- **The web UI is the default (WP13).** `tests/test_start_script.py` checks that `start.py` starts only the backend unless `--legacy-ui` is given, and `tests/test_web_ui.py` that `/` redirects to `/app/`. `tests/test_windows_launcher.py` checks the shortcut scripts' content everywhere and parses them with Windows PowerShell on the Windows job; nothing runs the shortcuts themselves.
 
 ## Focused checks
 

@@ -59,6 +59,10 @@ Evidence:
 
 Design note: the measured sheet is drawn from the saved `content.json`, because a PDF shown in the browser's viewer exposes no text positions to anchor leader lines to. The real PDF is shown under the "PDF" tab, and the page-fit figures come from the server's measurement of that PDF.
 
+## Amendment (2026-11-30): the web UI is the default
+
+WP13 switched the default, with the owner's approval. `scripts/start.py` and the Windows shortcut start the backend and open `/app/`; `/` redirects there. Streamlit is started only with `--legacy-ui` (the Windows **CV Tailor (legacy UI)** shortcut), and is kept for one release as the rollback path before removal. The parity check is [PARITY.md](../design/redesign/PARITY.md).
+
 ## Amendment (2026-11-29): every application has a CV, honest spend, no paths in the main view
 
 After wave 3 the owner decided four things. WP12 implements them. Streamlit and the CLI are unchanged until WP13.

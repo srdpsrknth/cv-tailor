@@ -64,10 +64,10 @@ the venv is later recreated under a Low-labelled checkout.
 
 ### Windows GUI shortcuts (Windows only)
 
-On every OS, `scripts/start.py --status` and `scripts/start.py --stop` report or stop the services that `start.py` started. They use a PID file at `.runtime/services.json` and never stop unrelated listeners on the ports. On macOS and Linux, start the GUI from a terminal with `.venv/bin/python scripts/start.py` and stop it with Ctrl+C or `--stop`; there is no
-shortcut installer.
+On every OS, `scripts/start.py --status` and `scripts/start.py --stop` report or stop the services that `start.py` started. They use a PID file at `.runtime/services.json` and never stop unrelated listeners on the ports. On macOS and Linux, start the app from a terminal with `.venv/bin/python scripts/start.py` and stop it with Ctrl+C or `--stop`; there is no
+shortcut installer. `start.py` starts the backend, which serves the web UI at `/app/`; `--legacy-ui` also starts Streamlit on `UI_PORT` (kept for one release).
 
-The review UI requires the added `streamlit-pdf==2.1.0` dependency for inline PDF
+The legacy Streamlit UI requires the `streamlit-pdf==2.1.0` dependency for inline PDF
 previews. Existing environments should install `requirements.lock.txt` after pulling
 this update, then restart the GUI. Missing preview support does not remove downloads.
 
@@ -78,16 +78,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows_
 ```
 
 This installs **CV Tailor** and **Stop CV Tailor** on the current user's desktop
-and under **CV Tailor** in the Start menu. No administrator rights are needed.
-Double-click **CV Tailor** to start Streamlit in the background and open the browser
-after its health endpoint is ready. Reopening reuses the running GUI. Closing the
-browser leaves it running; use **Stop CV Tailor** to release the port.
+and under **CV Tailor** in the Start menu, plus **CV Tailor (legacy UI)** in the Start
+menu only. No administrator rights are needed. Double-click **CV Tailor** to start the
+backend in the background and open the web UI (`/app/`) after its `/health` endpoint is
+ready. Reopening reuses the running app. Closing the browser leaves it running; use
+**Stop CV Tailor** to release the port. **CV Tailor (legacy UI)** starts the old Streamlit
+UI instead, kept for one release; **Stop CV Tailor** stops it too.
 
-The launcher derives the checkout path, uses its `.venv`, reads `UI_PORT` from its
-`.env`, and binds to `127.0.0.1` only. It starts the GUI alone: generation runs in
-process, so FastAPI is optional. The explicit profile picker remains required.
-It refuses to reuse or stop another program occupying the port. Startup failures
-appear in a dialog; logs are `.runtime/logs/gui.stdout.log` and `gui.stderr.log`.
+The launcher derives the checkout path, uses its `.venv`, reads `BACKEND_PORT` (or
+`UI_PORT` for the legacy UI) from its `.env`, and binds to `127.0.0.1` only. The candidate
+rules of ADR 0022 still apply. It refuses to reuse or stop another program occupying the
+port. Startup failures appear in a dialog; logs are `.runtime/logs/web.stdout.log` and
+`web.stderr.log` (`gui.*.log` for the legacy UI). Run the installer again after pulling
+this change so the shortcuts pick up the legacy entry.
 Run the installer again after moving the checkout. The shortcuts contain local
 paths; they are installed on the machine, never committed.
 
@@ -95,12 +98,13 @@ The shortcuts are a Windows convenience. The cross-platform alternative, from a 
 in the checkout, is `.venv\Scripts\python.exe scripts/start.py` to start,
 `.venv\Scripts\python.exe scripts/start.py --status` to see what it started, and
 `.venv\Scripts\python.exe scripts/start.py --stop` to stop it (`.venv/bin/python` on macOS and
-Linux). It starts the API as well as the UI and prints both URLs.
+Linux). It starts the backend, which serves both the API and the web UI, and prints both URLs.
 
 For terminal diagnostics without opening the browser:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows_gui.ps1 -NoBrowser
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows_gui.ps1 -LegacyUi -NoBrowser
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows_gui.ps1 -Stop -NoBrowser
 ```
 
@@ -218,8 +222,8 @@ before running commands that use candidate data.
 
 ### Running both versions at once
 
-`scripts/start.py` reads `BACKEND_PORT` and `UI_PORT`. Give each worktree distinct ports in
-its own `.env`:
+`scripts/start.py` reads `BACKEND_PORT` (the API and web UI) and, with `--legacy-ui`,
+`UI_PORT` (Streamlit). Give each worktree distinct ports in its own `.env`:
 
 | Worktree | `BACKEND_PORT` | `UI_PORT` |
 |---|---|---|
@@ -246,7 +250,7 @@ outputs to check both directions, staggered arrivals and conflict recovery.
 
 ## Frontend (`web/`)
 
-The new web UI ([ADR 0031](DECISIONS/0031-web-ui.md)) is a Svelte 5 + Vite + TypeScript single-page app. **Running the app needs Python only:** the built `web/dist` is committed and FastAPI serves it at `/app/` (`scripts/start.py` prints the URL). Node is needed only to change the frontend. The version is pinned in `web/.nvmrc` and `engines`; dependency versions are exact and `package-lock.json` is committed.
+The new web UI ([ADR 0031](DECISIONS/0031-web-ui.md)) is a Svelte 5 + Vite + TypeScript single-page app. **Running the app needs Python only:** the built `web/dist` is committed and FastAPI serves it at `/app/`, and `/` redirects there. Since WP13 it is the default UI: `scripts/start.py` prints its URL, and `--legacy-ui` adds Streamlit for one release. Node is needed only to change the frontend. The version is pinned in `web/.nvmrc` and `engines`; dependency versions are exact and `package-lock.json` is committed.
 
 ```bash
 cd web && nvm use && npm ci

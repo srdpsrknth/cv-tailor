@@ -2,7 +2,7 @@
 
 Read this first to resume the UI redesign on any device or with any coding assistant (Claude Code, another LLM, or a person). It is self-contained. Everything it references is tracked on the branch.
 
-## Where things stand (2026-11-29)
+## Where things stand (2026-11-30)
 
 - **Branch:** `ui/redesign` on GitHub (`origin/ui/redesign`), cut from `refactor/architecture-v2`. `master` is untouched.
 - **Approved by the owner on 2026-11-28:** [ADR 0031](DECISIONS/0031-web-ui.md) and the [build plan](UI_REDESIGN_PLAN.md).
@@ -18,8 +18,7 @@ Read this first to resume the UI redesign on any device or with any coding assis
   - the `web/src` source scan
 
   Results are in [PROJECT_STATE](PROJECT_STATE.md#current-work).
-- **Next step:** WP13 (switching the default UI). **WP13 needs the owner's approval** and a real end-to-end check. Until then Streamlit stays the default and `master` is untouched.
-- **Streamlit is still the default UI.** Try the shell with `python scripts/start.py`, then open the printed `App:` URL. It now uses the real API; add `?api=mock` for mock data.
+- **WP13 (switching the default UI) is done** (2026-11-30, the owner approved starting it): `python scripts/start.py` opens the web UI at the printed `App:` URL, and `--legacy-ui` adds Streamlit for one release. Add `?api=mock` for mock data. What is still to verify (a real paid application on macOS and Windows, the Windows shortcut) is in [PROJECT_STATE](PROJECT_STATE.md#current-work). `master` is untouched.
 
 ## Read in this order
 

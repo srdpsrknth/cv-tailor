@@ -36,6 +36,26 @@ def test_no_mount_without_a_build(tmp_path):
     assert TestClient(app).get("/app/").status_code == 404
 
 
+def test_the_server_root_opens_the_web_ui(tmp_path):
+    """WP13: the web UI is the default, so the bare address goes to /app/."""
+    (tmp_path / "index.html").write_text("<title>ok</title>", encoding="utf-8")
+    app, _ = _app_with(tmp_path)
+    response = TestClient(app).get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/app/"
+
+
+def test_the_root_is_left_alone_without_a_build_or_when_taken(tmp_path):
+    app, _ = _app_with(tmp_path)
+    assert TestClient(app).get("/", follow_redirects=False).status_code == 404
+
+    (tmp_path / "index.html").write_text("<title>ok</title>", encoding="utf-8")
+    app = FastAPI()
+    app.add_api_route("/", lambda: {"mine": True}, methods=["GET"])
+    mount_web_ui(app, tmp_path)
+    assert TestClient(app).get("/").json() == {"mine": True}
+
+
 def test_path_traversal_is_refused(tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()

@@ -7,19 +7,21 @@ job application, not for a developer reading the code.
 
 | | Command line | Web interface |
 |---|---|---|
-| Start | `cvtailor ...` (below) | `python scripts/start.py` then open the URL it prints |
+| Start | `cvtailor ...` (below) | `python scripts/start.py` then open the App address it prints |
 | Best for | Anything that breaks; scripting; precision | Browsing applications, reading match explanations |
 | Requires | nothing extra | nothing extra |
 
-The web interface has four pages: **New application**, **Find jobs**, **Applications** and
-**Settings & help**. It reads the same store, so an application generated in a terminal appears
+The web interface has six screens: **Desk**, **New application**, **Jobs**, **Library**,
+**Profile** and **Settings** (the old Streamlit interface is still available for one release
+with `--legacy-ui`; see [Using the web interface](#using-the-web-interface)). It reads the same store, so an application generated in a terminal appears
 in the browser and vice versa. **The command line is the supported path for anything
 that goes wrong** — it has clearer errors and no browser in the way.
 
 **Windows shortcut:** double-click **CV Tailor** on the desktop or find it in the
-Start menu. It starts the GUI and opens your browser automatically. Confirm the active
-profile in the sidebar, then use **New application** or **Find jobs**. Closing the browser leaves
-the app running; **Stop CV Tailor** shuts it down. To install these shortcuts, see
+Start menu. It starts CV Tailor and opens the web interface in your browser. Confirm the
+active candidate at the top, then use **New application** or **Jobs**. Closing the browser
+leaves the app running; **Stop CV Tailor** shuts it down. **CV Tailor (legacy UI)** in the
+Start menu opens the old Streamlit interface instead. To install these shortcuts, see
 [DEVELOPMENT.md](DEVELOPMENT.md#windows-gui-shortcuts-windows-only).
 
 **This guide works on Windows, macOS and Linux.** Activate the project's virtual
@@ -163,12 +165,12 @@ python cvtailor.py --profile-id sample-analyst generate \
 The company and role flags prevent generic inferred names if the posting is ambiguous.
 
 **Country of employment** is the actual job location. Choose or enter the country
-in the Generate page, or pass `--country` in the CLI. An explicit selection
+on New application (**Country of employment**), or pass `--country` in the CLI. An explicit selection
 overrides location inference from the posting.
 It changes the work-authorization instructions and validation, is saved with the
 application, and participates in the cache key. Changing country can therefore
 require a new paid draft. It does not change the document language, source profile,
-page/word limits, or the separate Find jobs country filter.
+page/word limits, or the separate Jobs country filter.
 
 **Search defaults** are optional. For example, a synthetic profile can start
 searches with the following private `profile.yaml` settings.
@@ -183,7 +185,7 @@ job_search:
 
 CLI flags override the selected profile's values. Omit a flag to use its profile
 default, pass an empty string to clear a text filter, or use `--no-remote` to allow
-any work mode. In Find jobs, edit or clear the prefilled fields. Existing profiles
+any work mode. In Jobs, edit or clear the prefilled fields. Existing profiles
 without `job_search` start unfiltered. Source coverage still determines which
 markets and filters can return results.
 
@@ -532,21 +534,25 @@ layout it cannot edit safely does it fall back to rewriting the whole file (whic
 comments) and say so in a warning. The accepted or rejected state is recorded in the
 application.
 
-In the web interface, open **Suggested claims (confirm only what is true)** and
-select the claims you want to review. Edit the profile entry before confirming
-if the proposed text needs context or correction. Confirming as written and
-editing manually both run locally. **Send notes and draft with AI (paid)**
-sends the notes, target facts and relevant posting requirement to the configured
-provider. It previews a profile entry and a CV bullet for your review. Confirm
-the exact profile wording to save it. Use **Dismiss selected** to close unwanted
-suggestions without changing the profile.
+In the web interface, open the **Suggested additions** tab of the application. Each
+suggestion (S1, S2 …) is marked where it would go in the CV and shows what the posting asks
+for, what your profile has, and the wording for your profile. **Edit wording** if it needs
+context or correction; it must be true as written. **Yes, this is true: add to profile**
+saves it to your private profile (with the same backup and re-validation as the CLI).
+**Dismiss** closes an unwanted suggestion without changing the profile; **Restore** (or the
+U key) brings it back. **Draft the wording with AI from your notes (paid)** sends your
+notes, the target facts and the relevant posting requirement to the configured provider,
+and previews a profile entry and a CV bullet for you to approve. Confirming as written and
+editing manually both run locally.
 
-After saving a claim, choose **Use a confirmed claim in this CV**. Add an entry or
-choose an existing one to replace, review the wording, and save the revision.
-CV Tailor validates the revised CV and checks the rendered two-page layout
-locally. Download its PDF, Word and text files from **Revised CVs**. The original
-files and cover letter remain available. The CLI can still use confirmed facts
-in a new generation.
+After adding it to your profile, the optional second step, **Use in this CV**, puts it into
+this application's CV: choose the entry to add or replace, review the wording, then
+**Approve wording and save CV revision**. CV Tailor validates the revised CV and checks the
+two-page layout locally; **Open the revision PDF** shows the result. The original files and
+cover letter remain available. The CLI can still use confirmed facts in a new generation.
+
+In the legacy Streamlit UI the same steps are under **Suggested claims (confirm only what is
+true)** and **Use a confirmed claim in this CV**, with revised files under **Revised CVs**.
 
 ---
 
@@ -664,14 +670,68 @@ python cvtailor.py --profile-id sample-analyst jobs search \
 python scripts/start.py
 ```
 
-It prints two addresses; open the **UI** one. Keep the terminal open — Ctrl+C stops
-the services. Logs go to `.runtime/logs/`.
+It prints the **App** address (for example `http://localhost:8000/app/`) and the API
+documentation address. Open the App one; the bare server address also opens it. Keep the
+terminal open. Ctrl+C stops it. Logs go to `.runtime/logs/`.
 
-> **The port is whatever `UI_PORT` in `.env` says** — 8501 for a fresh clone, but your `.env` may differ (for example 8502 and `BACKEND_PORT=8001`). Read the URL `start.py` prints rather
-> than assuming; it is printed precisely because it varies.
+> **The port is whatever `BACKEND_PORT` in `.env` says**: 8000 for a fresh clone, but your
+> `.env` may differ. Read the address `start.py` prints rather than assuming one.
 >
-> If a port is already in use, startup **refuses** rather than killing whatever is
-> there. Stop the other service, or change `UI_PORT` / `BACKEND_PORT` in `.env`.
+> If the port is already in use, startup **refuses** rather than stopping whatever is
+> there. Stop the other service, or change `BACKEND_PORT` in `.env`.
+
+**First, check the active candidate** at the top right. Their name and id are always
+visible. The app restores your last valid choice or selects the only usable profile. With
+several profiles and no remembered choice, it asks you to choose before anything else.
+Switching candidate clears the previous candidate's screens and asks first if you have
+unsaved edits.
+
+| Screen | What it does |
+|---|---|
+| **Desk** | What needs you (suggested additions to review, applications made before your profile changed, unanswered portal questions), setup problems and your recent applications. |
+| **New application** | Paste the posting, check company, role and **Country of employment**, and optionally add the posting URL, the date it was posted and any portal questions. Every application gets a CV and cover letter; portal questions are answered alongside them. **Before you run** shows an estimate, and the paid run starts only after you confirm it. Progress shows each stage, with **Cancel**. |
+| **Jobs** | Free search with matching signals, eligibility and source notes. Handing a posting to New application makes no model call. |
+| **Library** | Every application, with search, filters and sorting. CLI runs appear here too. Click one to open its workspace. |
+| **Profile** | Edit the candidate profile. Edits are checked before saving and the previous version is backed up. |
+| **Settings** | Provider and model, API key presence and an explicit key check, cost cap and prices, setup checks, theme and keyboard shortcuts. Folder locations are under **Technical details**. |
+
+**The application workspace** shows the CV and cover letter as pages, side by side when
+the window is wide enough, with these tabs beside them:
+
+- **Suggested additions** (S1, S2 …): facts the model would like to add. Each one is
+  marked on the page. Confirm only what is true, or dismiss it; **Restore** (or the U key)
+  brings back a dismissed one. See [Confirm-first suggestions](#confirm-first-suggestions).
+- **Tailoring**: how this CV differs from your profile.
+- **Profile changes**: what changed in your profile since this application was made.
+- **Checks**: page and word counts, lines spare on each page, and **Compare CV page breaks
+  (free)**, which can save a balanced-layout PDF beside your original.
+- **Cost and model**: what this application cost, which models were requested and which
+  replied. Missing historical values are marked **Not recorded**.
+
+Click text on a page to edit it, then re-render: free, no model call. **Saved versions**
+lists earlier renders. **Regenerate** and **Draft CV and cover letter** (for an older
+answers-only application) are paid, and each asks you to confirm first. The PDF, Word and
+plain-text files download from the workspace. **Portal answers** lets you draft (paid),
+edit, copy and save answers to the application's questions; unsaved text survives a reload.
+
+Press `?` for keyboard shortcuts, or `Ctrl+K` (`⌘K` on a Mac) for the command palette.
+Opening a workspace or running its checks never calls the model.
+
+If generation fails before documents exist, raw responses and a failed-run record are saved
+when the store is writable, and the run's screen says what was spent and kept. Review that
+attempt before paying for another draft.
+
+### The legacy Streamlit UI (one release)
+
+The old Streamlit interface stays available for one release as a fallback:
+
+```bash
+python scripts/start.py --legacy-ui
+```
+
+This starts the backend and Streamlit together and prints both addresses. Streamlit uses
+`UI_PORT` from `.env` (8501 for a fresh clone). It reads the same store, so either UI sees
+the other's applications. The rest of this section describes the legacy UI.
 
 **First, check the active candidate** at the top. The GUI restores your last valid
 choice or selects the only usable profile; use the sidebar to change it. With
@@ -803,9 +863,9 @@ clearer errors. `python cvtailor.py doctor` diagnoses most setup problems.
 
 ## The rules this tool will not break
 
-* **Candidate-specific CLI commands require a profile ID.** The GUI restores the last valid
-  selection or chooses the only usable profile; with several profiles and no valid
-  remembered choice, select one in the sidebar.
+* **Candidate-specific CLI commands require a profile ID.** The web interface restores the
+  last valid selection or chooses the only usable profile; with several profiles and no
+  valid remembered choice, it asks you to choose one.
 * **Your data never enters the repository.** Profiles, applications and generated
   documents live in your private store (`CVTAILOR_STORE`), outside this checkout. This repo is public.
 * **It does not invent facts.** It tailors wording and emphasis from your real
