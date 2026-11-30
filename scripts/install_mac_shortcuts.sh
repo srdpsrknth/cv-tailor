@@ -46,9 +46,10 @@ do_it() {
 # Print ~/.zshrc without the marked block and without old unmarked cv alias lines.
 zshrc_without_block() {
     [ -f "$ZSHRC" ] || return 0
+    # Also drop the block an earlier local installer wrote under "cv-tailor shortcuts" markers.
     awk -v b="$BEGIN" -v e="$END" -v pat="$OLD_ALIAS_PATTERN" '
-        $0 == b { skip = 1; next }
-        $0 == e { skip = 0; next }
+        $0 == b || $0 == "# >>> cv-tailor shortcuts >>>" { skip = 1; next }
+        $0 == e || $0 == "# <<< cv-tailor shortcuts <<<" { skip = 0; next }
         skip { next }
         $0 ~ pat { next }
         { print }

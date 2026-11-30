@@ -102,6 +102,9 @@ OLD_ZSHRC = (
     "alias cvstart='\"/old/place/scripts/mac_gui.sh\" start'\n"
     "alias cvlegacy='\"/old/place/scripts/mac_gui.sh\" start --legacy-ui'\n"
     "alias cvother='echo kept'\n"
+    "# >>> cv-tailor shortcuts >>>\n"
+    "alias cvstop='\"/old/place/scripts/mac_gui.sh\" stop'\n"
+    "# <<< cv-tailor shortcuts <<<\n"
 )
 
 
@@ -136,6 +139,7 @@ def test_install_twice_is_idempotent_and_migrates_old_lines(home):
     assert zshrc.count(BEGIN) == 1
     assert "export PATH" in zshrc and "alias ll=" in zshrc and "alias cvother=" in zshrc
     assert "/old/place" not in zshrc and "cvlegacy" not in zshrc
+    assert "cv-tailor shortcuts" not in zshrc
     assert not (home / "Desktop" / "CV Tailor (legacy UI).command").exists()
 
 
