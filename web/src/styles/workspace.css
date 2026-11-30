@@ -39,8 +39,8 @@
 .bench[data-zone="two"] { grid-template-columns: clamp(300px, 34%, 360px) minmax(0, 1fr); column-gap: 24px }
 .bench[data-zone="three"] { grid-template-columns: clamp(340px, 28%, 380px) 56px minmax(0, 1fr); column-gap: 0 }
 .bench[data-zone="four"] { grid-template-columns: clamp(320px, 20%, 380px) 56px minmax(0, 1fr) clamp(300px, 18%, 480px); column-gap: 0 }
-/* A capped page cannot use the whole document zone: the Inspector takes the rest. */
-.bench[data-zone="four"][data-capped="true"] { grid-template-columns: clamp(320px, 20%, 380px) 56px minmax(0, var(--doc-max)) minmax(clamp(300px, 18%, 480px), 504px); justify-content: center }
+/* A capped page cannot use the whole document zone: the Inspector takes the rest. The document track is exactly the page width (not a maximum), or the Inspector would grow into it and the sheet, scaled for the wider track, would run underneath. */
+.bench[data-zone="four"][data-capped="true"] { grid-template-columns: clamp(320px, 20%, 380px) 56px var(--doc-max) minmax(clamp(300px, 18%, 480px), 504px); justify-content: center }
 .bench[data-zone="three"] .gutter, .bench[data-zone="four"] .gutter { display: block; align-self: stretch; background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 8px); background-size: 8px 100%; background-repeat: repeat-y; background-position: center top }
 .bench[data-zone="four"] .inspector { display: grid; grid-template-columns: minmax(0, 1fr); max-width: var(--inspector-max); gap: 16px; align-content: start; margin-left: 24px; position: sticky; top: calc(var(--top-h, var(--header-h)) + 16px); max-height: calc(100vh - var(--top-h, var(--header-h)) - 64px); overflow: auto; align-self: start }
 .insp-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0 }

@@ -156,3 +156,66 @@ test('the library lists applications and each row links into its workspace', asy
   await expect(page).toHaveTitle('Workspace · Alex Sample · CV Tailor');
   await expect(page.getByRole('link', { name: 'Library', exact: true }).first()).toHaveAttribute('aria-current', 'page');
 });
+
+// Owner report: at 1680px (a MacBook at 90% browser zoom) the sheet ran underneath the Checks column. The page
+// scale is decided in script from the width each column is expected to get, so the columns must keep to it.
+test('the suggestions, the page and the Inspector never overlap at any width', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1680, height: 945 });
+  await page.goto(`./#workspace/${JOB}`);
+  await expect(page.locator('.pages .leaf').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const widths = new Set<number>([1344, 1512, 1680, 1890, 5120]);
+  for (let w = 360; w <= 2600; w += 20) widths.add(w);
+  // Fine sweeps around the zone breakpoints (1024 and 1600) and just past the four-zone start.
+  for (let w = 1016; w <= 1032; w += 2) widths.add(w);
+  for (let w = 1590; w <= 1610; w += 2) widths.add(w);
+  for (let w = 1640; w <= 1720; w += 4) widths.add(w);
+
+  const problems: string[] = [];
+  for (const width of [...widths].sort((a, b) => a - b)) {
+    await page.setViewportSize({ width, height: 945 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    const m = await page.evaluate(() => {
+      const box = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
+      const bench = document.querySelector('.bench')!;
+      const pages = document.querySelector('.pages')!;
+      // Everything the document zone paints: the leaves and what hangs off them (ruler, labels, markers).
+      let left = Infinity;
+      let right = -Infinity;
+      for (const el of [pages, ...pages.querySelectorAll('.leaf, .leaf *')]) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        left = Math.min(left, r.left);
+        right = Math.max(right, r.right);
+      }
+      const leaves = [...pages.querySelectorAll('.leaf')].map((l) => l.getBoundingClientRect());
+      return {
+        zone: bench.getAttribute('data-zone'),
+        bench: box(bench)!,
+        src: box(document.querySelector('.src'))!,
+        insp: box(document.querySelector('.inspector')),
+        sheetLeft: Math.min(...leaves.map((l) => l.left)),
+        sheetRight: Math.max(...leaves.map((l) => l.right)),
+        paintLeft: left,
+        paintRight: right,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    const tol = 0.5;
+    const bad: string[] = [];
+    if (m.overflow > 0) bad.push(`sideways scroll +${m.overflow}`);
+    if (m.zone !== 'one' && m.sheetLeft < m.src.right - tol) bad.push(`page starts at ${m.sheetLeft}, under the suggestions that end at ${m.src.right}`);
+    if (m.zone !== 'one' && m.paintLeft < m.src.right - tol) bad.push(`document zone paints from ${m.paintLeft}, under the suggestions that end at ${m.src.right}`);
+    if (m.insp) {
+      if (m.sheetRight > m.insp.left + tol) bad.push(`page ends at ${m.sheetRight}, under the Inspector that starts at ${m.insp.left}`);
+      if (m.paintRight > m.insp.left + tol) bad.push(`document zone paints to ${m.paintRight}, under the Inspector that starts at ${m.insp.left}`);
+      if (m.src.right > m.insp.left + tol) bad.push('suggestions overlap the Inspector');
+    }
+    if (m.sheetRight > m.bench.right + tol) bad.push(`page ends at ${m.sheetRight}, past the workspace edge ${m.bench.right}`);
+    if (bad.length) problems.push(`${width}px (${m.zone}): ${bad.join('; ')}`);
+  }
+  expect(problems, 'widths where the columns overlap or the page is clipped').toEqual([]);
+});
