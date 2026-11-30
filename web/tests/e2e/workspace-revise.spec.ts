@@ -19,9 +19,7 @@ async function open(page: Page, width = 1440): Promise<void> {
   await expect(page.locator('[data-fit-note]')).toBeVisible();
   await expect(page.locator('.pages .leaf').first()).toBeVisible();
   await expect(page.locator('[data-edit-note]')).toBeVisible();
-  // Once a revision exists the workspace opens on it, read-only; these tests edit the original draft.
-  if (await page.locator('[data-revision-banner="revision"]').count()) await page.locator('[data-act="show-original"]').first().click();
-  await expect(page.locator('[data-revision-banner="revision"]')).toHaveCount(0);
+  // Once a revision exists the workspace opens on the latest version, and these tests edit that one.
   await expect(page.getByRole('button', { name: /^Edit bullet: / }).first()).toBeVisible();
   await expect(page.locator('[data-density] option').first()).toBeAttached(); // the version list and limits have loaded
   await page.evaluate(() => document.fonts.ready);
@@ -33,6 +31,13 @@ const focusedInfo = (page: Page) =>
     const el = document.activeElement as HTMLElement | null;
     return { act: el?.getAttribute('data-act') ?? null, tag: el?.tagName ?? '', label: el?.getAttribute('aria-label') ?? '', key: el?.closest('[data-edit-key]')?.getAttribute('data-edit-key') ?? null };
   });
+
+/** The original draft is read-only while revisions exist; the spare-line figures belong to it. */
+async function showOriginal(page: Page): Promise<void> {
+  const button = page.locator('[data-revision-banner] [data-act="show-original"]').first();
+  if (await button.count()) await button.click();
+  await expect(page.locator('[data-revision-banner="revision"]')).toHaveCount(0);
+}
 
 async function shiftTabTo(page: Page, act: string, max = 60): Promise<void> {
   for (let i = 0; i < max; i += 1) {
@@ -92,10 +97,11 @@ test('keyboard only: edit a bullet, restore it with Esc, re-render, and get a ne
   expect(ring.outline).not.toBe('none');
 
   // Tab back to "Re-render (free)" and press it. A new version is saved; the original is untouched.
+  const made = (await timeline(page)).revisions.length + 1; // numbered in the order versions are made, across both kinds
   await shiftTabTo(page, 'rerender');
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-render-result="saved"]')).toContainText(/Saved as Version 1/, { timeout: 90_000 });
-  await expect(page.locator('[data-render-result="saved"]')).toContainText('The original is unchanged.');
+  await expect(page.locator('[data-render-result="saved"]')).toContainText(new RegExp(`Saved as Version ${made}`), { timeout: 90_000 });
+  await expect(page.locator('[data-render-result="saved"]')).toContainText('Earlier versions and the original draft are unchanged.');
   await expect(page.locator('#claims-live')).toBeAttached();
   const list = await (await page.request.get(`${API}/render/revisions`)).json();
   expect(list.revisions).toHaveLength(1);
@@ -103,14 +109,18 @@ test('keyboard only: edit a bullet, restore it with Esc, re-render, and get a ne
   expect((await originalFile(page, cvPdf)).equals(pdfBefore)).toBe(true);
   const after = await (await page.request.get(`${API}`)).json();
   expect(after.content).toEqual(before.content);
-  await expect(page.locator('[data-edit-note]')).toHaveText('1 manual edit, all in the newest version.');
+  // The edit is now inside the new latest version, which is the one on show.
+  await expect(page.locator('[data-edit-note]')).toHaveText('No manual edits. Select a bullet or paragraph to edit it.');
+  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`You are on version ${made} (the latest, edited)`);
+  await expect(page.locator('[data-revision-banner="revision"]')).toContainText('built on version');
 
-  // The version is listed with a preview and a download per file; the original draft is listed too.
+  // The version is listed with what it changed, a preview and a download per file; the original draft is listed too.
   const versions = page.locator('[data-versions]');
-  await expect(versions).toContainText('Version 1');
-  await expect(versions.locator('[data-version="1"] a[download]').first()).toBeVisible();
+  await expect(versions).toContainText(`Version ${made}`);
+  await expect(versions.locator(`[data-version="${made}"] [data-version-summary]`)).toHaveText('Edited CV wording');
+  await expect(versions.locator(`[data-version="${made}"] a[download]`).first()).toBeVisible();
   await expect(versions.locator('[data-version="original"]')).toContainText('Never changed');
-  await versions.locator('[data-version="1"] [data-act="preview"]').click();
+  await versions.locator(`[data-version="${made}"] [data-act="preview"]`).click();
   await expect(page.locator('.pdf-frame iframe')).toHaveAttribute('src', /render\/revisions\/.+\/artifacts\/.+\.pdf\?inline=true/);
   const pdf = await page.request.get((await page.locator('.pdf-frame iframe').getAttribute('src'))!);
   expect(pdf.status()).toBe(200);
@@ -260,12 +270,14 @@ test('undo after other profile changes asks first, then also removes the later a
   expect(accepted).not.toContain(3);
 });
 
-test('"Lines spare" on the sheet is the server figure, at every width', async ({ page, request }) => {
+test('"Lines spare" on the sheet is the server figure for the original draft, at every width', async ({ page, request }) => {
   const detail = await (await request.get(`${API}?include_quality=true`)).json();
   const report = Object.values(detail.document_quality as Record<string, { lines_spare?: number | null; layout?: object }>).find((r) => r.layout);
   expect(typeof report?.lines_spare).toBe('number');
   for (const width of WIDTHS) {
+    await page.goto('about:blank'); // a same-page navigation would keep the original draft on show
     await open(page, width);
+    await showOriginal(page);
     await expect(page.locator('[data-fit-note]')).toHaveText(`${report!.lines_spare} lines spare on page 2`);
     await expect(page.locator('.pages .leaf .spare span')).toHaveText(`${report!.lines_spare} lines spare`);
   }
@@ -325,12 +337,11 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-// --- the workspace opens on the newest saved version -------------------------------------------
+// --- the workspace opens on the latest version of the chain --------------------------------------
 
 const WRITE = { 'X-CV-Tailor': '1' };
-const timeline = async (page: Page) => (await (await page.request.get(`${API}/revisions`)).json()) as {
-  folder: string; revisions: { id: string; kind: string; number: number; label: string; files: string[] }[];
-};
+type Entry = { id: string; kind: string; number: number; label: string; files: string[]; parent: string | null; parent_number: number | null; summary: string };
+const timeline = async (page: Page) => (await (await page.request.get(`${API}/revisions`)).json()) as { folder: string; revisions: Entry[] };
 
 async function openLatest(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -339,24 +350,26 @@ async function openLatest(page: Page): Promise<void> {
   await expect(page.locator('.pages .leaf').first()).toBeVisible();
 }
 
-test('after a reload the workspace shows the newest revision, and the original draft is one click away', async ({ page }) => {
+test('after a reload the workspace shows the latest version, editable, and the original draft is one click away', async ({ page }) => {
   const { revisions, folder } = await timeline(page);
   expect(folder).toBe('Revisions');
   expect(revisions.length).toBeGreaterThanOrEqual(2);
   const newest = revisions[0];
   expect(newest.number).toBe(revisions.length);
-  // Every revision has human-friendly copies, numbered by time.
+  // Every revision has human-friendly copies, numbered in creation order, and says what it was built on.
   for (const r of revisions) expect(r.files.some((f) => new RegExp(`_rev${String(r.number).padStart(2, '0')}_${r.label}\\.pdf$`).test(f))).toBe(true);
+  expect(newest.parent_number).toBe(newest.number - 1); // every default revision is built on the one before it
 
   await openLatest(page);
   const banner = page.locator('[data-revision-banner="revision"]');
-  await expect(banner).toContainText(new RegExp(`^Showing revision ${newest.number} \\(latest, ${newest.kind === 'claim' ? 'with S\\d+' : 'edited'}\\), saved .+\\. The original draft is kept\\.`));
-  await expect(bullets(page)).toHaveCount(0); // read-only
+  await expect(banner).toContainText(new RegExp(`^You are on version ${newest.number} \\(the latest, ${newest.kind === 'claim' ? 'with S\\d+' : 'edited'}\\), saved .+, built on version ${newest.parent_number}\\.`));
+  await expect(banner).toHaveAttribute('data-mode', 'latest');
+  await expect(bullets(page).first()).toBeVisible(); // the latest version is edited in place
 
   const content = (await (await page.request.get(`${API}/revisions/${newest.id}/content`)).json()).content;
   await expect(page.locator('.pages .leaf').first()).toContainText(content.cv.experience[0].bullets[0].slice(0, 40));
 
-  // PDF view: the Version select defaults to the newest, labelled "(latest)"; the original stays listed.
+  // PDF view: the Version select defaults to the latest, labelled "(latest)"; the original stays listed.
   await page.getByRole('button', { name: 'PDF', exact: true }).click();
   const select = page.locator('[data-pdf-version]');
   await expect(select.locator('option:checked')).toContainText('(latest)');
@@ -364,41 +377,46 @@ test('after a reload the workspace shows the newest revision, and the original d
   await expect(select.locator('option').last()).toHaveText('Original draft');
   await expect(page.locator('.pdf-frame iframe')).toHaveAttribute('src', new RegExp(newest.id));
 
-  // Word view: the newest revision's files come first, then the original draft's.
+  // Word view: the latest version's files come first, then the original draft's.
   await page.getByRole('button', { name: 'Word', exact: true }).click();
-  await expect(page.locator('[data-word-revision]')).toContainText(`Revision ${newest.number} (latest)`);
+  await expect(page.locator('[data-word-revision]')).toContainText(`Version ${newest.number} (latest)`);
   await expect(page.locator('[data-word-revision-files] a').first()).toHaveAttribute('href', new RegExp(newest.id));
 
-  // One click back to the original draft, which is editable again.
+  // One click to the original draft, which is read-only while versions exist.
   await page.getByRole('button', { name: 'Sheet', exact: true }).click();
   await banner.getByRole('button', { name: 'Show the original draft' }).click();
-  await expect(page.locator('[data-revision-banner="original"]')).toContainText('Showing the original draft.');
-  await expect(bullets(page).first()).toBeVisible();
+  const original = page.locator('[data-revision-banner="original"]');
+  await expect(original).toContainText('You are viewing the original draft. It is read-only');
+  await expect(bullets(page)).toHaveCount(0);
+  await expect(page.locator('[data-act="rerender"]')).toBeDisabled();
   await page.getByRole('button', { name: 'PDF', exact: true }).click();
   await expect(select).toHaveValue('original');
-  await page.locator('[data-revision-banner="original"]').getByRole('button', { name: 'Show the latest revision' }).click();
+  await original.getByRole('button', { name: 'Show the latest version' }).click();
   await expect(banner).toBeVisible();
 });
 
 test('the cover letter tab shows a revised letter and says so', async ({ page }) => {
   const detail = await (await page.request.get(`${API}`)).json();
-  const paragraphs: string[] = [...detail.content.cover_letter.paragraphs];
+  const latest = (await timeline(page)).revisions[0];
+  const base = (await (await page.request.get(`${API}/revisions/${latest.id}/content`)).json()).content;
+  const paragraphs: string[] = [...base.cover_letter.paragraphs];
   paragraphs[3] = paragraphs[3].replace('I would welcome', 'I would gladly welcome');
   expect(paragraphs[3]).not.toBe(detail.content.cover_letter.paragraphs[3]);
   const made = await page.request.post(`${API}/render/revisions`, { headers: WRITE, data: { edits: { cover_letter: { paragraphs } } } });
   expect(made.status(), await made.text()).toBe(201);
+  expect((await made.json()).parent).toBe(latest.id); // built on the newest version without naming it
 
   await openLatest(page);
   await page.getByRole('tab', { name: 'Cover letter' }).click();
-  await expect(page.locator('#doc-panel-letter [data-revision-banner="revision"]')).toContainText('Showing the cover letter of revision');
+  await expect(page.locator('#doc-panel-letter [data-revision-banner="revision"]')).toContainText('The cover letter is from version');
   await expect(page.locator('.letter-leaf')).toContainText('I would gladly welcome');
   await page.locator('#doc-panel-letter [data-revision-banner="revision"]').getByRole('button', { name: 'Show the original draft' }).click();
   await expect(page.locator('.letter-leaf')).not.toContainText('I would gladly welcome');
 });
 
-test('using a suggestion in the CV saves a revision that the workspace then shows, with copies in Revisions', async ({ page }) => {
+test('using a suggestion in the CV saves a version built on the latest, which the workspace then shows', async ({ page }) => {
   await open(page);
-  const before = (await timeline(page)).revisions.length;
+  const before = (await timeline(page)).revisions;
   const card = page.locator('article.claim[data-number="2"]');
   await card.focus();
   await page.keyboard.press('a');
@@ -410,15 +428,98 @@ test('using a suggestion in the CV saves a revision that the workspace then show
   await expect(card).toHaveAttribute('data-phase', 'incv', { timeout: 90_000 });
 
   const after = await timeline(page);
-  expect(after.revisions).toHaveLength(before + 1);
-  expect(after.revisions[0]).toMatchObject({ kind: 'claim', label: 'with-S2', number: before + 1 });
+  expect(after.revisions).toHaveLength(before.length + 1);
+  expect(after.revisions[0]).toMatchObject({ kind: 'claim', label: 'with-S2', number: before.length + 1, parent: before[0].id, parent_number: before[0].number });
   const names = after.revisions[0].files;
   expect(names).toHaveLength(3);
   expect(names.filter((f) => /_rev\d\d_with-S2\.(pdf|docx|txt)$/.test(f))).toHaveLength(3);
-  // The same session now shows the new revision, and a reload still does.
-  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`Showing revision ${before + 1} (latest, with S2)`);
+  // The addition carries the earlier versions' changes: the edited letter paragraph is still in it.
+  const wording = (await (await page.request.get(`${API}/revisions/${after.revisions[0].id}/content`)).json()).content;
+  const earlier = (await (await page.request.get(`${API}/revisions/${before[0].id}/content`)).json()).content;
+  expect(wording.cover_letter).toEqual(earlier.cover_letter);
+  // The same session now shows the new version, and a reload still does.
+  const banner = page.locator('[data-revision-banner="revision"]');
+  await expect(banner).toContainText(`You are on version ${before.length + 1} (the latest, with S2)`);
   await expect(page.locator('.pages')).toContainText('inclusion and exclusion criteria');
   await page.reload();
-  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`Showing revision ${before + 1} (latest, with S2)`);
+  await expect(banner).toContainText(`You are on version ${before.length + 1} (the latest, with S2)`);
   await expect(page.locator('.pages')).toContainText('inclusion and exclusion criteria');
+});
+
+test('an older version is read-only; starting a revision from it forks the chain and the new version becomes the latest', async ({ page }) => {
+  const before = (await timeline(page)).revisions;
+  expect(before.length).toBeGreaterThanOrEqual(3);
+  const older = before[2];
+  await openLatest(page);
+  await page.locator(`[data-versions] [data-version="${older.number}"] [data-act="preview"]`).click();
+  await page.getByRole('button', { name: 'Sheet', exact: true }).click();
+  const banner = page.locator('[data-revision-banner="revision"]');
+  await expect(banner).toHaveAttribute('data-mode', 'older');
+  await expect(banner).toContainText(`You are viewing version ${older.number}`);
+  await expect(banner).toContainText('It is read-only.');
+  await expect(bullets(page)).toHaveCount(0);
+  await expect(page.locator('[data-act="rerender"]')).toBeDisabled();
+
+  await banner.getByRole('button', { name: 'Start a revision from this version' }).click();
+  await expect(banner).toHaveAttribute('data-mode', 'branch');
+  await expect(banner).toContainText(`You are editing version ${older.number}`);
+  await expect(banner).toContainText(`saving makes version ${before.length + 1}, built on version ${older.number}`);
+  await expect(bullets(page).first()).toBeVisible();
+  const first = bullets(page).first();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Documented the models from version three so that analysts can reuse them.');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-act="rerender"]').click();
+  await expect(page.locator('[data-render-result="saved"]')).toBeVisible({ timeout: 90_000 });
+
+  const after = (await timeline(page)).revisions;
+  expect(after).toHaveLength(before.length + 1);
+  expect(after[0]).toMatchObject({ number: before.length + 1, parent: older.id, parent_number: older.number, kind: 'render' });
+  expect(after.slice(1).map((r) => r.id)).toEqual(before.map((r) => r.id)); // nothing was removed or changed
+  await expect(banner).toHaveAttribute('data-mode', 'latest');
+  await expect(banner).toContainText(`You are on version ${before.length + 1} (the latest, edited), saved`);
+  await expect(banner).toContainText(`built on version ${older.number}`);
+  // The list shows what it was built on, newest first.
+  await expect(page.locator(`[data-versions] [data-version="${before.length + 1}"]`)).toContainText(`built on version ${older.number}`);
+});
+
+test('Restore saves a copy of an older version as the new latest version and removes nothing', async ({ page }) => {
+  const before = (await timeline(page)).revisions;
+  const older = before[before.length - 1];
+  await openLatest(page);
+  const row = page.locator(`[data-versions] [data-version="${older.number}"]`);
+  await row.getByRole('button', { name: `Restore Version ${older.number}` }).click();
+  await expect(page.locator('[data-version-notice="ok"]')).toContainText(`Restored version ${older.number} as version ${before.length + 1}, now the latest. Nothing was removed.`, { timeout: 60_000 });
+
+  const after = (await timeline(page)).revisions;
+  expect(after).toHaveLength(before.length + 1);
+  expect(after[0]).toMatchObject({ kind: 'restore', label: 'restored', parent: older.id, parent_number: older.number, summary: `Restored version ${older.number}` });
+  expect(after.slice(1).map((r) => r.id)).toEqual(before.map((r) => r.id));
+  expect(after[0].files.some((f) => new RegExp(`_rev${String(after[0].number).padStart(2, '0')}_restored\\.pdf$`).test(f))).toBe(true);
+  await expect(page.locator('[data-revision-banner="revision"]')).toContainText(`You are on version ${before.length + 1} (the latest, restored)`);
+  // The restored copy holds the restored text.
+  const restored = (await (await page.request.get(`${API}/revisions/${after[0].id}/content`)).json()).content;
+  const source = (await (await page.request.get(`${API}/revisions/${older.id}/content`)).json()).content;
+  expect(restored).toEqual(source);
+});
+
+test('"Open the Revisions folder" asks the local server to show the folder (stubbed here: no window is opened)', async ({ page }) => {
+  const posts: { header: string | undefined }[] = [];
+  await page.route('**/revisions/open-folder', (route) => {
+    posts.push({ header: route.request().headers()['x-cv-tailor'] });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ folder: 'Revisions' }) });
+  });
+  await openLatest(page);
+  await page.getByRole('button', { name: 'Open the Revisions folder' }).click();
+  await expect(page.locator('#claims-live')).toHaveText('Opened the Revisions folder.');
+  expect(posts).toEqual([{ header: '1' }]);
+
+  // A failure is said in plain words, and nothing else changes.
+  await page.unroute('**/revisions/open-folder');
+  await page.route('**/revisions/open-folder', (route) =>
+    route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: { code: 'invalid_request', message: 'The Revisions folder could not be opened on this computer.', problems: [] } }) }));
+  await page.getByRole('button', { name: 'Open the Revisions folder' }).click();
+  await expect(page.locator('[data-version-notice="error"]')).toHaveText('The Revisions folder did not open. The Revisions folder could not be opened on this computer.');
 });

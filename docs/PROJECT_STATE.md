@@ -99,10 +99,15 @@
   - **CV-only fallback:** when the letter fails its checks three times after a valid CV, the run keeps and renders the CV, saves the application as **CV only** (`cover_letter: null`, `cover_letter_error` in the manifest) and does not cache it. The Letter tab offers a paid letter-only draft (`POST {a}/cover-letter`, `cvtailor letter draft <job_id>`), from the saved posting and profile snapshot; its calls are recorded as `cover_letter_draft` in `paid_calls.jsonl`. Re-rendering and `applications check` say the letter is missing.
   - **Verified:** the owner's real retest of the same posting produced both documents.
 - **Revisions, layout and test speed (2026-11-30, `refactor/architecture-v2`, CI green on all three OSes at 43e65e9).**
-  - Every saved revision is also copied, flat and numbered, into `<application>/Revisions/` (`…_rev01_with-S1.pdf`, `…_rev02_edited.pdf`); existing ones are backfilled when listed. The workspace opens on the latest revision (sheet, PDF, Word, letter), with a banner and a switch to the original. A shown revision is read-only.
+  - Every saved revision is also copied, flat and numbered, into `<application>/Revisions/` (`…_rev01_with-S1.pdf`, `…_rev02_edited.pdf`); existing ones are backfilled when listed. The workspace opens on the latest revision (sheet, PDF, Word, letter), with a banner and a switch to the original. (Superseded below: the latest version is now editable.)
   - The workspace columns no longer overlap at 90% zoom on a MacBook (about 1680px); a browser test sweeps widths.
   - Tests: `python scripts/test.py quick|changed|full|web` (pytest-xdist); the full Python suite takes about 1 minute locally. CI runs once per change, caches pip, Chromium and Ubuntu's TeX Live, and runs pytest in parallel. See [Testing](TESTING.md).
-  - **Follow-ups:** revisions are not cumulative (a claim revision and an edit each start from the original); no "open the Revisions folder" button; Playwright has no retries, so slow Windows runners need explicit waits.
+  - **Follow-ups:** Playwright has no retries, so slow Windows runners need explicit waits.
+- **Cumulative revisions (2026-11-30, branch `wp-cumulative-revisions`, from `refactor/architecture-v2` at f819ada; [ADR 0032](DECISIONS/0032-cumulative-revisions.md), proposed).**
+  - One revision chain. An approved addition, an edit and re-render and a restore all build on the newest version by default and carry its changes. Each records `parent`, `kind` and a `summary`. A revision can also be built on any older version (or the original draft), which forks the history; the new revision becomes the latest.
+  - The workspace opens on and edits the latest version. Its banner says which version is shown and what it was built on. An older version is read-only, with **Restore** (a new copy, nothing removed) and **Start a revision from this version**. **Saved versions** lists the chain newest first ("built on version N"). **Open the Revisions folder** shows the folder in Finder or Explorer.
+  - Numbers are creation order and match the `revNN` copies in `Revisions/`. Saved applications keep loading: the chain is derived when revisions are listed, and no file is rewritten.
+  - **Not yet done:** merging branches, deleting or naming a version; an addition saved from the web UI renders the CV only, so the letter files of that version appear after the next edit.
 
 ## Verification
 

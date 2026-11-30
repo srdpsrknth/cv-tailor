@@ -105,7 +105,7 @@
     <div class="cv-label" data-anchor={b.anchor}>{b.text}{@render markList(marksAt(b.anchor))}</div>
   {:else if b.kind === 'bullet'}
     {#if live && edit && b.edit}
-      <EditableItem session={edit} key={b.edit.key} text={b.text} original={b.edit.original}>{b.text}{@render markList(solidFor(b.claim))}</EditableItem>
+      <EditableItem session={edit} key={b.edit.key} text={b.text} original={b.edit.original} cls={b.claim !== undefined ? 'cv-b rev' : 'cv-b'}>{b.text}{@render markList(solidFor(b.claim))}</EditableItem>
     {:else}
       <div class="cv-b" class:rev={b.claim !== undefined}>{b.text}{@render markList(solidFor(b.claim))}</div>
     {/if}

@@ -125,16 +125,18 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | POST | `{a}/claims/{n}/undo` | `undo_claim` | Body `{backup, force}`. Restores the profile backup written when `n` was accepted. 409 `profile_changed` when the profile was edited since (or the app cannot tell); resend with `force: true` only after the user confirmed. See below |
 | POST | `{a}/claims/{n}/restore` | `restore_claims` | "Un-dismiss": a rejected suggestion becomes pending again. Returns `{restored: [n]}` (empty if it was not rejected) |
 | POST | `{a}/claims/{n}/draft` | `draft_claim` | **Paid**; a preview only. Its cost is appended to the application's `paid_calls.jsonl` as soon as the provider answers (WP12) |
-| GET | `{a}/claims/{n}/cv-options` | `claim_cv_options` | `{source_id, entries}` |
-| POST | `{a}/claims/{n}/cv-revisions` | `save_claim_cv_revision` | 409 if `source_id` is stale |
+| GET | `{a}/claims/{n}/cv-options` | `claim_cv_options` | `{source_id, entries}` for the version the addition would build on; `?base_revision=` |
+| POST | `{a}/claims/{n}/cv-revisions` | `save_claim_cv_revision` | 409 if `source_id` is stale. Optional `base_revision` (see "Revision chain" below) |
 | GET | `{a}/claim-revisions` | `claim_cv_revisions`, `claim_cv_formats` | |
 | GET | `{a}/claim-revisions/{rev}/artifacts/{label}` | `claim_cv_artifact` | `label` is PDF, Word or Text |
 | GET | `{a}/render/limits` | `render_limits` | Bullet character limit, CV page target, letter paragraph and word targets, and the density presets (`auto`, `comfortable`, `standard`, `compact`) |
-| GET | `{a}/render/source-id` | `render_source_id` | `?base_revision=` |
-| POST | `{a}/render/revisions` | `render_revision` | Edits and preset; 409 if `expected_source_id` is stale; 422 on a validation failure |
+| GET | `{a}/render/source-id` | `render_source_id` | `?base_revision=`: the id of the version an edit would start from (default: the latest) |
+| POST | `{a}/render/revisions` | `render_revision` | Edits and preset, built on `base_revision` (default: the latest version); 409 if `expected_source_id` is stale; 422 on a validation failure |
 | GET | `{a}/render/revisions` | `render_revisions` | |
 | GET | `{a}/render/revisions/{rev}/artifacts/{name}` | `render_revision_artifact` | |
-| GET | `{a}/revisions` | `revision_timeline` | Claim and render revisions together, newest first (`number` 1 = oldest, `kind`, `label`, `pages`, `saved_at`, `files` in the `Revisions/` folder). Copies any revision missing from `Revisions/` first |
+| GET | `{a}/revisions` | `revision_timeline` | The revision chain, newest first: `number` (1 = oldest, creation order), `kind` (`claim`, `render` or `restore`), `label`, `summary`, `parent` and `parent_number` (the version it was built on; null is the original draft), `layout_preset`, `pages`, `saved_at`, `files` in the `Revisions/` folder. Copies any revision missing from `Revisions/` first. Records saved before the chain existed are read as a chain; none is rewritten |
+| POST | `{a}/revisions/{version}/restore` | `restore_revision` | `version` is a revision id or `original`. Saves a copy as a new latest revision (201, `{revision}`). Nothing is changed or deleted. 400 for an unknown version |
+| POST | `{a}/revisions/open-folder` | `open_revisions_folder` | Shows the application's `Revisions/` folder in Finder, Explorer or the desktop file manager. Local only: the folder is the one the server resolves, never a path from the request. 400 with a sentence when there is no folder yet or the file manager cannot start |
 | GET | `{a}/revisions/{rev}/content` | `revision_content` | The `content` and profile `snapshot` a revision was rendered from |
 | POST | `/api/v2/diff` | `diff_words` | Plain-text segments |
 | POST | `{a}/layout-preview` | `preview_saved_cv_layout`, `layout_comparison_rows` | Writes nothing; the preview is held in memory |
@@ -165,6 +167,15 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
   - Each accept now records the SHA-256 of the profile it wrote. If the profile differs, or an older accept recorded none, the route answers 409 `profile_changed`; the UI asks, then sends `force: true`.
   - Restoring a backup also removes every addition made after it, so every suggestion of that application accepted in the same write or later goes back to pending (`reverted`). Additions accepted from other applications are not visible here; the safety backup keeps them.
 - **`lines_spare`** is a new field of each CV PDF's quality report (`document_quality[<pdf>]`, with `?include_quality=true`): whole body lines of the measured leading left on the last page, or `null` when the PDF has no layout data or is over its page limit. `web/src/lib/sheetfit.ts` reads it and converts nothing.
+
+## Revision chain ([ADR 0032](DECISIONS/0032-cumulative-revisions.md))
+
+- An application's versions are the original draft and every revision, in one chain. Each revision records `parent` (the revision it was built on, or null for the original draft), `kind` and `summary` in its own `revision.json`.
+- `base_revision` is accepted by `cv-options`, `cv-revisions`, `render/source-id` and `render/revisions`. Null (the default) is the newest version, so a new revision carries every earlier change. `"original"` is the original draft. A revision id builds on that older version, which forks the history. Any other value is a 400.
+- The source id a client sends back (`source_id`, `expected_source_id`) is the id of the base version's content. A save is refused with 409 if that content changed, including when a newer revision became the default base in the meantime.
+- Revision numbers are creation order across all kinds. They are also the `revNN` in `Revisions/`.
+- Records saved before the chain have no `parent`. It is derived when they are listed: a render revision's recorded `base_revision`; a claim revision's newest earlier claim revision; the original draft when a parent no longer exists. No file is rewritten.
+- A restore (`POST {a}/revisions/{version}/restore`) is stored in `source/render_revisions/` with `kind: "restore"` and `restored_from`. A revision's documents are copied byte for byte, a claim revision's `cv.*` files under the application's own names. The original draft is re-rendered from its saved text.
 
 ### New application helpers (WP6, `backend/api_v2/routes_newapp.py`)
 

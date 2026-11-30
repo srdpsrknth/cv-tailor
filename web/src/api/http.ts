@@ -181,8 +181,9 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     async undoClaim(profileId, jobId, number, backup, force = false) {
       await edit.undoClaimRequest(profileId, jobId, number, backup, force);
     },
-    claimCvOptions(profileId, jobId, number) {
-      return request<ClaimCvOptions>('GET', `${app(profileId, jobId)}/claims/${number}/cv-options`);
+    claimCvOptions(profileId, jobId, number, baseRevision = null) {
+      const query = baseRevision ? `?base_revision=${enc(baseRevision)}` : '';
+      return request<ClaimCvOptions>('GET', `${app(profileId, jobId)}/claims/${number}/cv-options${query}`);
     },
     async saveClaimCvRevision(profileId, jobId, number, body) {
       const result = await request<RevisionId>('POST', `${app(profileId, jobId)}/claims/${number}/cv-revisions`, body);
@@ -193,6 +194,12 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     },
     revisionTimeline(profileId, jobId) {
       return request<RevisionTimeline>('GET', `${app(profileId, jobId)}/revisions`);
+    },
+    async restoreRevision(profileId, jobId, version) {
+      return (await request<RevisionId>('POST', `${app(profileId, jobId)}/revisions/${enc(version)}/restore`)).revision;
+    },
+    async openRevisionsFolder(profileId, jobId) {
+      await request('POST', `${app(profileId, jobId)}/revisions/open-folder`);
     },
     revisionContent(profileId, jobId, revision) {
       return request<RevisionContent>('GET', `${app(profileId, jobId)}/revisions/${enc(revision)}/content`);
