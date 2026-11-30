@@ -649,30 +649,82 @@ the stored result and costs nothing — useful to know if you re-run by accident
 
 ## Finding jobs to apply to
 
-The tool can search public job boards for you. This is **free** — no API key and no
-AI call.
+CLI job search reads configured public job boards. It is **free** and uses no AI or
+API key. Source and saved-search commands work offline. Put the global
+`--profile-id` before `jobs`.
+
+### Configure sources
+
+Each profile starts with an empty list. Add the public boards you want to search,
+then use the source IDs returned by `list` to select or remove entries. This example
+uses the synthetic profile ID `sample-analyst` and an illustrative board token.
 
 ```bash
-# See which sources are available and what each can do
-python cvtailor.py jobs sources
-
-# Search
-python cvtailor.py --profile-id sample-analyst jobs search \
-    --keywords "data engineer" --country DE --limit 10
+python cvtailor.py --profile-id sample-analyst jobs sources list
+python cvtailor.py --profile-id sample-analyst jobs sources add greenhouse example-board --company "Example Company"
+python cvtailor.py --profile-id sample-analyst jobs sources validate
 ```
 
-Each result shows **why** it matched ("title matches data engineer", "description
-names dbt") and flags anything needing a check before applying. Add `--json` for
-machine-readable output.
+To remove that example later, run
+`python cvtailor.py --profile-id sample-analyst jobs sources remove greenhouse:example-board`.
 
-Sources currently wired: softgarden, Personio, Lever/Greenhouse/Ashby boards, and
-Arbeitnow. Some need configuration:
+Keep the source list in the private store under `profiles/<id>/job_sources.yaml`.
+To bring over a private legacy board list, use one entry per line in the existing
+formats `ats:lever:token:Company`, `ats:greenhouse:token`, `ats:ashby:token`,
+`personio:tenant` or `softgarden:tenant`. Blank lines and lines beginning with `#`
+are ignored. Review the preview and fix any reported line errors before applying.
 
 ```bash
-# Read a specific employer's board (repeatable)
-python cvtailor.py --profile-id sample-analyst jobs search \
-    --ats lever:somecompany:"Some Company" --only ats
+python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boards.txt"
+python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boards.txt" --apply
 ```
+
+The current CLI fetches configured softgarden, German Personio, Greenhouse, global
+Lever and Arbeitnow sources. It reports other selected entries as unavailable.
+The redesigned search engine and remaining connectors are planned for WP3 and WP4.
+Workday link entries use `jobs sources add workday_link SLUG --company NAME --careers-url URL`.
+A listing entry uses `jobs sources add workday_cxs TENANT --instance INSTANCE --site SITE --opt-in`.
+The opt-in records your preference. Listing access also requires approval for the
+specific tenant and site, and the current engine makes no Workday requests.
+
+### Search and save a search
+
+Set a source you want to query before running these examples. Leaving off
+`--source` when creating a saved search uses all enabled sources. You can repeat
+`--source` to choose several configured IDs, or use `--all-sources` when updating
+to restore selection of all enabled sources. Definitions are saved in the private
+profile folder. Use `list` to find the saved search ID and see any removed sources
+it still references.
+
+```bash
+python cvtailor.py --profile-id sample-analyst jobs search --keywords "data engineer" --country DE --limit 10
+python cvtailor.py --profile-id sample-analyst jobs saved add "Data engineering" --id data-engineering --keywords "data engineer" --country DE
+python cvtailor.py --profile-id sample-analyst jobs saved list
+python cvtailor.py --profile-id sample-analyst jobs saved update data-engineering --name "Data engineering in Germany" --limit 15
+python cvtailor.py --profile-id sample-analyst jobs search --saved-search data-engineering
+python cvtailor.py --profile-id sample-analyst jobs saved remove data-engineering
+```
+
+Explicit search flags override saved values, which otherwise inherit the profile's
+defaults. For now, saved searches can run with keywords, country, city, remote mode
+and limit. Posting-language, seniority and eligibility visibility options can be
+stored for the redesigned engine. Running a saved search that explicitly sets
+these newer filters returns an error. The current matcher reports matching reasons
+and eligibility checks. Global pagination and the redesigned matching logic are
+planned for WP3. Put `--json` before `jobs` for machine-readable output.
+
+For a one-off search, `jobs search --profile FILE` reads a standalone profile
+without using the profile's stored sources or saved searches. Supply the board
+overrides for that run. Use the store profile ID for source and saved-search
+management.
+
+```bash
+python cvtailor.py jobs search --profile "/path/to/profile.yaml" \
+    --ats "greenhouse:example-board:Example Company" --only ats --keywords "data engineer"
+```
+
+The web **Jobs** screen still uses its existing search workflow. Profile source
+management and saved searches in the web interface are planned for WP7.
 
 ---
 
