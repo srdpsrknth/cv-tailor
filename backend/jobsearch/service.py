@@ -131,11 +131,12 @@ class SearchSnapshot:
 
     @classmethod
     def of(cls, boards: Sequence[BoardOutcome], fetched_at: datetime) -> "SearchSnapshot":
-        digest = hashlib.sha256(fetched_at.isoformat().encode("utf-8"))
+        """The id depends on content only, so a cached rerun keeps cursors valid."""
+        digest = hashlib.sha256()
         for outcome in boards:
-            digest.update(f"\x1e{outcome.status.source_id}\x1f{outcome.status.state.value}".encode())
+            digest.update(f"\x1e{outcome.status.source_id}".encode("utf-8"))
             for job in outcome.jobs:
-                digest.update(f"\x1f{job.key}".encode("utf-8"))
+                digest.update(f"\x1f{job.key}\x1d{job.title}".encode("utf-8"))
         return cls(id=digest.hexdigest()[:16], fetched_at=fetched_at, boards=tuple(boards))
 
 
@@ -429,7 +430,6 @@ def search_profile(
     """
     from jobsearch.config import load_sources
     from jobsearch.saved import load_saved_searches
-    from jobsearch.storage import profile_document_path
     from services.profile_store import ProfileStore
 
     store = store if isinstance(store, ProfileStore) or store is None else ProfileStore.at(store)
@@ -448,8 +448,16 @@ def search_profile(
     explicit = {name: kwargs.pop(name) for name in list(kwargs) if name in request_fields}
     request = resolve_request(defaults=profile.job_search, saved=saved, **explicit)
     if kwargs.get("cache") is None:
-        clock = kwargs.get("clock") or SystemClock()
-        policy = kwargs.get("policy") or FetchPolicy()
-        directory = profile_document_path(profile_id, FEED_CACHE_DIRNAME, store=store)
-        kwargs["cache"] = FeedCache(directory, ttl=policy.cache_ttl, clock=clock)
+        kwargs["cache"] = profile_feed_cache(profile_id, store, kwargs.get("policy"),
+                                             kwargs.get("clock"))
     return search(request, profile=profile, sources=config.sources, **kwargs)
+
+
+def profile_feed_cache(profile_id: str, store, policy: Optional[FetchPolicy] = None,
+                       clock=None) -> FeedCache:
+    """The profile's private, ten-minute feed cache (R5)."""
+    from jobsearch.storage import profile_document_path
+
+    policy = policy or FetchPolicy()
+    directory = profile_document_path(profile_id, FEED_CACHE_DIRNAME, store=store)
+    return FeedCache(directory, ttl=policy.cache_ttl, clock=clock or SystemClock())

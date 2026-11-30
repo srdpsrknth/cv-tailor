@@ -67,6 +67,12 @@ def test_r1_r21_source_commands_preview_then_import_and_remove(job_store, capsys
     assert [row["id"] for row in json.loads(capsys.readouterr().out)["sources"]] == ["personio:sample-team"]
 
 
+def _fake_search(monkeypatch):
+    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
+    monkeypatch.setattr("jobsearch.service.search", fake)
+    return fake
+
+
 def test_r15_r21_saved_search_cli_applies_defaults_and_explicit_overrides(job_store, capsys, monkeypatch):
     assert run_cli(job_store, "sources", "add", "lever", "sample-board") == 0
     assert run_cli(job_store, "saved", "add", "Analytics", "--id", "sample-search",
@@ -75,16 +81,14 @@ def test_r15_r21_saved_search_cli_applies_defaults_and_explicit_overrides(job_st
     assert run_cli(job_store, "saved", "update", "sample-search", "--limit", "5") == 0
     capsys.readouterr()
 
-    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
-    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    fake = _fake_search(monkeypatch)
     assert run_cli(job_store, "search", "--saved-search", "sample-search",
                    "--city", "", "--no-remote") == 0
-    sources, _, query = fake.call_args.args
-    assert [source.name for source in sources] == ["ats"]
-    assert fake.call_args.kwargs["store_root"] is None
-    assert (query.keywords, query.country, query.city, query.remote, query.limit) == (
-        "analytics", "DE", None, None, 5,
-    )
+    request = fake.call_args.args[0]
+    assert [entry.source_id for entry in fake.call_args.kwargs["sources"]] == ["lever:sample-board"]
+    assert fake.call_args.kwargs["cache"].directory.parent == job_store / "profiles" / "sample"
+    assert (request.query, request.country, request.city, request.remote_only, request.limit,
+            request.saved_search_id) == ("analytics", "DE", "", False, 5, "sample-search")
 
     assert run_cli(job_store, "sources", "remove", "lever:sample-board") == 0
     capsys.readouterr()
@@ -102,24 +106,44 @@ def test_r15_r21_saved_search_cli_applies_defaults_and_explicit_overrides(job_st
     assert fake.call_count == 2
 
 
+def test_r15_r21_saved_filters_the_old_engine_refused_now_apply(job_store, capsys, monkeypatch):
+    """english_only, uncertainty switches, show_ineligible and seniority (WP3)."""
+    store = ProfileStore.at(job_store)
+    search = SavedSearch(id="strict", name="Strict", query="title:analyst", filters={
+        "english_only": True, "include_uncertain_locations": False,
+        "include_uncertain_eligibility": False, "show_ineligible": True,
+        "seniority": ["junior", "mid"]})
+    save_saved_searches("sample", SavedSearches(searches=[search]), expected_revision=None, store=store)
+    fake = _fake_search(monkeypatch)
+    assert run_cli(job_store, "search", "--saved-search", "strict", "--seniority", "senior") == 0
+    request = fake.call_args.args[0]
+    assert (request.query, request.english_only, request.include_uncertain_locations,
+            request.include_uncertain_eligibility, request.show_ineligible, request.seniority) == (
+        "title:analyst", True, False, False, True, ("senior",))
+
+
 def test_r21_profile_file_search_uses_local_yaml_without_store_state(job_store, monkeypatch):
     standalone = job_store / "standalone.yaml"
     standalone.write_bytes(PROFILE_FIXTURE.read_bytes())
-    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
-    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    fake = _fake_search(monkeypatch)
 
     assert run_cli(job_store, "search", "--profile", str(standalone), "--ats", "lever:sample-board") == 0
-    assert fake.call_args.kwargs["profile_id"] is None
-    assert fake.call_args.kwargs["store_root"] is None
-    assert [source.name for source in fake.call_args.args[0]] == ["ats"]
+    assert fake.call_args.kwargs["cache"] is None
+    assert [entry.source_id for entry in fake.call_args.kwargs["sources"]] == ["lever:sample-board"]
     assert not (job_store / "profiles" / "sample" / "job_sources.yaml").exists()
 
 
 def test_r1_empty_config_does_not_inject_sample_boards(job_store, monkeypatch):
-    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
-    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    fake = _fake_search(monkeypatch)
     assert run_cli(job_store, "search") == 0
-    assert fake.call_args.args[0] == []
+    assert fake.call_args.kwargs["sources"] == ()
+
+
+def test_r13_r21_a_malformed_query_fails_before_any_fetch(job_store, capsys, monkeypatch):
+    assert run_cli(job_store, "sources", "add", "lever", "sample-board") == 0
+    capsys.readouterr()
+    assert run_cli(job_store, "search", "--keywords", 'data "engineer') == 2
+    assert "quote" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("document", ["searches: []\n", "version: true\nsearches: []\n", "version: 1\n"])

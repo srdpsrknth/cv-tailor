@@ -210,15 +210,32 @@ def build_parser() -> argparse.ArgumentParser:
     job_search.add_argument("--profile", dest="profile_path", default=argparse.SUPPRESS,
                             help="Use a standalone profile YAML for this search.")
     job_search.add_argument("--saved-search", metavar="ID", help="Use a stored search.")
-    job_search.add_argument("--keywords", help="Words to look for in title and description.")
+    job_search.add_argument("--keywords", help="Query: words, \"phrases\", OR, -exclude, title:word.")
+    job_search.add_argument("--title-only", action=argparse.BooleanOptionalAction, default=None,
+                            help="Match the query against titles only.")
     job_search.add_argument("--country", help="Country code or name, e.g. DE or Germany.")
     job_search.add_argument("--city", help="City to prefer and filter on.")
     job_search.add_argument("--remote", action=argparse.BooleanOptionalAction,
                             help="Use --remote for remote only or --no-remote for any work mode.")
+    job_search.add_argument("--english-only", action=argparse.BooleanOptionalAction, default=None,
+                            help="Only postings detected as written in English.")
+    job_search.add_argument("--seniority", action="append",
+                            choices=("intern", "werkstudent", "thesis", "entry", "junior",
+                                     "mid", "senior", "lead"),
+                            help="Keep postings at this level or with no stated level (repeatable).")
+    job_search.add_argument("--include-uncertain-locations", action=argparse.BooleanOptionalAction,
+                            default=None, help="Include postings with an unknown or inferred country.")
+    job_search.add_argument("--include-uncertain-eligibility", action=argparse.BooleanOptionalAction,
+                            default=None, help="Include postings whose eligibility needs a check.")
+    job_search.add_argument("--show-ineligible", action=argparse.BooleanOptionalAction, default=None,
+                            help="Also show postings you are not eligible for.")
     job_search.add_argument("--limit", type=int,
-                            help="Maximum jobs to show (default 10).")
-    job_search.add_argument("--max-requests", type=int, default=60,
-                            help="Network request ceiling for this run (default 60).")
+                            help="Results per page (default 10).")
+    job_search.add_argument("--cursor", help="Show the next page of an earlier search.")
+    job_search.add_argument("--refresh", action="store_true", default=None,
+                            help="Bypass the ten-minute feed cache.")
+    job_search.add_argument("--max-requests", type=int,
+                            help="Network request ceiling for this run (default 30).")
     job_search.add_argument("--only", dest="only_source", action="append",
                             metavar="<source>",
                             help="Limit to one source (repeatable). See `jobs sources`.")

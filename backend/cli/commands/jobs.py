@@ -71,42 +71,6 @@ def _source_selection(args, entries, *, standalone=False):
     return SourceConfig(sources=entries).sources
 
 
-def _legacy_sources(entries, args):
-    """Adapt compatible configured sources while WP3/WP4 replace this engine."""
-    from services.job_connectors import ArbeitnowSource, AtsBoard, AtsSource, PersonioSource, SoftgardenSource
-    from services.job_http import JobHttpClient
-
-    request_budget = getattr(args, "max_requests", None)
-    if request_budget is None:
-        request_budget = 60
-    if request_budget < 1:
-        raise CliError("--max-requests must be at least 1.", EXIT_USAGE)
-    client = JobHttpClient(request_budget=request_budget, min_interval=0.5)
-    tenants = {"softgarden": [], "personio": []}
-    boards = []
-    sources = []
-    unavailable = []
-    for entry in entries:
-        if entry.family == "arbeitnow":
-            sources.append(ArbeitnowSource(client=client))
-        elif entry.family == "softgarden" or (entry.family == "personio" and entry.region == "de"):
-            tenants[entry.family].append(entry.tenant)
-        elif entry.family == "greenhouse" or (entry.family == "lever" and entry.region == "global"):
-            boards.append(AtsBoard(platform=entry.family, token=entry.token, company=entry.company or ""))
-        else:
-            unavailable.append(entry.source_id)
-    if tenants["softgarden"]:
-        sources.append(SoftgardenSource(tenants["softgarden"], client=client))
-    if tenants["personio"]:
-        sources.append(PersonioSource(
-            tenants["personio"], client=client,
-            tenant_url_builder=lambda tenant, pid: f"https://{tenant}.jobs.personio.de/job/{pid}",
-        ))
-    if boards:
-        sources.append(AtsSource(boards, client=client))
-    return sources, unavailable
-
-
 def list_sources(args, console: Console, config) -> int:
     """Show which sources are available and what each can do."""
     from services.job_connectors import ArbeitnowSource, AtsSource, PersonioSource, SoftgardenSource
@@ -148,14 +112,22 @@ def list_sources(args, console: Console, config) -> int:
     return EXIT_OK
 
 
-def search(args, console: Console, config) -> int:
-    """Run a search, deduplicate, rank, and report the outcome."""
-    from models.job import SearchQuery
-    from models.profile import JobSearchDefaults
-    from services.job_match import MatchPreferences
-    from services.job_search import search_jobs, summarise
+def _request_budget(args) -> int | None:
+    budget = getattr(args, "max_requests", None)
+    if budget is not None and budget < 1:
+        raise CliError("--max-requests must be at least 1.", EXIT_USAGE)
+    return budget
 
+
+def search(args, console: Console, config) -> int:
+    """Run one search through the shared job-search service (R6, R21)."""
+    from dataclasses import replace
+
+    from jobsearch import service
     from jobsearch.config import load_sources
+    from jobsearch.fetch import FetchPolicy
+    from jobsearch.query import QueryError
+    from jobsearch.rank import CursorError
     from jobsearch.saved import load_saved_searches
 
     standalone = bool(getattr(args, "profile_path", None))
@@ -164,7 +136,12 @@ def search(args, console: Console, config) -> int:
                            ("only_source", "ats", "personio_tenant", "softgarden_tenant"))
     if standalone and saved_id:
         raise CliError("A saved search requires --profile-id.", EXIT_USAGE)
+    limit = getattr(args, "limit", None)
+    if limit is not None and limit < 1:
+        raise CliError("--limit must be at least 1.", EXIT_USAGE)
+    budget = _request_budget(args)
     profile_id = None if standalone else resolve_profile_id(config, getattr(args, "profile_id", None))
+    definition = None
     try:
         if standalone:
             profile = config.load_profile()
@@ -184,100 +161,94 @@ def search(args, console: Console, config) -> int:
         raise CliError(str(error), EXIT_FAILED,
                        hint="Check the profile, sources and saved searches.") from error
 
-    defaults = profile.job_search or JobSearchDefaults()
-    search_defaults = defaults.model_dump()
-    if saved_id:
-        filters = definition.filters.model_dump(exclude_none=True)
-        unsupported = filters.keys() - {"country", "city", "remote_only", "limit"}
-        if unsupported:
-            raise CliError(
-                f"The current search engine cannot apply these saved filters: {', '.join(sorted(unsupported))}.",
-                EXIT_USAGE,
-            )
-        search_defaults.update(filters)
-        if definition.query is not None:
-            search_defaults["keywords"] = definition.query
-    fields = {
-        name: getattr(args, name) if getattr(args, name, None) is not None else search_defaults[name]
-        for name in ("keywords", "country", "city")
-    }
     remote = getattr(args, "remote", None)
-    if remote is None:
-        remote = search_defaults["remote_only"]
-    limit = getattr(args, "limit", None)
-    if limit is None:
-        limit = search_defaults.get("limit", 10)
-    if limit < 1:
-        raise CliError("--limit must be at least 1.", EXIT_USAGE)
-    query = SearchQuery(
-        **{name: value.strip() or None for name, value in fields.items()},
-        remote=True if remote else None,
-        limit=limit,
-    )
-    if fields["country"].strip() and query.country is None:
-        raise CliError("Unknown search country. Supply a supported country name or code.", EXIT_USAGE)
-
-    preferences = MatchPreferences.from_profile(
-        profile, keywords=tuple((query.keywords or "").split()),
-    )
+    try:
+        request = service.resolve_request(
+            defaults=profile.job_search, saved=definition,
+            query=getattr(args, "keywords", None),
+            title_only=getattr(args, "title_only", None),
+            country=getattr(args, "country", None),
+            city=getattr(args, "city", None),
+            remote_only=remote,
+            english_only=getattr(args, "english_only", None),
+            include_uncertain_locations=getattr(args, "include_uncertain_locations", None),
+            include_uncertain_eligibility=getattr(args, "include_uncertain_eligibility", None),
+            show_ineligible=getattr(args, "show_ineligible", None),
+            seniority=tuple(getattr(args, "seniority", None) or ()) or None,
+            limit=limit,
+            cursor=getattr(args, "cursor", None),
+            refresh=getattr(args, "refresh", None),
+        )
+    except ValueError as error:
+        raise CliError(str(error), EXIT_USAGE) from error
+    # The CLI has already applied the saved selection and any temporary overrides.
+    request = replace(request, source_ids=None)
     selected = _source_selection(args, entries, standalone=standalone)
-    sources, unavailable = _legacy_sources(selected, args)
 
+    policy = FetchPolicy(request_budget=budget) if budget else FetchPolicy()
+    cache = None if standalone else service.profile_feed_cache(profile_id, config.store, policy)
     if not console.as_json:
-        console.out(f"Searching for {profile_id or 'standalone profile'}: {query.describe()}")
-        if unavailable:
-            console.warn(f"Unavailable in the current search engine: {', '.join(unavailable)}.")
-        if not sources:
+        console.out(f"Searching for {profile_id or 'standalone profile'}"
+                    f"{': ' + request.query if request.query else ''}")
+        if not selected:
             console.out("No enabled job sources for this search. Use jobs sources list to check the configuration.")
-        console.out(f"Sources: {', '.join(source.name for source in sources)}")
+        else:
+            console.out(f"Sources: {', '.join(entry.source_id for entry in selected)}")
         console.out("")
-
-    outcome = search_jobs(
-        sources, profile, query,
-        preferences=preferences,
-        # WP5 replaces the legacy family-level sweep before scoped searches write expiry.
-        store_root=None,
-        profile_id=profile_id,
-    )
+    try:
+        result = service.search(request, profile=profile, sources=selected,
+                                policy=policy, cache=cache)
+    except (QueryError, CursorError) as error:
+        raise CliError(str(error), EXIT_USAGE) from error
 
     if console.as_json:
-        payload = outcome.as_dict()
-        if unavailable:
-            payload["unavailable_source_ids"] = unavailable
-        console.json(payload)
+        console.json(result.as_dict())
         return EXIT_OK
+    _print_result(result, console)
+    return EXIT_OK
 
-    for note in outcome.notes:
+
+def _print_result(result, console: Console) -> None:
+    problems = [status for status in result.boards if status.state.value not in ("ok", "cached")]
+    for status in problems:
+        detail = f": {status.message}" if status.message else ""
+        console.warn(f"{status.source_id} {status.state.value.replace('_', ' ')}{detail}")
+    for note in result.notes:
         console.warn(note)
 
-    if not outcome.results:
+    if not result.items:
         console.out("No matching jobs.")
-        if outcome.failures:
-            for name, message in outcome.failures.items():
-                console.out(f"  {name} failed: {message}")
-        console.out("")
-        console.out("Try a broader keyword, or drop --country/--city.")
-        return EXIT_OK
-
-    for position, result in enumerate(outcome.results, start=1):
-        job = result.job
-        place = job.city.value or (job.country.value if job.country.is_verified else None)
+    for item in result.items:
+        job = item.job
         flags = []
-        if job.is_dach:
-            flags.append("DACH")
+        if item.location_confidence == "inferred":
+            flags.append(f"{job.country.value}?")
+        elif job.country.value:
+            flags.append(job.country.value)
         remote = job.resolved_remote().value
         if remote != "unknown":
             flags.append(remote)
-        if result.eligibility.value == "uncertain":
-            flags.append("CHECK")
+        if item.assessment.eligibility.value != "eligible":
+            flags.append(item.assessment.eligibility.label.upper())
         suffix = f"  [{', '.join(flags)}]" if flags else ""
-        console.out(f"{position:2}. {job.title}{suffix}")
-        console.out(f"    {job.company or '(company not stated)'}"
-                    f"{'  --  ' + place if place else ''}")
-        console.out(f"    {job.source}  {job.url}")
-        for line in result.explanation():
-            console.out(f"      {line}")
+        place = job.city.value or job.location_raw
+        console.out(f"{item.rank:2}. {job.title}{suffix}")
+        console.out(f"    {job.company or '(company not stated)'}{'  --  ' + place if place else ''}")
+        console.out(f"    {job.source}  {job.url or '(no public link)'}")
+        for signal in item.signals:
+            console.out(f"      + {signal.name.replace('_', ' ')}: {signal.detail}")
+        for finding in item.assessment.findings:
+            console.out(f"      ! {finding.detail}")
         console.out("")
 
-    console.out(summarise(outcome))
-    return EXIT_OK
+    funnel = result.funnel
+    hidden = ", ".join(f"{count} {reason.replace('_', ' ')}"
+                       for reason, count in funnel.exclusions.items() if count)
+    console.out(f"Read {funnel.normalized} postings from {len(result.boards)} boards "
+                f"({funnel.duplicates_merged} duplicates merged). {funnel.ranked} shown in "
+                f"ranking ({funnel.eligible} eligible, {funnel.check} check, "
+                f"{funnel.ineligible} ineligible).")
+    if hidden:
+        console.out(f"Hidden: {hidden}.")
+    if result.next_cursor:
+        console.out(f"More results: --cursor {result.next_cursor}")
