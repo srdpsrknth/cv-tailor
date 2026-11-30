@@ -10,6 +10,14 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Next step:** WP3 publishes the connector→engine contract first on `--wp3`; WP4 can then start in parallel on a separate `--wp4` branch against that contract and the committed WP2 contracts.
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped, 12 Google GenAI deprecation warnings at WP2 code commit `715e336`.
 
+## Connector→engine contract (WP3, published for WP4)
+
+- **Where:** [`backend/jobsearch/contract.py`](../backend/jobsearch/contract.py), contract version 1, first pushed on `arundhathi/job-search-redesign--wp3` in the commit `feat(job-search): publish the connector→engine contract`. WP4 starts from that commit (merge or cherry-pick it into `--wp4`) until WP3 merges into the integration branch.
+- **Source protocol:** a `BoardAdapter` per family with `family`, `capabilities: AdapterCapabilities`, `unavailable_reason(entry)` and `fetch(entry, ctx, hint) -> BoardFetch`. Adapters make every request through the engine's `FetchContext` (`get`, `get_json`, `get_text`, `may_fetch_more`) and let its `FetchError` subclasses propagate. They never filter by the user's query; `ProviderQuery` is only a retrieval hint for query-scoped providers.
+- **Capabilities:** `server_filters`, `full_inventory`, `max_pages`, `cache` (`disk`, `memory` for transient-only terms, `none`), `requires_key`, `requires_attribution`. WP4's registry adds the policy verdict, evidence date and official quota.
+- **Normalised job shape:** `models.job.Job`. `Job.source` is the board's config `source_id` (e.g. `personio:acme`), `Job.family` derives the family, `Job.source_id` is the provider's posting id, `description_kind` is `full`, `snippet` or `none`, and `attribution` credits an aggregator. `BoardFetch.raw_records` counts payload records so the funnel shows parse losses; `complete` is true only for a full fresh inventory.
+- **Ownership:** WP3 owns `backend/models/job.py`, `contract.py` and the normalisation seam `jobsearch.normalize.annotate()`. WP4 may extend the bodies of the normalisation helpers (country inference, language detection) but keeps their signatures; shape changes go through WP3. WP4 owns `backend/jobsearch/sources/` and the registry, which replace WP3's interim `jobsearch/adapters.py`. Old `backend/services/job_*.py` stay until WP9.
+
 ## Read in this order
 
 1. [AGENTS.md](../AGENTS.md): project rules (privacy, no paid calls without approval, no commit/push/merge without authorization).

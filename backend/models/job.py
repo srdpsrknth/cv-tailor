@@ -282,6 +282,10 @@ def _clean(value) -> Optional[str]:
     return text or None
 
 
+#: Allowed values of :attr:`Job.description_kind`.
+DESCRIPTION_KINDS = ("full", "snippet", "none")
+
+
 @dataclass
 class Job:
     """One normalised posting, with provenance on every source-dependent field.
@@ -325,6 +329,13 @@ class Job:
     #: either parse it or omit it, and a wrong date is worse than none).
     posted_at: Optional[datetime] = None
 
+    # --- job-search contract additions (WP3, ``jobsearch.contract``) ----------------
+    #: ``"full"``, ``"snippet"`` (an aggregator excerpt) or ``"none"`` (R19). Derived
+    #: from ``description`` when left empty.
+    description_kind: str = ""
+    #: Provider credit an aggregator result must display, e.g. ``"Adzuna"``.
+    attribution: Optional[str] = None
+
     def __post_init__(self) -> None:
         self.title = _clean(self.title) or ""
         self.company = _clean(self.company) or ""
@@ -338,8 +349,23 @@ class Job:
             raise ValueError("A Job requires a source_id; it is half of the natural key.")
         if not self.source:
             raise ValueError("A Job requires a source; provenance is not optional.")
+        self.description = self.description or ""
+        if not self.description_kind:
+            self.description_kind = "full" if self.description.strip() else "none"
+        if self.description_kind not in DESCRIPTION_KINDS:
+            raise ValueError(f"Unknown description_kind {self.description_kind!r}.")
+        self.attribution = _clean(self.attribution)
 
     # --- derived properties -----------------------------------------------------------
+
+    @property
+    def family(self) -> str:
+        """The source family, the part of ``source`` before the first colon.
+
+        Under the job-search contract ``source`` is the board's ``source_id``
+        (``"personio:acme"``), so this is ``"personio"``.
+        """
+        return self.source.split(":", 1)[0]
 
     @property
     def key(self) -> str:
@@ -444,6 +470,8 @@ class Job:
             "posted_at": self.posted_at.isoformat() if self.posted_at else None,
             "is_dach": self.is_dach,
             "description": self.description,
+            "description_kind": self.description_kind,
+            "attribution": self.attribution,
         }
 
 
