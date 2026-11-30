@@ -78,6 +78,84 @@ def test_scalar_edit_keeps_comments_quoting_and_every_other_line(store):
     assert pe.Profile(**yaml.safe_load(after)).experience[0].role == "Lead Engineer"
 
 
+def test_job_search_defaults_preserve_legacy_serialization_and_accept_explicit_preferences():
+    legacy = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    legacy["job_search"] = {"keywords": "clinical data", "country": "DE", "city": "", "remote_only": False}
+    profile = pe.validate_profile_data(legacy)
+    assert profile.model_dump()["languages"] == legacy["languages"]
+    assert profile.model_dump()["job_search"] == legacy["job_search"]
+    assert [language.cefr for language in profile.languages] == [None, None]
+    saved = profile.job_search
+    assert saved.seniority_preferences == []
+    assert saved.include_uncertain_locations and saved.include_uncertain_eligibility
+    assert not saved.english_only and not saved.show_ineligible
+
+    legacy["job_search"].update({
+        "seniority_preferences": ["werkstudent", "junior"],
+        "english_only": True,
+        "include_uncertain_locations": False,
+        "include_uncertain_eligibility": False,
+        "show_ineligible": True,
+    })
+    assert pe.validate_profile_data(legacy).model_dump()["job_search"] == legacy["job_search"]
+
+
+@pytest.mark.parametrize(("path", "value"), [
+    (["languages", 0, "cefr"], "C3"),
+    (["job_search", "seniority_preferences"], ["director"]),
+    (["job_search", "seniority_preferences"], ["junior", "junior"]),
+])
+def test_invalid_job_search_preferences_are_refused(store, path, value):
+    before = text_of(store)
+    with pytest.raises(ProfileEditError):
+        apply(store, [{"op": "set", "path": path, "value": value}])
+    assert text_of(store) == before
+    assert not backups(store)
+
+
+def test_cefr_suggestions_require_individual_confirmation_and_preserve_legacy_text(store):
+    profile_path = path_of(store)
+    before = text_of(store).replace('name: "German"\n    proficiency: "Basic"',
+                                    'name: "Deutsch"\n    proficiency: "Basic (A2)"  # preserve')
+    profile_path.write_text(before, encoding="utf-8")
+    legacy = data_of(store)["languages"]
+    assert pe.validate_profile_data(data_of(store)).languages[1].canonical_name == "German"
+    operations = [{"op": "set", "path": ["identity", "tagline"], "value": "Synthetic candidate"}]
+
+    plan = pe.plan_profile_edit(store, "analyst_a", operations)
+    assert text_of(store) == before
+    assert "cefr:" not in plan.diff
+    suggestions = plan.as_dict()["language_cefr_suggestions"]
+    assert [(item["name"], item["canonical_name"], item["cefr"]) for item in suggestions] == [
+        ("Deutsch", "German", "A2"),
+    ]
+    apply(store, operations, expected_base_sha256=plan.base_sha256)
+    assert data_of(store)["languages"] == legacy
+
+    confirmation = [suggestions[0]["operation"]]
+    confirmed_plan = pe.plan_profile_edit(store, "analyst_a", confirmation)
+    result = apply(store, confirmation, expected_base_sha256=confirmed_plan.base_sha256)
+    assert result.written and result.plan.approach == "targeted-edit"
+    assert 'proficiency: "Basic (A2)"  # preserve' in text_of(store)
+    languages = data_of(store)["languages"]
+    assert languages == [legacy[0], {**legacy[1], "cefr": "A2"}]
+    assert pe.validate_profile_data(data_of(store)).languages[1].cefr == "A2"
+    assert result.plan.language_cefr_suggestions == []
+
+
+def test_ambiguous_proficiency_stays_unknown():
+    data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    data["languages"] = [
+        {"name": "English", "proficiency": "B2–C1"},
+        {"name": "Deutsch", "proficiency": "Native"},
+        {"name": "Französisch", "proficiency": "Upper-intermediate"},
+    ]
+    suggestions = pe.language_cefr_suggestions(pe.validate_profile_data(data))
+    assert [(item["index"], item["canonical_name"], item["cefr"]) for item in suggestions] == [
+        (2, "French", "B2"),
+    ]
+
+
 def test_trailing_comment_survives_a_scalar_edit(store):
     path = path_of(store)
     path.write_text(path.read_text(encoding="utf-8").replace('role: "Analytical Engineer"',

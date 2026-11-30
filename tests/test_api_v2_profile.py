@@ -86,6 +86,36 @@ def test_sections_for_an_unknown_profile_is_404(client):
     assert client.get("/api/v2/profiles/nobody/sections").status_code == 404
 
 
+def test_profile_edit_routes_preview_and_apply_a_cefr_confirmation(client):
+    profile_url = f"/api/v2/profiles/{PROFILE}"
+    operations = [{"op": "set", "path": ["languages", 1, "proficiency"], "value": "A2 (basic)"}]
+    preview = client.post(f"{profile_url}/edits/plan", json={"operations": operations}, headers=WRITE)
+    assert preview.status_code == 200, preview.text
+    plan = preview.json()
+    suggestion, = plan["language_cefr_suggestions"]
+    assert suggestion["canonical_name"] == "German"
+    assert suggestion["cefr"] == "A2"
+    assert "cefr:" not in plan["diff"]
+    assert "cefr" not in client.get(f"{profile_url}/document").json()["languages"][1]
+
+    confirmed_operations = [*operations, suggestion["operation"]]
+    confirmed = client.post(
+        f"{profile_url}/edits/plan", json={"operations": confirmed_operations}, headers=WRITE,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["language_cefr_suggestions"] == []
+    assert "cefr: A2" in confirmed.json()["diff"]
+    applied = client.post(
+        f"{profile_url}/edits/apply",
+        json={"operations": confirmed_operations, "expected_base_sha256": confirmed.json()["base_sha256"]},
+        headers=WRITE,
+    )
+    assert applied.status_code == 200, applied.text
+    assert client.get(f"{profile_url}/document").json()["languages"][1] == {
+        "name": "German", "proficiency": "A2 (basic)", "cefr": "A2",
+    }
+
+
 def test_settings_report_configuration_and_never_the_key(client, monkeypatch):
     monkeypatch.setenv("CVTAILOR_MAX_COST_USD", "2.5")
     response = client.get("/api/v2/settings")

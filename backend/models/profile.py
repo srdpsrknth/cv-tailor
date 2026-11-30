@@ -13,6 +13,8 @@ CVSection = Literal["experience", "projects", "education", "certifications", "sk
 DEFAULT_CV_SECTION_ORDER = ("experience", "projects", "education", "certifications", "skills", "languages",
                             "publications", "activities")
 CVEntry = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\r\n]+$")]
+CEFRLevel = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
+JobSeniority = Literal["intern", "werkstudent", "thesis", "entry", "junior", "mid", "senior", "lead"]
 
 
 class _OmitDefaultsWhenNew(BaseModel):
@@ -174,11 +176,34 @@ def certification_label(entry) -> str:
     return entry if isinstance(entry, str) else entry.label()
 
 
-class Language(BaseModel):
+_LANGUAGE_ALIASES = {
+    "deutsch": "German",
+    "englisch": "English",
+    "französisch": "French",
+    "spanisch": "Spanish",
+    "italienisch": "Italian",
+    "niederländisch": "Dutch",
+}
+
+
+def canonical_language(name: str) -> str:
+    """Return a comparison name without rewriting the profile's display name."""
+    normalized = " ".join(name.split())
+    return _LANGUAGE_ALIASES.get(normalized.casefold(), normalized.title())
+
+
+class Language(_OmitDefaultsWhenNew):
     model_config = ConfigDict(extra="forbid")
+    _omit_when_default = ("cefr",)
 
     name: str
     proficiency: str
+    #: An explicitly confirmed level. Free-text proficiency is display text.
+    cefr: Optional[CEFRLevel] = None
+
+    @property
+    def canonical_name(self) -> str:
+        return canonical_language(self.name)
 
 
 # -------------------------
@@ -280,15 +305,31 @@ class LetterPreferences(BaseModel):
         return " ".join(text.replace("{company}", company).split())
 
 
-class JobSearchDefaults(BaseModel):
+class JobSearchDefaults(_OmitDefaultsWhenNew):
     """Optional starting filters for this candidate's job searches."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    _omit_when_default = (
+        "seniority_preferences", "english_only", "include_uncertain_locations",
+        "include_uncertain_eligibility", "show_ineligible",
+    )
 
     keywords: str = ""
     country: str = ""
     city: str = ""
     remote_only: bool = False
+    seniority_preferences: List[JobSeniority] = Field(default_factory=list)
+    english_only: bool = False
+    include_uncertain_locations: bool = True
+    include_uncertain_eligibility: bool = True
+    show_ineligible: bool = False
+
+    @field_validator("seniority_preferences")
+    @classmethod
+    def unique_seniority_preferences(cls, levels):
+        if len(levels) != len(set(levels)):
+            raise ValueError("Seniority preferences must not repeat a level.")
+        return levels
 
 
 class Profile(_OmitDefaultsWhenNew):

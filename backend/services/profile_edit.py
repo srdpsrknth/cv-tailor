@@ -73,6 +73,14 @@ OPERATIONS = ("set", "insert", "remove", "move")
 #: Top-level keys the editor must not change: the schema version is not a candidate fact.
 PROTECTED_KEYS = ("version",)
 _BOM = "﻿"
+_CEFR_CODE = re.compile(r"\b[ABC][12]\b", re.IGNORECASE)
+_CEFR_LABELS = {
+    "beginner": "A1",
+    "elementary": "A2",
+    "intermediate": "B1",
+    "upper intermediate": "B2",
+    "advanced": "C1",
+}
 
 
 class ProfileEditError(ValueError):
@@ -101,6 +109,7 @@ class ProfileEditPlan:
     diff: str = ""
     approach: str = APPROACH_NONE
     warnings: list = field(default_factory=list)
+    language_cefr_suggestions: list = field(default_factory=list)
     base_sha256: str = ""
     new_sha256: str = ""
     new_text: str = ""
@@ -117,6 +126,7 @@ class ProfileEditPlan:
             "diff": self.diff,
             "approach": self.approach,
             "warnings": self.warnings,
+            "language_cefr_suggestions": self.language_cefr_suggestions,
             "base_sha256": self.base_sha256,
             "new_sha256": self.new_sha256,
             "dry_run": True,
@@ -755,6 +765,29 @@ def _unified(old: str, new: str, name: str) -> str:
     ))
 
 
+def language_cefr_suggestions(profile: Profile) -> list:
+    """Offer explicit per-language confirmation operations for a validated draft."""
+    suggestions = []
+    for index, language in enumerate(profile.languages):
+        if language.cefr is not None or not language.canonical_name:
+            continue
+        text = language.proficiency
+        codes = {code.upper() for code in _CEFR_CODE.findall(text)}
+        label = " ".join(text.casefold().replace("-", " ").split())
+        level = codes.pop() if len(codes) == 1 else _CEFR_LABELS.get(label)
+        if level is None:
+            continue
+        suggestions.append({
+            "index": index,
+            "name": language.name,
+            "canonical_name": language.canonical_name,
+            "proficiency": text,
+            "cefr": level,
+            "operation": {"op": "set", "path": ["languages", index, "cefr"], "value": level},
+        })
+    return suggestions
+
+
 def plan_profile_edit(store: ProfileStore, profile_id, operations: Sequence[dict]) -> ProfileEditPlan:
     """What ``operations`` would change in the profile, without writing anything.
 
@@ -782,12 +815,13 @@ def plan_profile_edit(store: ProfileStore, profile_id, operations: Sequence[dict
     edited = copy.deepcopy(original)
     for number, operation in enumerate(operations, 1):
         _apply_operation(edited, operation, number)
-    validate_profile_data(edited)
+    profile = validate_profile_data(edited)
 
     plan = ProfileEditPlan(
         profile_id=resolved, profile_path=path,
         operations=[copy.deepcopy(op) for op in operations],
         base_sha256=hashlib.sha256(raw_bytes).hexdigest(), warnings=warnings,
+        language_cefr_suggestions=language_cefr_suggestions(profile),
     )
     _describe_changes(original, edited, (), plan.changes)
     if not plan.changes:
