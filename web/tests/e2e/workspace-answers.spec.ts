@@ -321,7 +321,8 @@ test('an answers-only application offers a first CV in a new linked application 
   // Reopened, the answers-only application points to the linked one instead of offering to pay again.
   await page.reload();
   await page.getByRole('tab', { name: 'CV', exact: true }).click();
-  await expect(panel.getByRole('link', { name: 'Open the application with the CV' })).toHaveAttribute('href', href);
+  // A reload loads the detail and then the revision timeline; the Windows runner needed more than 5 s.
+  await expect(panel.getByRole('link', { name: 'Open the application with the CV' })).toHaveAttribute('href', href, { timeout: 15_000 });
   await expect(panel.getByRole('button', { name: /Draft CV and cover letter/ })).toHaveCount(0);
   await page.goto(`./${href}`);
   await expect(page.getByText('Portal answers copied from')).toBeVisible();
