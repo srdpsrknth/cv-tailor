@@ -156,6 +156,26 @@ def test_ambiguous_proficiency_stays_unknown():
     ]
 
 
+@pytest.mark.parametrize(("proficiency", "expected"), [
+    ("b2", "B2"),
+    ("Current CEFR level: B1", "B1"),
+    ("Intermediate (B1)", "B1"),
+    ("A2 (basic)", "A2"),
+    ("Studying toward B2", None),
+    ("Intermediate (target B2)", None),
+    ("C1 exam prep", None),
+    ("C1 (exam prep)", None),
+    ("Not yet B2", None),
+    ("I have not reached B2", None),
+    ("B2 (not yet)", None),
+])
+def test_cefr_suggestions_require_a_present_proficiency(proficiency, expected):
+    data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    data["languages"] = [{"name": "Deutsch", "proficiency": proficiency}]
+    suggestions = pe.language_cefr_suggestions(pe.validate_profile_data(data))
+    assert [item["cefr"] for item in suggestions] == ([] if expected is None else [expected])
+
+
 def test_trailing_comment_survives_a_scalar_edit(store):
     path = path_of(store)
     path.write_text(path.read_text(encoding="utf-8").replace('role: "Analytical Engineer"',

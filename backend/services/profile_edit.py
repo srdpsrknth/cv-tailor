@@ -73,7 +73,6 @@ OPERATIONS = ("set", "insert", "remove", "move")
 #: Top-level keys the editor must not change: the schema version is not a candidate fact.
 PROTECTED_KEYS = ("version",)
 _BOM = "﻿"
-_CEFR_CODE = re.compile(r"\b[ABC][12]\b", re.IGNORECASE)
 _CEFR_LABELS = {
     "beginner": "A1",
     "elementary": "A2",
@@ -81,6 +80,12 @@ _CEFR_LABELS = {
     "upper intermediate": "B2",
     "advanced": "C1",
 }
+_CEFR_PROFICIENCY_LABELS = "|".join((*_CEFR_LABELS, "basic", "fluent", "native"))
+_CEFR_PROFICIENCY = re.compile(
+    rf"(?:(?:cefr(?: level)?|current(?: cefr)? level)\s*:?\s*)?"
+    rf"(?P<level>[abc][12])(?: level|\s*\(\s*(?:{_CEFR_PROFICIENCY_LABELS})\s*\))?"
+    rf"|(?:{_CEFR_PROFICIENCY_LABELS})\s*\(\s*(?:cefr\s+)?(?P<annotation>[abc][12])\s*\)"
+)
 
 
 class ProfileEditError(ValueError):
@@ -772,9 +777,9 @@ def language_cefr_suggestions(profile: Profile) -> list:
         if language.cefr is not None or not language.canonical_name:
             continue
         text = language.proficiency
-        codes = {code.upper() for code in _CEFR_CODE.findall(text)}
         label = " ".join(text.casefold().replace("-", " ").split())
-        level = codes.pop() if len(codes) == 1 else _CEFR_LABELS.get(label)
+        match = _CEFR_PROFICIENCY.fullmatch(label)
+        level = (match["level"] or match["annotation"]).upper() if match else _CEFR_LABELS.get(label)
         if level is None:
             continue
         suggestions.append({
