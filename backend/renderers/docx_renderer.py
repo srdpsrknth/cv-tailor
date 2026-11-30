@@ -404,8 +404,10 @@ class DocxRenderer:
                 [
                     compiler,
                     "-interaction=nonstopmode",
-                    "-output-directory", str(work_dir),
-                    str(tex_path)
+                    # Relative to cwd: an absolute Windows path can hold "~" (an 8.3 short
+                    # name), which pdflatex reads as TeX (see tex_command_paths).
+                    "-output-directory", ".",
+                    tex_path.name
                 ],
                 capture_output=True,
                 text=True,

@@ -65,5 +65,5 @@ def test_remembered_profile_is_validated_before_writing(config):
 
 def test_profile_memory_contains_only_the_id_not_profile_contents(config):
     bridge.remember_gui_profile(config, "analyst_a")
-    saved = json.loads((config.store.root / "preferences" / "gui.json").read_text())
+    saved = json.loads((config.store.root / "preferences" / "gui.json").read_text(encoding="utf-8"))
     assert saved == {"last_profile_id": "analyst_a"}

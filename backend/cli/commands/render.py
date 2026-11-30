@@ -5,7 +5,6 @@ This is the deterministic, zero-cost revision path. It reproduces what
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from cli.context import CliError, Console, EXIT_NOT_FOUND, EXIT_USAGE, human_pages
@@ -55,9 +54,7 @@ def find_content(explicit, config) -> Path:
 
 
 def run(args, console: Console, config) -> int:
-    from models.tailored_output import TailoredCV, TailoredCoverLetter
-    from renderers import create_latex_renderer, create_docx_renderer
-    from services.artifact_provenance import record_artifact_provenance
+    from services import application_render as render
     from services.candidate_guidance import load_candidate_acronyms
     from services.profile_store import (
         InvalidProfileIdError,
@@ -85,10 +82,9 @@ def run(args, console: Console, config) -> int:
         loader = lambda: config.store.load(profile_id)  # noqa: E731
 
     try:
-        data = json.loads(content_path.read_text(encoding="utf-8-sig"))
+        data = render.load_content(content_path)
         profile = loader()
-        cv = TailoredCV.model_validate(data["cv"])
-        cl = TailoredCoverLetter.model_validate(data["cover_letter"])
+        cv, cl = render.parse_documents(data)
     except UnknownProfileError as error:
         raise CliError(str(error), EXIT_NOT_FOUND,
                        hint="Run `cvtailor profile list` to see the available ids.")
@@ -109,66 +105,37 @@ def run(args, console: Console, config) -> int:
     generated_scopes = []
 
     if only != "cover-letter":
-        renderer = create_latex_renderer(outputs_dir=str(folder), timezone_name=config.timezone_name,
-                                       extra_acronyms=extra_acronyms)
-        preset = getattr(args, "layout_preset", "auto")
-        layout_options = {"layout_preset": preset} if preset != "auto" else {}
-        pdf = Path(renderer.render_cv(cv, profile, job_position=role, **layout_options))
-        pages = _count(pdf)
-        result.update(cv_path=str(pdf), cv_pages=pages)
-        result["cv_page_count"] = pages
-        generated.append(pdf)
-        generated_scopes.append((pdf, "cv"))
-        from renderers.upload_cv import render_upload_cv
-
-        upload_paths = render_upload_cv(cv, profile, folder, role, timezone_name=config.timezone_name,
-                                         extra_acronyms=extra_acronyms)
-        result.update(upload_paths)
-        generated.extend(Path(p) for p in upload_paths.values())
-        generated_scopes.extend((Path(p), "cv") for p in upload_paths.values())
-        console.out(f"Autofill CV:   {upload_paths['cv_upload_docx_path']}")
-        console.out(f"CV:            {human_pages(pages)}  {pdf}")
-        if pages > 2:
-            console.warn(
-                f"CV is {pages} pages; the target is two. "
-                "Shorten content in content.json and render again."
-            )
+        step = render.render_cv_documents(
+            cv, profile, folder, role, timezone_name=config.timezone_name,
+            extra_acronyms=extra_acronyms, layout_preset=getattr(args, "layout_preset", "auto"))
+        result.update(step.result)
+        generated.extend(step.generated)
+        generated_scopes.extend(step.scopes)
+        console.out(f"Autofill CV:   {step.upload_paths['cv_upload_docx_path']}")
+        console.out(f"CV:            {human_pages(step.pages)}  {step.result['cv_path']}")
+        warning = render.cv_page_warning(step.pages)
+        if warning:
+            console.warn(warning)
 
     if only != "cv":
-        docx, pdf = create_docx_renderer(
-            outputs_dir=str(folder), timezone_name=config.timezone_name
-        ).render_cover_letter(
-            cl, profile, job_position=role
-        )
-        words = sum(len(p.split()) for p in cl.paragraphs)
-        result.update(cover_letter_path=str(docx), cover_letter_body_words=words)
-        generated.append(Path(docx))
-        generated_scopes.append((Path(docx), "cover_letter"))
-        console.out(f"Cover letter:  {len(cl.paragraphs)} paragraphs, {words} words  {docx}")
-        if pdf:
-            pages = _count(Path(pdf))
-            result.update(cl_pdf_path=str(pdf), cover_letter_pdf_pages=pages)
-            result["cover_letter_page_count"] = pages
-            generated.append(Path(pdf))
-            generated_scopes.append((Path(pdf), "cover_letter"))
-            console.out(f"Cover PDF:     {human_pages(pages)}  {pdf}")
-            if pages != 1:
-                console.warn(f"Cover letter is {pages} pages; the target is one.")
-        if len(cl.paragraphs) != 4 or not 290 <= words <= 310:
-            console.warn("Cover letter target is four paragraphs of 290-310 words.")
+        step = render.render_cover_letter_documents(
+            cl, profile, folder, role, timezone_name=config.timezone_name)
+        result.update(step.result)
+        generated.extend(step.generated)
+        generated_scopes.extend(step.scopes)
+        words = step.cover_letter_words
+        console.out(f"Cover letter:  {len(cl.paragraphs)} paragraphs, {words} words  {step.cover_letter_docx}")
+        pages = step.cover_letter_pdf_pages
+        if pages is not None:
+            console.out(f"Cover PDF:     {human_pages(pages)}  {step.result['cl_pdf_path']}")
+            warning = render.cover_letter_page_warning(pages)
+            if warning:
+                console.warn(warning)
+        warning = render.cover_letter_text_warning(len(cl.paragraphs), words)
+        if warning:
+            console.warn(warning)
 
-    artifact_provenance = record_artifact_provenance(
-        config.project_root,
-        data,
-        generated_scopes,
-        profile_snapshot=profile.model_dump(),
-    )
-    _update_manifest(
-        content_path.parent / "generation_result.json",
-        result,
-        folder,
-        artifact_provenance=artifact_provenance,
-    )
+    render.record_render(config.project_root, data, profile, content_path, result, generated_scopes)
 
     if getattr(args, "mirror_configured", False):
         _mirror(console, config, folder, generated)
@@ -179,29 +146,18 @@ def run(args, console: Console, config) -> int:
 
 
 def _count(pdf_path: Path) -> int:
-    from pypdf import PdfReader
+    from services.application_render import count_pages
 
-    return len(PdfReader(str(pdf_path)).pages)
+    return count_pages(pdf_path)
 
 
 def _update_manifest(
     path: Path, result: dict, folder: Path, *, artifact_provenance: dict | None = None
 ) -> None:
     """Refresh the manifest the same way the render script does."""
-    manifest = {}
-    if path.exists():
-        try:
-            manifest = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, json.JSONDecodeError):
-            manifest = {}
-    manifest.update({k: v for k, v in result.items() if k not in ("content", "folder")})
-    if artifact_provenance:
-        saved = manifest.get("artifact_provenance")
-        saved = saved if isinstance(saved, dict) else {}
-        saved.update(artifact_provenance)
-        manifest["artifact_provenance"] = saved
-    manifest.setdefault("job_id", folder.name)
-    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    from services.application_render import update_manifest
+
+    update_manifest(path, result, folder, artifact_provenance=artifact_provenance)
 
 
 def _mirror(console: Console, config, folder: Path, generated: list) -> None:

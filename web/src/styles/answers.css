@@ -1,0 +1,97 @@
+/* Portal answers (WP9). Namespaced .ans-*; tokens come from shell.css. */
+.answers-view { display: grid; gap: 16px; max-width: 2400px; min-width: 0 }
+.answers-view .ans-bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between }
+.answers-view .ans-bar .lede { margin: 0; max-width: 70ch }
+.answers-view .ans-bar .save { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.answers-view .conflict { align-items: flex-start }
+.answers-view .conflict p { margin: 4px 0 0 }
+.answers-view .linkbtn.danger { color: var(--bad) }
+.answers-view .field-error { color: var(--bad); font-size: var(--text-sm); margin: 4px 0 0 }
+.answers-view .small { font-size: var(--text-xs) }
+.answers-view h2 { margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap }
+.answers-view h3 { font-size: var(--text-sm); margin: 0 0 4px }
+
+/* One column on phones, two from 720px, three from 1600px. */
+.answers-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start }
+.answers-grid > * { min-width: 0 }
+.col-list, .col-editor, .col-side { display: grid; gap: 16px; align-content: start; min-width: 0 }
+@media (min-width: 720px) {
+  .answers-grid { grid-template-columns: minmax(240px, 32%) minmax(0, 1fr); grid-template-areas: "list editor" "list side" }
+  .col-list { grid-area: list }
+  .col-editor { grid-area: editor }
+  .col-side { grid-area: side }
+}
+@media (min-width: 1600px) {
+  .answers-grid { grid-template-columns: clamp(280px, 20%, 380px) minmax(0, 1fr) clamp(320px, 24%, 440px); grid-template-areas: "list editor side" }
+}
+
+.ans-list, .ans-draft, .ans-side > section, .ans-editor, .empty { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0 }
+.ans-side { display: grid; gap: 16px; align-content: start }
+.answers-view label { display: block; font-size: var(--text-sm); font-weight: 600; margin: 12px 0 4px }
+.answers-view label.check, .answers-view label.pick { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 8px 0 }
+.answers-view textarea, .answers-view input[type="number"], .answers-view input[type="url"] {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--ctl); background: var(--panel); color: var(--ink);
+  border-radius: var(--radius); padding: 8px; font: inherit; min-height: 44px
+}
+.answers-view textarea { resize: vertical }
+.answers-view textarea.answer, .answers-view .suggest-text { font-family: var(--doc); font-size: 15px; line-height: 22px }
+.answers-view textarea[aria-invalid="true"] { border-color: var(--bad); box-shadow: inset 3px 0 0 var(--bad) }
+.answers-view :is(textarea, input, button, summary, [role="tab"]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.answers-view .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px }
+.answers-view .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+
+/* Question list: a vertical tablist */
+.qlist { display: grid; border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px }
+.qlist [role="tab"] { all: unset; box-sizing: border-box; display: grid; gap: 2px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: var(--text-sm); min-height: 44px; min-width: 0 }
+.qlist [role="tab"]:last-child { border-bottom: 0 }
+.qlist [role="tab"][aria-selected="true"] { box-shadow: inset 3px 0 0 var(--signal); background: var(--desk) }
+.qlist [role="tab"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.qlist .qn { font-family: var(--num); font-size: var(--text-xs); color: var(--muted) }
+.qlist [data-status="over"] .qn { color: var(--bad); font-weight: 600 }
+.qlist .qt { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.ans-list .add { display: grid; gap: 4px; margin-top: 16px }
+.ans-list .add p { margin: 0 }
+
+/* Editor */
+.ans-editor { display: grid; gap: 4px }
+.ans-editor .qhead { display: flex; justify-content: space-between; gap: 8px; align-items: center }
+.ans-editor .qhead label { margin: 0 }
+.ans-editor .qtext { font-weight: 600 }
+.ans-editor details.more { margin: 8px 0; border-top: 1px solid var(--line); padding-top: 8px }
+.ans-editor details.more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: var(--text-sm) }
+.ans-editor .manual { margin: 8px 0 }
+.ans-editor .suggestion { border: 1px solid var(--signal); background: var(--signal-wash); border-radius: var(--radius); padding: 12px; margin: 8px 0 }
+.ans-editor .suggest-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 }
+.ans-editor .ans-meter { margin-top: 8px }
+.ans-editor .counts { display: flex; flex-wrap: wrap; gap: 4px 16px }
+.ans-editor .counter.over { color: var(--bad); font-weight: 600 }
+.ans-editor p[role="status"] { margin: 4px 0 0; min-height: 1.2em }
+
+/* Draft with AI */
+.ans-draft { display: grid; gap: 8px }
+.ans-draft .picks { border: 0; padding: 0; margin: 0; min-width: 0 }
+.ans-draft .picks legend { font-size: var(--text-sm); font-weight: 600; padding: 0 }
+.ans-draft .pick.off { color: var(--muted) }
+.ans-draft .pick input { margin-top: 3px }
+.ans-draft .pick span { overflow-wrap: anywhere; font-size: var(--text-sm) }
+.ans-draft .btn.primary { white-space: normal; text-align: left; height: auto; min-height: 44px; padding-block: 8px }
+.ans-draft p { margin: 0 }
+.ans-draft .confirm { border: 2px solid var(--signal); border-radius: var(--radius); padding: 12px; display: grid; gap: 8px; background: var(--panel) }
+.ans-draft .confirm:focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.ans-draft .confirm .row { justify-content: flex-start }
+
+/* Evidence */
+.ans-side .ev { display: grid; gap: 4px; margin: 12px 0 }
+.ans-side blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font-family: var(--doc); font-size: 14px; line-height: 21px; overflow-wrap: anywhere }
+.ans-side .src-l { color: var(--muted); font-size: var(--text-xs) }
+.ans-side .ev-url { overflow-wrap: anywhere }
+.ans-side .notice { border-left: 3px solid var(--warn); padding-left: 12px; margin-bottom: 12px; font-size: var(--text-sm) }
+.ans-side .notice ul { margin: 4px 0 8px; padding-left: 20px }
+.ans-side ul.sources { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px }
+.ans-side ul.sources li { border-top: 1px solid var(--line); padding-top: 8px; overflow-wrap: anywhere }
+.ans-side p { margin: 4px 0 }
+
+@media (max-width: 719px) {
+  .answers-view .btn { min-height: 44px }
+  .answers-view .grid2 { grid-template-columns: minmax(0, 1fr) }
+}

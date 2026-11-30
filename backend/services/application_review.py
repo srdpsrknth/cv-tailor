@@ -8,6 +8,7 @@ import re
 import hashlib
 
 from models.profile import resolve_cv_section_order
+from services.application_health import PAGE_LIMITS
 from services.artifact_provenance import artifact_freshness
 from services.profile_store import validate_profile_id
 
@@ -320,6 +321,24 @@ def _expected_letter_text(content):
     return paragraphs, fields
 
 
+def lines_spare(layout, page_count, limit):
+    """Whole body lines of blank space left on the last CV page, from the PDF's own measurement.
+
+    ``None`` when the PDF carries no layout data or is over its page limit. The web UI shows
+    this figure as given; it does no unit conversion of its own (WP7).
+    """
+    if not isinstance(layout, dict) or not isinstance(page_count, int) or page_count > limit:
+        return None
+    leading = layout.get("leading")
+    pages = layout.get("pages")
+    if type(leading) not in (int, float) or leading <= 0 or not isinstance(pages, list) or not pages:
+        return None
+    tail_mm = pages[-1].get("blank_tail_mm") if isinstance(pages[-1], dict) else None
+    if type(tail_mm) not in (int, float):
+        return None
+    return int(tail_mm / 25.4 * 72 / leading + 1e-6)
+
+
 def inspect_application_pdfs(folder, content, snapshot, manifest):
     """Run local advisory extraction checks on saved PDFs, without invoking Office."""
     from services.document_quality import inspect_cv_bullets, inspect_document
@@ -365,7 +384,10 @@ def inspect_application_pdfs(folder, content, snapshot, manifest):
         if scope == "cv":
             report["layout"] = layout
             report["bullet_lines"] = inspect_cv_bullets(path)
-        limit = 1 if scope == "cover_letter" else 2
+        limit = PAGE_LIMITS[scope]
+        report["page_limit"] = limit  # WP5: the web UI shows the limit from here, never its own
+        if scope == "cv":
+            report["lines_spare"] = lines_spare(layout, report.get("page_count"), limit)
         if isinstance(report.get("page_count"), int) and report["page_count"] > limit:
             report["warnings"].append(
                 f"This {scope.replace('_', ' ')} PDF has {report['page_count']} pages; the target is {limit}."
@@ -422,7 +444,7 @@ def check_saved_word_layout(config, profile_id, job_id):
         if not path.is_file() or path.suffix.lower() != ".docx":
             continue
         is_letter = path.name == cover_letter_name or "cover_letter" in path.stem.casefold()
-        report = inspect_word_layout(path, page_limit=1 if is_letter else 2)
+        report = inspect_word_layout(path, page_limit=PAGE_LIMITS["cover_letter" if is_letter else "cv"])
         saved[path.name] = report
         report_by_name[path.name] = report
     manifest["word_layout"] = saved

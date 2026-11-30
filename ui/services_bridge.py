@@ -232,8 +232,13 @@ def run_generation(
     use_cache: bool = True,
     balance_cv_pages: bool = False,
     status: Optional[Callable[[str], None]] = None,
+    seed=None,
 ) -> GenerationOutcome:
     """Generate documents for one posting, in-process.
+
+    ``seed`` (an :class:`services.application_seed.ApplicationSeed`, web UI only) is
+    written into the application folder as soon as the run creates it: the posting's
+    provenance, pasted portal questions, or an answers-only application's carried answers.
 
     Calls :func:`services.tailor_service.tailor_documents` directly rather than
     going through the HTTP API: the UI and the API are both interfaces over the
@@ -243,6 +248,7 @@ def run_generation(
     Every failure is converted into a message rather than a traceback, because the
     UI's job is to explain, and a stack trace in a browser helps nobody.
     """
+    from services.application_seed import seeding
     from services.tailor_service import tailor_documents
 
     def report(message: str) -> None:
@@ -270,18 +276,19 @@ def run_generation(
     before = {a["job_id"] for a in list_applications(config, profile_id, limit=None)}
     layout_options = {"balance_cv_pages": True} if balance_cv_pages else {}
     try:
-        result = tailor_documents(
-            job_description=job_description,
-            profile=profile,
-            company_name=company or None,
-            role_title=role or None,
-            work_country=work_country or None,
-            status_callback=report,
-            config=config,
-            profile_id=profile_id,
-            use_cache=use_cache,
-            **layout_options,
-        )
+        with seeding(seed):
+            result = tailor_documents(
+                job_description=job_description,
+                profile=profile,
+                company_name=company or None,
+                role_title=role or None,
+                work_country=work_country or None,
+                status_callback=report,
+                config=config,
+                profile_id=profile_id,
+                use_cache=use_cache,
+                **layout_options,
+            )
     except Exception as error:  # noqa: BLE001 - converted for display
         return GenerationOutcome(
             ok=False,
@@ -454,6 +461,20 @@ def application_library(config, profile_id):
     return records
 
 
+def library_health(config, profile_id):
+    """Per-application health, page counts and cost for the Library. Free, offline, read-only."""
+    from services.application_health import application_health
+
+    return application_health(config, profile_id, load_profile(config, profile_id))
+
+
+def desk_items(config, profile_id, health=None):
+    """What needs the candidate: suggestions to review, stale applications, unanswered questions."""
+    from services.application_health import desk_items as items
+
+    return items(config, profile_id, library_health(config, profile_id) if health is None else health)
+
+
 def model_options(config):
     from evaluation.curated_models import curated_models
 
@@ -538,21 +559,20 @@ def saved_posting(config, profile_id, job_id):
     return read_saved_posting(folder) or "No posting was saved."
 
 
-def save_posting_provenance(config, profile_id, job_id, provenance):
-    """Persist known source metadata beside the accepted input, never in the profile."""
+def save_posting_provenance(config, profile_id, job_id, provenance, *, strict=False):
+    """Persist known source metadata beside the accepted input, never in the profile.
+
+    The URL must be ``http(s)`` and dates ISO dates. With ``strict`` (the web API) a bad field
+    raises ``ValueError``; otherwise (Streamlit, as before) it is left out and the rest is kept.
+    Returns what was stored.
+    """
     from services.application_review import application_folder
-    import json
+    from services.posting import clean_posting_provenance, write_posting_provenance
 
     folder = application_folder(config, profile_id, job_id)
-    allowed = {
-        key: value
-        for key, value in provenance.items()
-        if key in ("url", "source", "posted_at", "transferred_at")
-        and isinstance(value, (str, type(None)))
-    }
-    (folder / "source" / "posting_provenance.json").write_text(
-        json.dumps(allowed, indent=2), encoding="utf-8"
-    )
+    cleaned = clean_posting_provenance(provenance, drop_invalid=not strict)
+    write_posting_provenance(folder / "source", cleaned)
+    return cleaned
 
 
 def source_coverage():
@@ -564,7 +584,7 @@ def source_coverage():
     ]
 
 
-def search_from_fields(config, profile_id, keywords, country, city, remote, limit):
+def search_from_fields(config, profile_id, keywords, country, city, remote, limit, include_ineligible=False):
     from models.job import SearchQuery
     from services.job_match import MatchPreferences
 
@@ -585,6 +605,7 @@ def search_from_fields(config, profile_id, keywords, country, city, remote, limi
         preferences=MatchPreferences.from_profile(
             profile, keywords=tuple(keywords.split()) if keywords else ()
         ),
+        include_ineligible=include_ineligible,
     )
 
 
@@ -663,6 +684,26 @@ def reject_claims(config, profile_id, job_id, numbers):
     return reject_suggestions(_claims_content(config, profile_id, job_id), list(numbers))
 
 
+def restore_claims(config, profile_id, job_id, numbers):
+    """Bring rejected suggestions back to pending ("un-dismiss"). The profile is not touched."""
+    from services.claim_acceptance import restore_suggestions
+
+    return restore_suggestions(_claims_content(config, profile_id, job_id), list(numbers))
+
+
+def undo_claim(config, profile_id, job_id, number, backup, *, force=False):
+    """Restore the profile backup written when a suggestion was accepted (backup first, atomic).
+
+    Raises ``ProfileChangedError`` when the profile was edited since, unless ``force``.
+    """
+    from services.claim_acceptance import undo_accepted_suggestion
+
+    return undo_accepted_suggestion(
+        _claims_content(config, profile_id, job_id), config.store.profile_path(profile_id),
+        number, backup, expected_profile_id=profile_id, force=force,
+    ).as_dict()
+
+
 def draft_claim(config, profile_id, job_id, number, notes):
     from services.claim_drafting import draft_claim_wording
     from services.provider import build_provider
@@ -671,4 +712,484 @@ def draft_claim(config, profile_id, job_id, number, notes):
                   if item["number"] == number and item.get("status", "pending") == "pending"), None)
     if claim is None:
         raise ValueError("This suggestion is no longer pending.")
-    return draft_claim_wording(config, config.store.load(profile_id), claim, notes, build_provider(config))
+    source = _application_source(config, profile_id, job_id)
+    return draft_claim_wording(
+        config, config.store.load(profile_id), claim, notes, build_provider(config),
+        on_cost=lambda record: _record_paid(source, "claim_draft", record),
+    )
+
+
+def _application_source(config, profile_id, job_id) -> Path:
+    from services.application_review import application_folder
+
+    return application_folder(config, profile_id, job_id) / "source"
+
+
+def _record_paid(source: Path, kind: str, record: dict) -> None:
+    """Note a paid draft's cost in its application (append-only), so the month counts it."""
+    from services.paid_call_log import safe_record
+
+    safe_record(
+        source, kind=kind, cost_usd=record.get("cost_usd"), cost_source=record.get("cost_source", "estimated"),
+        provider=record.get("provider"), model=record.get("requested_model") or record.get("model"),
+        input_tokens=record.get("input_tokens"), output_tokens=record.get("output_tokens"),
+    )
+
+
+# --- word diff (Review) --------------------------------------------------------------------
+
+
+def diff_words(before: str, after: str) -> List[dict]:
+    """Word-level difference as ``{"op", "before", "after"}`` segments; no markup."""
+    from services.text_diff import word_diff
+
+    return word_diff(before, after)
+
+
+# --- CV layout preview (Documents) ---------------------------------------------------------
+
+
+def layout_source_revision(content, snapshot) -> str:
+    """Fingerprint of the saved CV text and profile snapshot a preview was made from."""
+    from services.application_layout_preview import layout_source_revision as revision
+
+    return revision(content, snapshot)
+
+
+def preview_saved_cv_layout(config, profile_id, job_id):
+    """Render a layout preview of the saved CV. Returns ``(pdf_bytes, report)``.
+
+    Raises ``ValueError`` (including when the PDF compiler fails); writes nothing.
+    """
+    from renderers import LaTeXRendererError
+    from services.application_layout_preview import preview_saved_cv_layout as preview
+
+    try:
+        return preview(config, profile_id, job_id)
+    except LaTeXRendererError as error:
+        raise ValueError(str(error)) from error
+
+
+def save_cv_layout_preview(config, profile_id, job_id, pdf: bytes, report: dict) -> Path:
+    """Publish a checked preview beside the original PDF; the original is kept."""
+    from services.application_layout_preview import save_cv_layout_preview as save
+
+    return save(config, profile_id, job_id, pdf, report)
+
+
+def layout_comparison_rows(report: dict) -> List[dict]:
+    """``{"label", "page_count", "blank_tails_mm"}`` rows: existing rules first, then preview."""
+    from services.application_layout_preview import layout_comparison_rows as rows
+
+    return rows(report)
+
+
+# --- portal answers editor -----------------------------------------------------------------
+
+
+def answers_max_questions() -> int:
+    from services.portal_answer_editor import MAX_QUESTIONS
+
+    return MAX_QUESTIONS
+
+
+def answers_max_public_sources() -> int:
+    from services.portal_answer_editor import MAX_PUBLIC_SOURCES
+
+    return MAX_PUBLIC_SOURCES
+
+
+def answers_load(config, profile_id, job_id) -> dict:
+    """Saved editor state: ``questions`` (with their ``answer``), ``public_sources``,
+    ``revision`` and ``warnings``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.load_editor(config, profile_id, job_id)
+
+
+def answers_new_question_id() -> str:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.new_question_id()
+
+
+def answers_split_pasted(text: str) -> List[str]:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.split_pasted_questions(text)
+
+
+def answers_parse_facts(text: str) -> tuple:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.parse_confirmed_facts(text)
+
+
+def answers_snapshot_usable(snapshot) -> bool:
+    from services import portal_answer_editor
+
+    return portal_answer_editor.can_use_snapshot(snapshot)
+
+
+def answers_add_source(url: str, snippet: str) -> dict:
+    """A validated public source ``{"url", "snippet"}``; raises ``ValueError``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.add_public_source(url, snippet)
+
+
+def answers_draft(config, profile_id, job_id, questions, *, public_sources=(), use_current_profile=False) -> dict:
+    """Draft selected answers with the configured model (paid). Raises ``ValueError``."""
+    from services import portal_answer_editor
+
+    # Resolved before the paid call, so a missing folder refuses the draft instead of losing it.
+    source = _application_source(config, profile_id, job_id)
+    result = portal_answer_editor.draft_selected_answers(
+        config, profile_id, job_id, questions,
+        public_sources=public_sources, use_current_profile=use_current_profile,
+    )
+    if result.get("usage"):
+        _record_paid(source, "answers_draft", result["usage"])
+    return result
+
+
+def answers_estimate(config, profile_id, job_id, questions, *, public_sources=(), use_current_profile=False) -> dict:
+    """Free estimate for drafting these questions: tokens, ``cost_usd`` (``None`` when the
+    model is unpriced), the cost cap and any ``problems`` that would stop a draft."""
+    from services.portal_answer_estimate import estimate_draft
+    from services.portal_answer_editor import _question, _sources
+
+    return estimate_draft(
+        config, profile_id, job_id, [_question(values) for values in questions],
+        public_sources=_sources(public_sources), use_current_profile=use_current_profile,
+    )
+
+
+def answers_save(config, profile_id, job_id, *, expected_revision, questions, answers, public_sources=()) -> dict:
+    """Save a new answers revision; returns ``{"revision", "warnings"}``."""
+    from services import portal_answer_editor
+
+    return portal_answer_editor.save_editor(
+        config, profile_id, job_id, expected_revision=expected_revision,
+        questions=questions, answers=answers, public_sources=public_sources,
+    )
+
+
+# --- suggested claims: CV revisions --------------------------------------------------------
+
+
+def describe_claim_target(attach_to: dict) -> str:
+    from services.suggested_claims import describe_target
+
+    return describe_target(attach_to)
+
+
+def claim_text_limit(attach_to: dict) -> int:
+    """Most characters the CV wording may have for this claim (skills are shorter)."""
+    from services.suggested_claims import MAX_BULLET_CHARS, MAX_SKILL_CHARS
+
+    return MAX_SKILL_CHARS if attach_to["type"] == "skill" else MAX_BULLET_CHARS
+
+
+def claim_profile_entry_limit(attach_to: dict) -> int:
+    """Most characters of the profile entry the candidate may confirm for this claim."""
+    from services.claim_acceptance import MAX_CONFIRMED_TEXT
+    from services.suggested_claims import MAX_SKILL_CHARS
+
+    return MAX_SKILL_CHARS if attach_to["type"] == "skill" else MAX_CONFIRMED_TEXT
+
+
+def claim_cv_formats() -> List[str]:
+    """Document formats a claim CV revision provides, e.g. ``["PDF", "Word", "Text"]``."""
+    from services.claim_cv_revision import ARTIFACTS
+
+    return list(ARTIFACTS)
+
+
+def claim_cv_filename(label: str) -> str:
+    from services.claim_cv_revision import ARTIFACTS
+
+    return ARTIFACTS[label]
+
+
+def claim_cv_revisions(config, profile_id, job_id) -> List[dict]:
+    from services.claim_cv_revision import list_claim_cv_revisions
+
+    return list_claim_cv_revisions(config, profile_id, job_id)
+
+
+def claim_cv_artifact(config, profile_id, job_id, revision, label) -> bytes:
+    from services.claim_cv_revision import read_claim_cv_artifact
+
+    return read_claim_cv_artifact(config, profile_id, job_id, revision, label)
+
+
+def claim_cv_options(config, profile_id, job_id, number):
+    """``(source_id, current_entries)`` for adding or replacing wording for a confirmed claim."""
+    from services.claim_cv_revision import claim_cv_options as options
+
+    return options(config, profile_id, job_id, number)
+
+
+def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id) -> str:
+    """Render and save a CV revision containing the confirmed wording; returns its id."""
+    from services.claim_cv_revision import save_claim_cv_revision as save
+
+    return save(config, profile_id, job_id, number, wording, replace_at, source_id)
+
+
+# --- re-render with edits (new revision; originals untouched) ------------------------------
+
+
+def render_source_id(config, profile_id, job_id, base_revision=None) -> str:
+    from services.application_render import render_source_id as source_id
+
+    return source_id(config, profile_id, job_id, base_revision)
+
+
+def render_revision(config, profile_id, job_id, *, edits=None, layout_preset="auto",
+                    base_revision=None, expected_source_id=None, enforce_limits=False) -> dict:
+    """Apply ``edits``, validate, re-render and save as a new revision (free, no model call)."""
+    from services.application_render import save_render_revision
+
+    return save_render_revision(
+        config, profile_id, job_id, edits=edits, layout_preset=layout_preset,
+        base_revision=base_revision, expected_source_id=expected_source_id,
+        enforce_limits=enforce_limits,
+    )
+
+
+def render_limits() -> dict:
+    """Page, word and bullet limits and the density presets an editing screen shows."""
+    from services.application_render import render_limits as limits
+
+    return limits()
+
+
+def render_revisions(config, profile_id, job_id) -> List[dict]:
+    from services.application_render import list_render_revisions
+
+    return list_render_revisions(config, profile_id, job_id)
+
+
+def render_revision_artifact(config, profile_id, job_id, revision, name) -> bytes:
+    from services.application_render import read_render_artifact
+
+    return read_render_artifact(config, profile_id, job_id, revision, name)
+
+
+# --- WP1: pre-run estimate, cache check, progress and cancel ---------------------------
+#
+# Added, not edited: WP0 changes other parts of this module in parallel. Every value
+# returned here is plain data (dicts, lists, strings, numbers) so an API layer can
+# serialise it unchanged. Nothing here makes a paid call except
+# ``run_generation_with_progress``, which is ``run_generation`` with events attached.
+
+
+def estimate_generation(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    company: Optional[str] = None,
+    role: Optional[str] = None,
+    work_country: Optional[str] = None,
+    use_cache: bool = True,
+) -> dict:
+    """A pre-run cost range, cap and price freshness. Free; never calls a model.
+
+    Returns ``{"ok": True, **estimate}`` (see
+    :func:`services.generation_estimate.estimate_generation`) or
+    ``{"ok": False, "error": message}`` for a bad id, posting or profile.
+    """
+    from services.generation_estimate import estimate_generation as _estimate
+
+    try:
+        validate_profile_id(profile_id)
+        estimate = _estimate(
+            config, profile_id, job_description,
+            company_name=company or None, role_title=role or None,
+            work_country=work_country or None, use_cache=use_cache,
+        )
+    except (ProfileStoreError, ValueError) as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, **estimate}
+
+
+def would_hit_cache(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    company: Optional[str] = None,
+    role: Optional[str] = None,
+    work_country: Optional[str] = None,
+    use_cache: bool = True,
+) -> dict:
+    """Whether this request would reuse a stored generation. Free; never calls a model.
+
+    Returns ``{"ok": True, "hit": ..., "reason": ..., ...}`` (see
+    :func:`services.generation_estimate.would_hit_cache`) or ``{"ok": False, "error"}``.
+    """
+    from services.generation_estimate import would_hit_cache as _would_hit
+
+    try:
+        validate_profile_id(profile_id)
+        check = _would_hit(
+            config, profile_id, job_description,
+            company_name=company or None, role_title=role or None,
+            work_country=work_country or None, use_cache=use_cache,
+        )
+    except (ProfileStoreError, ValueError) as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, **check}
+
+
+def generation_event_types() -> dict:
+    """The progress-event vocabulary (types, stages, fields) as plain data."""
+    from services.generation_progress import describe_events
+
+    return describe_events()
+
+
+def new_cancel_token():
+    """A fresh cancel token for one run. Call ``.cancel()`` on it from any thread."""
+    from services.generation_progress import CancelToken
+
+    return CancelToken()
+
+
+def application_links(folder):
+    """``answers_from`` and ``cv_drafted_in`` links of one application folder (WP12)."""
+    from services.application_seed import read_links
+
+    return read_links(folder)
+
+
+def generation_seed(provenance=None, portal_questions=()):
+    """Validated provenance and pasted portal questions for a run; raises ``ValueError``."""
+    from services.application_seed import seed_from_request
+
+    return seed_from_request(provenance, portal_questions)
+
+
+def answers_only_seed(config, profile_id, job_id):
+    """``(seed, inputs)`` to draft a first CV for an answers-only application (WP12)."""
+    from services.application_seed import seed_from_answers_only
+
+    return seed_from_answers_only(config, profile_id, job_id)
+
+
+def run_generation_with_progress(
+    config,
+    profile_id: str,
+    job_description: str,
+    *,
+    on_event: Optional[Callable[[dict], None]] = None,
+    cancel_token=None,
+    **options,
+) -> GenerationOutcome:
+    """:func:`run_generation`, plus structured events and a cooperative cancel.
+
+    **Paid**, like ``run_generation``; the caller must have the user's confirmation.
+    ``on_event`` receives each event as a plain dict (``ProgressEvent.as_dict``). The
+    last event is always terminal (``done``, ``failed`` or ``cancelled``): a failure
+    that happens before the pipeline starts emitting (a bad posting or id) is reported
+    as a synthesised ``failed`` event. ``options`` are ``run_generation``'s keyword
+    arguments (``company``, ``role``, ``work_country``, ``use_cache``,
+    ``balance_cv_pages``, ``status``).
+
+    On a cancel the outcome has ``ok=False`` and ``details["cancelled"] = True``; on
+    any stop ``details["spend"]`` is the spend snapshot from the terminal event.
+    """
+    from services.generation_progress import TERMINAL_TYPES, observe
+
+    seen: List[dict] = []
+
+    def forward(event) -> None:
+        data = event.as_dict()
+        seen.append(data)
+        if on_event:
+            on_event(data)
+
+    with observe(forward, cancel_token):
+        outcome = run_generation(config, profile_id, job_description, **options)
+
+    if not seen or seen[-1]["type"] not in TERMINAL_TYPES:
+        synthetic = {
+            "type": "failed" if not outcome.ok else "done",
+            "seq": (seen[-1]["seq"] + 1) if seen else 1,
+            "at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "stage": None,
+            "label": "",
+            "attempt": None,
+            "max_attempts": None,
+            "spend": None,
+            "data": (
+                {"job_id": None, "drafts_saved": outcome.drafts_saved, "error": outcome.error}
+                if not outcome.ok
+                else {"job_id": outcome.job_id}
+            ),
+        }
+        seen.append(synthetic)
+        if on_event:
+            on_event(synthetic)
+
+    last = seen[-1]
+    outcome.details = {
+        **outcome.details,
+        "cancelled": last["type"] == "cancelled",
+        "spend": last.get("spend"),
+        "terminal_event": last,
+    }
+    if last["type"] == "cancelled":
+        outcome.drafts_saved = bool(last["data"].get("drafts_saved"))
+    return outcome
+
+
+# --- profile editing (WP2): validated, backed-up, atomic; profile_id is explicit ---------
+
+
+def _edit_store(config, profile_id):
+    """The store for an edit, after an explicit id check. No config default, no guessing."""
+    resolved = validate_profile_id(profile_id)
+    if not config.store.exists(resolved):
+        raise UnknownProfileError(config.store.unknown_message(resolved))
+    return config.store, resolved
+
+
+def plan_profile_edit(config, profile_id, operations):
+    """Exactly what ``operations`` would change in the profile. Writes nothing.
+
+    Returns a ``ProfileEditPlan`` (``.as_dict()`` is JSON-ready: ``changes``, ``diff``,
+    ``approach``, ``warnings``, ``base_sha256``). Raises ``ProfileEditError`` (with
+    ``.problems``) for an invalid edit.
+    """
+    from services.profile_edit import plan_profile_edit as plan
+
+    store, resolved = _edit_store(config, profile_id)
+    return plan(store, resolved, operations)
+
+
+def apply_profile_edit(config, profile_id, operations, *, expected_base_sha256=None):
+    """Write the edit to the private profile (backup first, atomic, rolled back on failure).
+
+    Pass the plan's ``base_sha256`` as ``expected_base_sha256`` to refuse the write if the file
+    changed since it was planned.
+    """
+    from services.profile_edit import apply_profile_edit as apply
+
+    store, resolved = _edit_store(config, profile_id)
+    return apply(store, resolved, operations, expected_base_sha256=expected_base_sha256)
+
+
+def profile_sidecar_status(config, profile_id):
+    """Read-only status of the writing voice and candidate guidance files.
+
+    ``{"writing_voice": {...}, "candidate_guidance": {...}}``; each has ``present``, ``valid``,
+    ``state`` (absent / valid / invalid), ``summary`` and ``problem``. Never returns file text.
+    """
+    from services.profile_edit import profile_sidecar_status as status
+
+    _, resolved = _edit_store(config, profile_id)
+    return status(config, resolved)

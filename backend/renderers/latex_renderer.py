@@ -9,7 +9,7 @@ import shutil
 import json
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional, Tuple
 
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
@@ -51,6 +51,24 @@ def discover_texlive_pdflatex(
         found.extend(Path(root).glob("*/bin/*/pdflatex"))
     # Year directories are four digits, so a reverse string sort is newest first.
     return [str(path) for path in sorted(found, key=lambda path: str(path), reverse=True)]
+
+
+def tex_command_paths(tex_path: Path, output_dir: Path) -> Tuple[str, str, str]:
+    """Working folder, file argument and output folder for a pdflatex command.
+
+    pdflatex reads its file argument as TeX input, where ``~``, ``%``, ``#`` and spaces
+    are special. Windows hands out such paths routinely: ``%TEMP%`` is an 8.3 short name
+    (``C:\\Users\\RUNNER~1\\...``) whenever the account name is longer than eight
+    characters, and pdflatex then stops with "I can't find file `C:/Users/RUNNER'".
+    So compile from the file's own folder and pass only its name; the output folder is
+    an option, not TeX input, and is given relative when it can be.
+    """
+    work_dir = Path(tex_path).parent
+    try:
+        output = os.path.relpath(Path(output_dir), work_dir)
+    except ValueError:  # another drive on Windows
+        output = str(output_dir)
+    return str(work_dir), Path(tex_path).name, output
 
 
 class LaTeXRendererError(Exception):
@@ -645,20 +663,22 @@ class LaTeXRenderer:
             # until auxiliary references settle (normally two passes), allowing
             # another pass if a continuation label itself changes wrapping.
             aux_path = self.outputs_dir / f"{tex_path.stem}.aux"
+            work_dir, tex_arg, output_arg = tex_command_paths(tex_path, self.outputs_dir)
             for run in range(4):
                 previous_aux = aux_path.read_bytes() if aux_path.exists() else None
                 result = subprocess.run(
                     [
                         pdflatex_path,
                         "-interaction=nonstopmode",
-                        "-output-directory", str(self.outputs_dir),
-                        str(tex_path)
+                        "-output-directory", output_arg,
+                        tex_arg
                     ],
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
                     errors="replace",
                     timeout=120,
+                    cwd=work_dir,
                     env=env
                 )
 

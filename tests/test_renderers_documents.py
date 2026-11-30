@@ -660,3 +660,35 @@ def test_missing_template_is_reported_clearly(tmp_path, content):
 ])
 def test_date_formatting_is_stable(raw, expected):
     assert LaTeXRenderer._format_date(raw) == expected
+
+
+# --- Paths pdflatex would read as TeX --------------------------------------------------
+
+def test_pdflatex_gets_a_bare_file_name_and_runs_in_its_folder(tmp_path):
+    """Windows %TEMP% is an 8.3 short name ("C:\\Users\\RUNNER~1\\...") for any account
+    name over eight characters; pdflatex reads its file argument as TeX, where "~" is
+    active, and stopped with "I can't find file `C:/Users/RUNNER'". No absolute path may
+    reach that argument."""
+    from renderers.latex_renderer import tex_command_paths
+
+    folder = tmp_path / 'RUNNER~1 x'
+    work_dir, tex_arg, output_arg = tex_command_paths(folder / 'cv.tex', folder)
+    assert (Path(work_dir), tex_arg, output_arg) == (folder, 'cv.tex', '.')
+    work_dir, tex_arg, output_arg = tex_command_paths(folder / 'cv.tex', folder / 'out')
+    assert (tex_arg, Path(output_arg)) == ('cv.tex', Path('out'))
+
+
+@needs_latex
+def test_cv_renders_in_a_folder_whose_path_tex_would_misread(tmp_path, content, monkeypatch):
+    """The layout search compiles in the system temp folder; on Windows that path often
+    holds "~" (8.3 short name) and sometimes spaces."""
+    import tempfile
+
+    awkward = tmp_path / 'RUNNER~1 50% #1'
+    awkward.mkdir()
+    monkeypatch.setattr(tempfile, 'tempdir', str(awkward))
+    profile = load_profile('synthetic_analyst')
+    cv = TailoredCV.model_validate(content['cv'])
+    renderer = create_latex_renderer(outputs_dir=str(awkward / 'out put'))
+    pdf = Path(renderer.render_cv(cv, profile, job_position='Analytical Engineer'))
+    assert pdf.is_file() and pdf.parent == awkward / 'out put'

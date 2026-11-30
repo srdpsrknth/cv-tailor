@@ -1,0 +1,102 @@
+name: Web UI
+
+# Frontend checks (ADR 0031). Python-only users never need Node: web/dist is committed.
+# Runs on Ubuntu, macOS and Windows (WP12): types, unit tests, the API types check, the
+# dist-current check and the Playwright end-to-end tests over a synthetic store.
+on:
+  push:
+    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
+            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
+            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt', '.github/workflows/web.yml']
+
+jobs:
+  web:
+    name: web (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: web
+        # bash on every OS, so each step reads the same way (Git Bash on Windows).
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test
+      # Fails if a fresh build differs from the committed web/dist (dist/** is -text, so the
+      # bytes are the same on every OS; see web/.gitattributes).
+      - run: npm run check:dist
+
+      # The end-to-end tests run the real FastAPI app over a synthetic store
+      # (web/tests/e2e/server). Building that store renders a CV with pdflatex, and
+      # approving a CV revision renders one too, so every OS needs TeX.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - run: python -m pip install -r ../requirements.lock.txt
+      # The generated TypeScript types must match the API's OpenAPI schema.
+      - run: python ../scripts/generate_api_types.py --check
+      - name: Install TeX Live (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra
+      # macOS and Windows install TeX through their own package managers: third-party setup
+      # actions are blocked for this repository ("Repository access blocked" at "Set up job").
+      # The packages are the ones templates/cv/main.tex.jinja2 loads (carlito needs fontaxes
+      # and mweights).
+      - name: Install BasicTeX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask basictex
+          echo "/Library/TeX/texbin" >> "$GITHUB_PATH"
+          export PATH="/Library/TeX/texbin:$PATH"
+          sudo tlmgr update --self
+          sudo tlmgr install carlito fontaxes mweights lato microtype geometry xcolor enumitem \
+            needspace hyperref refcount amsfonts
+      - name: Install MiKTeX (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install miktex --no-progress -y
+          bin="/c/Program Files/MiKTeX/miktex/bin/x64"
+          echo "C:\Program Files\MiKTeX\miktex\bin\x64" >> "$GITHUB_PATH"
+          export PATH="$bin:$PATH"
+          # Packages a document asks for are fetched while it compiles; the rest up front.
+          initexmf --admin --set-config-value='[MPM]AutoInstall=1'
+          miktex --admin packages update-package-database
+          miktex --admin packages update
+          # "packages install" fails on a package the basic set already has, so one at a time.
+          for package in carlito fontaxes mweights lato microtype geometry xcolor enumitem \
+              needspace hyperref refcount amsfonts; do
+            miktex --admin packages install "$package" || echo "$package: already installed"
+          done
+          initexmf --admin --update-fndb
+      - run: pdflatex --version
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          CI: 'true'
+          CVTAILOR_PYTHON: python
+          # Windows and macOS runners are slower to build five copies of the UI and start five servers.
+          CVTAILOR_E2E_SERVER_TIMEOUT_MS: '300000'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.os }}
+          path: web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

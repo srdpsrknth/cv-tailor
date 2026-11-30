@@ -1,0 +1,47 @@
+/* Inline editing, re-rendering, versions and regeneration (WP7). Focus inside the page uses
+   --sheet-signal: the dark-theme focus colour is 1.27:1 on the paper (DESIGN_SYSTEM.md). */
+.editable { position: relative }
+.editable .edit-target { display: block; cursor: text; border-radius: 1px }
+.editable .edit-target:hover { background: var(--sheet-wash) }
+.editable .edit-target:focus-visible { outline: 2px solid var(--sheet-signal); outline-offset: 1px }
+.editable.editing { background: var(--sheet-wash); outline: 1px solid var(--sheet-signal); outline-offset: 1px }
+.edit-box { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0 2px; font: inherit; line-height: inherit; color: var(--sheet-ink); background: var(--sheet); border: 1px solid var(--sheet-signal); border-radius: 1px; resize: none; overflow: hidden }
+.edit-box:focus-visible { outline: 2px solid var(--sheet-signal); outline-offset: 1px }
+.edit-box[aria-invalid="true"] { box-shadow: inset 3px 0 0 var(--bad) }
+.edit-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-family: var(--ui); font-size: 11px; line-height: 16px; color: var(--sheet-muted) }
+.edit-meta .counter { font-size: 11px; letter-spacing: 0 }
+.edit-meta .counter.over { color: var(--bad); font-weight: 600 }
+.edit-meta .linkbtn { color: var(--sheet-signal); font-size: 11px; padding: 0; min-height: 16px }
+.edit-meta .linkbtn:focus-visible { outline: 2px solid var(--sheet-signal); outline-offset: 1px }
+.edit-err { display: block; font-family: var(--ui); font-size: 11px; line-height: 16px; font-weight: 600; color: var(--bad) }
+.mmark { position: absolute; left: -22px; top: 0; width: 16px; height: 16px; display: grid; place-items: center; font-family: var(--num); font-size: 9px; line-height: 1; color: var(--sheet-ink); background: var(--sheet); border: 1px solid var(--sheet-ink) }
+.letter .body p.editable { margin: 0 0 var(--pitch) }
+
+/* The edit bar and its result */
+.renderbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel) }
+.renderbar .note { font-size: var(--text-sm); color: var(--ink); min-width: 0; flex: 1 1 220px }
+.renderbar .edits { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.renderbar-help { font-size: var(--text-xs); margin: 0 }
+.render-result { width: 100%; display: grid; gap: 6px; padding: 8px 12px; border-left: 3px solid var(--signal); background: var(--signal-wash); font-size: var(--text-sm) }
+.render-result.warn { border-left-color: var(--bad); background: var(--warn-wash) }
+.render-result:focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.render-result p { margin: 0 }
+.st-word.bad { color: var(--bad) }
+
+/* Versions */
+.versions { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px 12px; font-size: var(--text-sm) }
+.versions summary { cursor: pointer; font-weight: 600; min-height: 24px }
+.versions summary .count { margin-left: 6px; color: var(--muted); font-weight: 400 }
+.vlist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px }
+.vlist > li { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px }
+.vhead { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline }
+.vwarn { margin: 0; padding-left: 18px }
+.vacts { display: flex; flex-wrap: wrap; gap: 8px }
+.vacts .btn { white-space: normal }
+
+/* Regenerate */
+.regen { display: grid; gap: 12px; justify-items: start }
+.regen .confirm { justify-self: stretch }
+.regen-h { margin: 0; font-size: var(--text-base, 14px) }
+.regen-h:focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.regen-run { display: grid; gap: 8px; justify-items: start }

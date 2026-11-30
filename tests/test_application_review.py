@@ -299,7 +299,7 @@ def test_cache_manifest_distinguishes_current_from_original_usage(
     assert second.token_usage.total_tokens == 0
     assert second.cost_source == "cache"
     manifest = json.loads(
-        (Path(second.source_path).parent / "generation_result.json").read_text()
+        (Path(second.source_path).parent / "generation_result.json").read_text(encoding="utf-8")
     )
     assert manifest["cache_hit"] is True
     assert manifest["created_at"]
@@ -324,8 +324,8 @@ def test_validation_failure_keeps_raw_drafts_and_failure_status(
         )
     sources = list(isolated_service.glob("outputs/analyst_a/*/source"))
     assert len(sources) == 1
-    assert len(json.loads((sources[0] / "drafts.json").read_text())["drafts"]) == 3
-    manifest = json.loads((sources[0] / "generation_result.json").read_text())
+    assert len(json.loads((sources[0] / "drafts.json").read_text(encoding="utf-8"))["drafts"]) == 3
+    manifest = json.loads((sources[0] / "generation_result.json").read_text(encoding="utf-8"))
     assert manifest["status"] == "failed"
     assert manifest["models"]["cv"]
     assert not (sources[0] / "content.json").exists()

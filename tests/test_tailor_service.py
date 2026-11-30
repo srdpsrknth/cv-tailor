@@ -106,10 +106,10 @@ def test_length_retry_accepts_fenced_json_and_saves_final_content(monkeypatch, t
     # increment 2, so the CV side is now 2 calls where it used to be 3.
     assert result.token_usage.cv_attempts == 2 and result.token_usage.cl_attempts == 1
     assert result.token_usage.cv_input_tokens == 200 and result.token_usage.cl_input_tokens == 100
-    saved = json.loads(Path(result.source_path).read_text())
+    saved = json.loads(Path(result.source_path).read_text(encoding="utf-8"))
     assert saved['cv']['summary'] == shorter['summary']
     assert Path(result.cv_path).read_bytes() == (Path(result.source_path).parent.parent / 'CV.pdf').read_bytes()
-    history = json.loads(Path(result.source_path).with_name('generation_result.json').read_text())
+    history = json.loads(Path(result.source_path).with_name('generation_result.json').read_text(encoding="utf-8"))
     assert history['cv_page_history'] == [3, 2]
     assert shorter['summary'][0] in fake._call_provider.call_args_list[-1].args[0] or 'CURRENT CV:' in fake._call_provider.call_args_list[-1].args[0]
 
@@ -122,7 +122,7 @@ def test_three_page_cv_is_never_reported_as_success(monkeypatch, tmp_path, profi
         service.tailor_documents('A sufficiently detailed job description.', profile)
     # Phase 2 layout: outputs/<profile_id>/<job_id>/source/... (ADR 0003).
     manifest = next((tmp_path / 'outputs').glob('*/*/source/generation_result.json'))
-    assert json.loads(manifest.read_text())['status'] == 'failed'
+    assert json.loads(manifest.read_text(encoding="utf-8"))['status'] == 'failed'
     assert not (tmp_path / 'mirror').exists()
 
 
@@ -153,7 +153,7 @@ def test_selected_country_controls_prompt_header_and_saved_context(monkeypatch, 
     letter['paragraphs'][-1] = closing + ' ' + ' '.join(['word'] * (75 - len(closing.split())))
     fake = configure(monkeypatch, tmp_path, profile, [2], [cv, cv, json.dumps({'cover_letter': letter})])
     result = service.tailor_documents('Employer headquarters Germany; job description is ambiguous.', profile, work_country=country)
-    saved = json.loads(Path(result.source_path).read_text())
+    saved = json.loads(Path(result.source_path).read_text(encoding="utf-8"))
     assert saved['work_country'] == country
     assert saved['cv']['work_authorization'] == 'German EU Blue Card holder'
     assert all(f'explicit user selection; overrides country inference): {country}' in call.args[0] for call in fake._call_provider.call_args_list)

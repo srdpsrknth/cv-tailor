@@ -361,7 +361,7 @@ def test_render_page_count_matches_the_existing_script(tmp_path, monkeypatch, no
     completed = subprocess.run(
         [sys.executable, str(ROOT / 'scripts' / 'render_application.py'),
          '--project', str(ROOT), '--content', str(script_content), '--cv-only'],
-        capture_output=True, text=True, env=environment, timeout=600,
+        capture_output=True, text=True, env=environment, timeout=600, encoding="utf-8", errors="replace",
     )
     assert completed.returncode == 0, completed.stderr
 

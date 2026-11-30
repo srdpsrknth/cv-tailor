@@ -7,17 +7,21 @@ $shell = New-Object -ComObject WScript.Shell
 $desktop = [Environment]::GetFolderPath('Desktop')
 $programs = Join-Path ([Environment]::GetFolderPath('Programs')) 'CV Tailor'
 New-Item -ItemType Directory -Force -Path $programs | Out-Null
-foreach ($folder in @($desktop, $programs)) {
-    foreach ($action in @('Open', 'Stop')) {
-        $name = if ($action -eq 'Open') { 'CV Tailor' } else { 'Stop CV Tailor' }
-        $shortcut = $shell.CreateShortcut((Join-Path $folder "$name.lnk"))
+# CV Tailor opens the web UI; the legacy shortcut keeps Streamlit for one release (WP13).
+$shortcuts = @(
+    @{ Name = 'CV Tailor'; Flags = ''; Description = 'Open CV Tailor'; Folders = @($desktop, $programs) },
+    @{ Name = 'Stop CV Tailor'; Flags = ' -Stop'; Description = 'Stop the local CV Tailor services'; Folders = @($desktop, $programs) },
+    @{ Name = 'CV Tailor (legacy UI)'; Flags = ' -LegacyUi'; Description = 'Open the old Streamlit UI of CV Tailor'; Folders = @($programs) }
+)
+foreach ($item in $shortcuts) {
+    foreach ($folder in $item.Folders) {
+        $shortcut = $shell.CreateShortcut((Join-Path $folder "$($item.Name).lnk"))
         $shortcut.TargetPath = $powershell
-        $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $launcher
-        if ($action -eq 'Stop') { $shortcut.Arguments += ' -Stop' }
+        $shortcut.Arguments = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $launcher) + $item.Flags
         $shortcut.WorkingDirectory = $projectRoot
-        $shortcut.Description = "$action the local CV Tailor GUI"
+        $shortcut.Description = $item.Description
         $shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,1"
         $shortcut.Save()
-        Write-Output (Join-Path $folder "$name.lnk")
+        Write-Output (Join-Path $folder "$($item.Name).lnk")
     }
 }

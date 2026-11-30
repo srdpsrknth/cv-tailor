@@ -61,12 +61,12 @@ Before delivering, confirm each item against the profile:
 7. Manual edits, titles, dates and approved wording are preserved; only requested fields changed.
 8. Rendered pages inspected: no orphan headings, broken bullets, clipping or unresolved fields.
 9. Skills and numbers come from the profile, and spoken languages are not listed as skills (ADR 0026).
-10. Suggested claims (`source/suggested_claims.json`) are confirm-first: never render one, never edit the profile to match one, and accept a suggestion (`claims accept`, or the review page) only after the candidate confirms the statement is TRUE. Dismiss the rest (`claims reject`). Regenerate with `--no-cache` afterwards so confirmed claims can appear.
+10. Suggested claims (`source/suggested_claims.json`) are confirm-first: never render one, never edit the profile to match one, and accept a suggestion (`claims accept`, or the web UI's Suggested additions tab) only after the candidate confirms the statement is TRUE. Dismiss the rest (`claims reject`). Regenerate with `--no-cache` afterwards so confirmed claims can appear.
 11. For saved applications, run `python cvtailor.py --profile-id <profile_id> applications check [--render]` (offline, free, never writes; exit code 1 on any FAIL). A FAIL means the current validators would make the generator retry that draft.
 
 ## Work country and work authorization
 
-Establish the actual country of work from the posting or the user, not employer HQ; for remote roles use the actual employment country. Ask if it is ambiguous. In Streamlit, the Country of employment selector passes an explicit `work_country` to the backend; this overrides inference from the posting and is saved in `source/content.json`. In chat, pass the confirmed country when calling tailor_documents as well. Keep this application context when revising saved content.
+Establish the actual country of work from the posting or the user, not employer HQ; for remote roles use the actual employment country. Ask if it is ambiguous. In the web UI (and the legacy Streamlit UI), the Country of employment field passes an explicit `work_country` to the backend; this overrides inference from the posting and is saved in `source/content.json`. In chat, pass the confirmed country when calling tailor_documents as well. Keep this application context when revising saved content.
 
 Include immigration, permit or sponsorship wording **only** to the extent the selected profile's `rules` and `rules.country_overrides` establish it for that country:
 

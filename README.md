@@ -2,7 +2,7 @@
 
 Generate job-specific CV PDFs and cover letters (DOCX and PDF) from an authoritative
 YAML profile, and find postings worth applying to. OpenRouter with `openai/gpt-6-luna`
-by default (Gemini remains supported), plus a CLI and a Streamlit interface over one
+by default (Gemini remains supported), plus a CLI and a local web interface over one
 shared service layer.
 
 **Using it:** read [docs/HOW_TO_GENERATE.md](docs/HOW_TO_GENERATE.md) — a walkthrough for
@@ -43,10 +43,11 @@ preserves existing `.env` files and installs the recorded working versions from
 `requirements.lock.txt`; direct dependencies for intentional upgrades are in
 `requirements.txt`.
 
-`start.py` prints the UI and API URLs — **read the printed URL rather than assuming a
-port**, because both come from `.env` (`UI_PORT`, `BACKEND_PORT`; a fresh clone uses 8501
-and 8000, but another machine may differ). Keep the startup terminal open; Ctrl+C stops
-the services. Logs stay in `.runtime/logs`. Credentials are excluded from Git and must be
+`start.py` prints the App and API URLs. Open the App one (`/app/`). **Read the printed URL
+rather than assuming a port**, because it comes from `BACKEND_PORT` in `.env` (8000 for a
+fresh clone, but another machine may differ). Keep the startup terminal open; Ctrl+C stops
+it. `start.py --legacy-ui` also starts the old Streamlit interface on `UI_PORT` (8501),
+kept for one release. Logs stay in `.runtime/logs`. Credentials are excluded from Git and must be
 configured per machine. Optional LibreOffice and Poppler help with visual QA;
 cover-letter PDF generation uses LaTeX.
 

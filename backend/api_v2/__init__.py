@@ -1,0 +1,38 @@
+"""``/api/v2``: the JSON API the web UI uses (ADR 0031, WP3).
+
+Mount it with :func:`install_api_v2`. See ``routes`` for the endpoints, ``security`` for
+the local-only guard, ``runs`` for generation runs and ``errors`` for status mapping.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+# ``ui/services_bridge.py`` lives at the repository root, which uvicorn's ``--app-dir
+# backend`` does not put on the path when started from another directory.
+_ROOT = str(Path(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.append(_ROOT)
+
+from fastapi import FastAPI  # noqa: E402
+
+from . import routes_answers  # noqa: E402
+from .routes import PREFIX, router  # noqa: E402
+from .routes_workspace import router as workspace_router  # noqa: E402
+from .routes_newapp import router as newapp_router  # noqa: E402
+from .routes_library import router as library_router  # noqa: E402
+from .routes_profile import router as profile_router  # noqa: E402
+from .routes_jobs import router as jobs_router  # noqa: E402
+
+__all__ = ["PREFIX", "install_api_v2", "router"]
+
+
+def install_api_v2(app: FastAPI) -> None:
+    """Register the ``/api/v2`` router. No CORS middleware is added, deliberately."""
+    app.include_router(router)
+    app.include_router(workspace_router)
+    app.include_router(newapp_router)  # WP6: New application helpers
+    app.include_router(routes_answers.router)
+    app.include_router(library_router)  # WP8
+    app.include_router(profile_router)  # WP10: sections, settings, key check, setup checks
+    app.include_router(jobs_router)

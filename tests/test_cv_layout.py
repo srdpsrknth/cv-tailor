@@ -159,7 +159,7 @@ def test_missing_unreadable_or_text_free_pdf_cannot_pass(tmp_path):
     with pytest.raises(FileNotFoundError):
         measure_layout(tmp_path / "missing.pdf")
     path = tmp_path / "bad.pdf"
-    path.write_text("not a PDF")
+    path.write_text("not a PDF", encoding="utf-8")
     with pytest.raises(Exception):
         measure_layout(path)
     with pytest.raises(ValueError, match="extractable text"):
@@ -237,7 +237,7 @@ def test_malformed_layout_metadata_remains_unknown(tmp_path, change):
 def test_metadata_reader_handles_missing_invalid_json_and_unreadable_files(tmp_path):
     assert read_layout_metadata(tmp_path / "missing.pdf") is None
     bad = tmp_path / "bad.pdf"
-    bad.write_text("private parser input")
+    bad.write_text("private parser input", encoding="utf-8")
     assert read_layout_metadata(bad) is None
     path = _pdf(tmp_path, [[(45, 43, "Body")]])
     writer = PdfWriter(clone_from=PdfReader(path))

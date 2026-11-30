@@ -272,7 +272,7 @@ def test_list_artifacts_reports_name_size_and_type(tmp_path):
 
 def test_list_artifacts_ignores_unrelated_files(tmp_path):
     (tmp_path / "cv.pdf").write_bytes(b"x")
-    (tmp_path / "notes.md").write_text("scratch")
+    (tmp_path / "notes.md").write_text("scratch", encoding="utf-8")
     kinds = {item["kind"] for item in list_artifacts(tmp_path)}
     assert kinds == {"pdf"}
 

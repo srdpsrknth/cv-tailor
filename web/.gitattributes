@@ -1,0 +1,3 @@
+# Built files must be byte-identical on every OS, or the dist-current check would differ on Windows.
+dist/** -text
+* text=auto eol=lf
