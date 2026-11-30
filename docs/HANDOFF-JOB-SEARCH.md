@@ -6,7 +6,8 @@ Read this first to resume the job-search redesign on any device, with any coding
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
-- **Next step:** Claim WP3 for the engine. WP4 can start in parallel on a separate `--wp4` branch using the committed WP2 contracts.
+- **Phase (cont.):** WP3 (engine) is claimed by Claude Code (Opus 5.5) and restarted from scratch on `arundhathi/job-search-redesign--wp3`.
+- **Next step:** WP3 publishes the connector→engine contract first on `--wp3`; WP4 can then start in parallel on a separate `--wp4` branch against that contract and the committed WP2 contracts.
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped, 12 Google GenAI deprecation warnings at WP2 code commit `715e336`.
 
 ## Read in this order
@@ -48,7 +49,7 @@ Don't reopen these without the user.
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-- *(None. WP1 check-in answers are in the Decisions table.)*
+- **Q1 (2026-11-30, D17/R26), asked by Claude Code WP3:** `tools/probe_job_sources.py` hardcodes a Bundesagentur client id and secret. WP9 removes it from the tool (R26), but it stays in Git history. How should it be handled: (a) leave history as is and only remove it in WP9, (b) remove it now, ahead of WP9, (c) also rewrite history, or (d) something else? Whether the value is a public, widely published client id or something that needs rotating is the owner's call; agents won't act on it until answered.
 
 ## Work packages
 
@@ -56,10 +57,10 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 
 | WP | Title | Status | Branch | Last commit |
 |---|---|---|---|---|
-| WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done | `arundhathi/job-search-redesign` | (this commit) |
+| WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done (de64d5d) | `arundhathi/job-search-redesign` | `de64d5d` |
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
-| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | claimed: Codex (GPT-6), 2026-11-30 | `arundhathi/job-search-redesign--wp3` | |
+| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | claimed: Claude Code (Opus 5.5), 2026-11-30 | `arundhathi/job-search-redesign--wp3` | |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
@@ -118,6 +119,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-11-30, Claude Code (Opus 5.5), WP3 claim takeover
+- Changed: the earlier WP3 run (claimed by Codex (GPT-6) at 21:54) stopped on another machine with no pushed work beyond the claim commit `91a2a27`. With the user's OK on 2026-11-30 the WP was restarted from scratch and the claim moved to Claude Code (Opus 5.5). Fixed the stale "Next step", recorded WP0's commit `de64d5d`, and added open question Q1 on the Bundesagentur credential (D17/R26).
+- Tests: docs only; baseline at `91a2a27` is 2,259 passed, 5 skipped.
+- Commits: this claim-takeover commit.
+- Next: publish the connector→engine contract on `--wp3`, then build the engine.
+- Blockers or questions: Q1 (owner).
 
 ### 2026-11-30, Codex (GPT-6), WP2
 - Changed: added private YAML source and saved-search sidecars with validation, revisions and atomic backups. Added per-language CEFR confirmation and optional profile defaults, source management, saved-search commands and standalone profile-file search. The interim CLI uses only configured or explicitly selected boards and leaves legacy sweep records untouched until WP5.
