@@ -1,6 +1,6 @@
 """Request and response models for ``/api/v2`` (WP3).
 
-These describe the wire shape only. Every value is produced by ``ui/services_bridge.py``
+These describe the wire shape only. Every value is produced by ``backend/services/app_bridge.py``
 or the services behind it; nothing here computes a limit, a price or a rule. Models that
 mirror a large, partly historical record (an application's manifest, a search outcome)
 declare the fields a screen relies on and allow the rest through (``extra="allow"``), so

@@ -163,7 +163,7 @@ def test_selected_country_controls_prompt_header_and_saved_context(monkeypatch, 
 def test_the_ui_passes_the_selected_work_country(monkeypatch, country):
     """The country the user picks must reach the service (Phase 6 rewrite).
 
-    This replaces a test that drove the old Streamlit UI over HTTP and asserted the
+    This replaces a test that drove the old UI over HTTP and asserted the
     ``requests.post`` payload carried ``work_country``. The concern is unchanged and
     still worth guarding — the work country decides the work-authorisation wording, so
     a UI that dropped it would silently generate for the wrong country. What changed is
@@ -171,10 +171,10 @@ def test_the_ui_passes_the_selected_work_country(monkeypatch, country):
     follows the call the UI actually makes rather than an HTTP body that no longer
     exists.
 
-    Patched at ``ui.services_bridge.tailor_documents`` — imported inside the bridge
+    Patched at ``services.app_bridge.tailor_documents`` — imported inside the bridge
     function, so the patch target is the source module.
     """
-    from ui import services_bridge
+    from services import app_bridge
 
     captured = {}
 
@@ -208,7 +208,7 @@ def test_the_ui_passes_the_selected_work_country(monkeypatch, country):
         model = 'openai/gpt-6-luna'
         provider = 'openrouter'
 
-    outcome = services_bridge.run_generation(
+    outcome = app_bridge.run_generation(
         Config(), 'analyst_a', 'A detailed analytics engineering opening. ' * 3,
         work_country=country,
     )
@@ -225,7 +225,7 @@ def test_the_ui_omits_the_work_country_when_none_is_chosen(monkeypatch):
     Passing ``''`` would look like a deliberate selection of nowhere, and the service
     would record it. ``None`` is the honest representation of "the user did not say".
     """
-    from ui import services_bridge
+    from services import app_bridge
 
     captured = {}
 
@@ -254,7 +254,7 @@ def test_the_ui_omits_the_work_country_when_none_is_chosen(monkeypatch):
         profile_id = 'analyst_a'
         profile_store_dir = Path('/tmp/does-not-matter')
 
-    services_bridge.run_generation(
+    app_bridge.run_generation(
         Config(), 'analyst_a', 'A posting. ' * 20, work_country='',
     )
     assert captured.get('work_country') is None

@@ -24,7 +24,7 @@ import main
 from services import paid_call_log, spend_summary
 from services.application_store import ApplicationStore
 from services.posting import clean_posting_provenance
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 from test_api_v2 import (  # noqa: F401 - pytest fixtures
     BASE, JOB, POSTING, PROFILE, WRITE, FakeRun, app_url, client, code, fresh_runs, no_provider, start, store,
@@ -474,7 +474,7 @@ def test_a_windows_store_is_named_whichever_separator_the_text_uses():
     assert describe_paths(r"\srv\store\outputs", config) == "the private store (outputs)"
 
 
-def test_streamlit_keeps_the_valid_provenance_fields_when_one_is_bad(store):
+def test_lenient_provenance_keeps_the_valid_provenance_fields_when_one_is_bad(store):
     from config import Config
 
     saved = bridge.save_posting_provenance(Config.from_env(), PROFILE, JOB,

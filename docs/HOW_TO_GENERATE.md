@@ -12,17 +12,16 @@ job application, not for a developer reading the code.
 | Requires | nothing extra | nothing extra |
 
 The web interface has six screens: **Desk**, **New application**, **Jobs**, **Library**,
-**Profile** and **Settings** (the old Streamlit interface is still available for one release
-with `--legacy-ui`; see [Using the web interface](#using-the-web-interface)). It reads the same store, so an application generated in a terminal appears
+**Profile** and **Settings** (see [Using the web interface](#using-the-web-interface)). It reads the same store, so an application generated in a terminal appears
 in the browser and vice versa. **The command line is the supported path for anything
 that goes wrong** — it has clearer errors and no browser in the way.
 
 **Windows shortcut:** double-click **CV Tailor** on the desktop or find it in the
 Start menu. It starts CV Tailor and opens the web interface in your browser. Confirm the
 active candidate at the top, then use **New application** or **Jobs**. Closing the browser
-leaves the app running; **Stop CV Tailor** shuts it down. **CV Tailor (legacy UI)** in the
-Start menu opens the old Streamlit interface instead. To install these shortcuts, see
-[DEVELOPMENT.md](DEVELOPMENT.md#windows-gui-shortcuts-windows-only).
+leaves the app running; **Stop CV Tailor** shuts it down. To install these shortcuts (and
+the `cvstart`, `cvstop`, `cvstatus` and `cvrestart` terminal commands, on macOS too), see
+[SHORTCUTS.md](SHORTCUTS.md).
 
 **This guide works on Windows, macOS and Linux.** Activate the project's virtual
 environment once per terminal, then every command is written `python cvtailor.py ...`:
@@ -562,9 +561,7 @@ this application's CV: choose the entry to add or replace, review the wording, t
 two-page layout locally; **Open the revision PDF** shows the result. The original files and
 cover letter remain available. The CLI can still use confirmed facts in a new generation.
 
-In the legacy Streamlit UI the same steps are under **Suggested claims (confirm only what is
-true)** and **Use a confirmed claim in this CV**, with revised files under **Revised CVs**. In
-the web workspace the same files are in the application's `Revisions/` folder.
+In the web workspace the revised files are in the application's `Revisions/` folder.
 
 ---
 
@@ -754,79 +751,6 @@ python cvtailor.py --profile-id sample-analyst letter draft <job_id>
 
 It shows the estimate and asks before the paid call (`--yes` skips the question). Editing and
 re-rendering a CV-only application become available once it has a letter.
-
-### The legacy Streamlit UI (one release)
-
-The old Streamlit interface stays available for one release as a fallback:
-
-```bash
-python scripts/start.py --legacy-ui
-```
-
-This starts the backend and Streamlit together and prints both addresses. Streamlit uses
-`UI_PORT` from `.env` (8501 for a fresh clone). It reads the same store, so either UI sees
-the other's applications. The rest of this section describes the legacy UI.
-
-**First, check the active candidate** at the top. The GUI restores your last valid
-choice or selects the only usable profile; use the sidebar to change it. With
-multiple profiles and no remembered choice, select one before generating.
-
-| Page | What it does |
-|---|---|
-| **New application** | Check the active candidate, paste a posting, check company/role/country and task models, then generate. Successful runs open the saved application workspace. |
-| **Find jobs** | Free search with matching signals, eligibility and source notes. **Use this posting** transfers known text to New application without making a model call. |
-| **Applications** | Click a recent application to open its workspace. Search by company or role and use **Filters** for status or requested model. CLI runs also appear here. |
-| **Settings & help** | Private-store location, read-only profile summary and local setup checks. Key presence is distinct from provider verification. |
-
-The workspace puts available CV and cover-letter PDF downloads under the application
-title. Open the preview or run PDF checks when you need them. Other downloads include
-Word and autofill files. To build missing autofill files for an older run, use
-**Create / refresh CV for autofill**. It uses the saved editable text and profile
-snapshot without a model call. For portals like Workday, try the plain `_upload.docx`
-when accepted and verify the extracted form fields. The upload CV (DOCX and TXT) uses the
-same headings and dates as the PDF: the section is titled **Professional Experience**,
-months are short (`Apr 2023`), ranges use an en dash (`Apr 2023 – Present`), "Present"
-marks ongoing roles, and publication and activity detail bullets are nested
-sub-bullets.
-
-Open **Details** for the original posting, saved profile comparisons, the model's
-explanation and run history. The run history distinguishes requested models from
-provider-reported replies, and cached runs separate original usage from the current run.
-Missing historical values are marked **Not recorded**. Opening a saved workspace or
-checking its documents does not call the model. A failed run can expose a saved attempt
-with whatever files survived.
-
-Open **Application folder** to get the local path of the saved PDFs and source files.
-For a saved CV with its profile snapshot, **Documents → Compare CV page breaks** shows
-a rendered preview and the blank space at each page end. **Save preview to application
-folder** saves a separate `cv_balanced_*.pdf` beside your original CV.
-
-On **New application**, select **Balanced page breaks** under **CV page layout** to
-include the alternative page breaks in the CV generated for that application.
-**Automatic** uses the existing layout rules. Balanced page breaks can take longer.
-
-Open **Answers** on a saved application, or choose **Answers only** when you already
-have your documents. Paste questions separated by blank lines and check the resulting
-rows. Add optional limits, notes, confirmed facts and public company excerpts. Drafting
-selected questions uses your configured model and may cost money. You can edit or
-write answers directly, copy each one, and select **Save answers** to keep a revision
-with the application. A new suggested draft leaves existing text in the editor until
-you choose to use it.
-
-The GUI restores your last valid profile, or selects the only usable profile. The
-active name/id is shown at the top of every page. Your choice survives browser and
-server restarts in the private store's `preferences/gui.json`. With multiple profiles
-and no remembered choice, choose one in the sidebar; switching clears the previous
-candidate's draft/review state. The CLI and API still require an explicit profile id.
-
-The curated-model selector affects only new applications. The current catalogue
-contains one selected model; keeping configured routing also preserves any explicit
-per-task overrides. Refreshing a saved workspace keeps it open when its application
-belongs to the active profile.
-
-If generation fails before documents exist, raw responses and a failed-run record
-are saved when the store is writable. Review that attempt before paying for another
-draft. Missing or damaged historical source files still allow existing downloads.
 
 ### Cover-letter voice
 

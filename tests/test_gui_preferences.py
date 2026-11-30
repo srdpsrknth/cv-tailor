@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from config import Config
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 
 @pytest.fixture

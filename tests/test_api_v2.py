@@ -22,7 +22,7 @@ from api_v2 import routes as api_routes
 from api_v2 import runs as api_runs
 from services import suggested_claims as claims_service
 from support import load_profile, make_blank_pdf
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / "tests" / "fixtures" / "profiles"

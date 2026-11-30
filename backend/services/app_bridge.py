@@ -103,8 +103,8 @@ def require_profile_id(config, explicit: Optional[str]) -> str:
     second matters here: a picker can be handed a stale id from a saved session, and
     accepting it would let the UI proceed and fail much later, after paid work.
     """
-    # A blank string is not a choice. Streamlit in particular hands back "" from an
-    # untouched text input, and "   " from a cleared one, so both must fall through
+    # A blank string is not a choice. A text input hands back "" when untouched
+    # and "   " when cleared, so both must fall through
     # to the configured default rather than being rejected as a bad id. Only a
     # genuinely empty answer -- after stripping -- counts as "no selection".
     explicit = (explicit or "").strip()
@@ -563,7 +563,7 @@ def save_posting_provenance(config, profile_id, job_id, provenance, *, strict=Fa
     """Persist known source metadata beside the accepted input, never in the profile.
 
     The URL must be ``http(s)`` and dates ISO dates. With ``strict`` (the web API) a bad field
-    raises ``ValueError``; otherwise (Streamlit, as before) it is left out and the rest is kept.
+    raises ``ValueError``; otherwise it is left out and the rest is kept.
     Returns what was stored.
     """
     from services.application_review import application_folder

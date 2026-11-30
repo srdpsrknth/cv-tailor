@@ -361,7 +361,7 @@ def observe(
 ) -> Iterator[None]:
     """Bind a callback and token for ``tailor_documents`` calls in this context.
 
-    Exists so ``ui.services_bridge`` can offer progress and cancel by **adding** a
+    Exists so ``services.app_bridge`` can offer progress and cancel by **adding** a
     function around the existing ``run_generation`` rather than editing it (WP0 edits
     the bridge in parallel). Explicit ``progress_callback``/``cancel_token`` arguments
     to ``tailor_documents`` always win over a bound one. The binding is a

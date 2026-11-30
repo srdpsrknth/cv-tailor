@@ -1,5 +1,7 @@
 # UI redesign build plan
 
+> **Superseded:** Streamlit was removed on 2026-11-30 ([ADR 0031](DECISIONS/0031-web-ui.md)). This plan is history and still describes the migration alongside Streamlit; paths such as `ui/*.py` no longer exist.
+
 **Status:** Approved by the owner, 2026-11-28. WP0–WP13 are implemented on `ui/redesign` (WP13 on 2026-11-30); the owner's end-to-end check is still open. Progress is tracked in [PROJECT_STATE](PROJECT_STATE.md) and the [handoff](HANDOFF-UI-REDESIGN.md).
 
 This plan implements [ADR 0031](DECISIONS/0031-web-ui.md) on the integration branch `ui/redesign`, which was cut from `refactor/architecture-v2`. Design: [design system](design/DESIGN_SYSTEM.md), [tokens](design/tokens.css), [mock-up](design/redesign/bench-mockup.html). Requirements: [capability inventory](design/redesign/CAPABILITIES.md) (section 4 for the API surface, section 5 for the invariants) and [acceptance criteria](design/redesign/ACCEPTANCE.md).

@@ -1,5 +1,7 @@
 # 0020 — Refactor the Streamlit UI onto the services rather than replace it
 
+> **Superseded:** Streamlit removed on 2026-11-30; the web UI is the only UI ([ADR 0031](0031-web-ui.md), last amendment). This record is kept as history.
+
 **Status:** Approved (2026-11-15) — owner decision
 **Related:** [0009](0009-interfaces-and-archive.md) (keeps FastAPI + Streamlit; this
 confirms the "Streamlit" half and explains the FastAPI half),

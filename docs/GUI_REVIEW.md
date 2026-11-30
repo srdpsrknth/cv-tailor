@@ -2,10 +2,11 @@
 
 > Historical interface review. See the [user guide](HOW_TO_GENERATE.md) for the current application workspace.
 
-Reviewed 2026-11-17 against the running Windows GUI, all four pages, `ui/app.py`,
-`ui/services_bridge.py`, generation persistence and provider response handling.
+Reviewed 2026-11-17 against the running Windows GUI, all four pages, the Streamlit app (`ui/app.py`, since removed),
+`backend/services/app_bridge.py`, generation persistence and provider response handling.
 **Implementation status (2026-11-17):** the owner approved this proposal and the
-review workflow has been implemented in Streamlit; see ADR 0021 and PROJECT_STATE.
+review workflow was implemented in the Streamlit UI, which has since been removed (see
+ADR 0031); see ADR 0021 and PROJECT_STATE.
 The material below preserves the findings and design rationale. Full Phase 5
 submission tracking and provider-catalogue expansion remain out of scope.
 

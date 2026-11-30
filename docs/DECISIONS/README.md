@@ -13,7 +13,7 @@ Only the owner can move a decision to **Approved**.
 | [0006](0006-remote-profile-access.md) | Local-first store, remote profile access later | **Approved in principle** — deferred |
 | [0007](0007-cli-framework.md) | CLI on `argparse` with a friendliness layer | **Approved** |
 | [0008](0008-job-sources.md) | Job sources: ToS-compliant APIs first, scraping last | **Approved in principle** — §5 scope re-confirmed 2026-10-31; §1 discharged by 0018 |
-| [0009](0009-interfaces-and-archive.md) | Keep FastAPI + Streamlit; `applications/` read-only until Phase 2 | **Approved** |
+| [0009](0009-interfaces-and-archive.md) | Keep FastAPI + Streamlit; `applications/` read-only until Phase 2 | **Approved**; the Streamlit half superseded by 0031 (Streamlit removed 2026-11-30) |
 | [0010](0010-config-object.md) | One explicit `Config` object; no import-time environment reads | **Approved** — implemented |
 | [0011](0011-private-store-location.md) | Private store is a sibling repo; untrack real data, do not rewrite history | **Approved** — Phase 2 |
 | [0012](0012-structured-output-scope.md) | Structured output scoped per call; schema constrains the envelope, not the document body | **Approved** — Phase 3 increment 3 |
@@ -23,7 +23,7 @@ Only the owner can move a decision to **Approved**.
 | [0016](0016-per-candidate-inputs-and-one-winner.md) | One schema and prompt per candidate, judged on cost per accepted result; the study selects one model rather than shipping a menu | **Approved** — Phase 3 item 6, discharged 2026-10-27 |
 | [0017](0017-curation-skill.md) | Curation is a procedure with two human steps: detection reports and cannot spend, the proposal is inert, and a candidate is ineligible without the owner's own writing/PDF/layout verdict | **Approved** — curation-skill items, 2026-10-30 |
 | [0018](0018-job-discovery.md) | Job discovery: verified sources behind one connector, provenance on every source-dependent field, dedupe only on proof, expiry observed not assumed, and a match score that is a count of named evidence with three-valued eligibility | **Approved** — Phase 4, 2026-11-05 |
-| [0020](0020-streamlit-refactor.md) | Refactor the Streamlit UI onto a framework-free service layer, rather than replace the framework | **Approved** — Phase 6, 2026-11-15 |
+| [0020](0020-streamlit-refactor.md) | Refactor the Streamlit UI onto a framework-free service layer, rather than replace the framework | **Approved** — Phase 6, 2026-11-15; superseded by 0031 (Streamlit removed 2026-11-30) |
 | [0021](0021-application-review-and-provenance.md) | Shared read-only application review, snapshot comparisons and explicit requested/provider-reported model, cache and cost provenance | **Approved** — Phase 6, 2026-11-17 |
 | [0022](0022-gui-profile-memory.md) | GUI restores the last usable profile or defaults to the sole usable profile, with a prominent active identity | **Approved** — owner instruction, 2026-11-17 |
 | [0023](0023-private-writing-voice.md) | Purpose-led cover letters and optional private per-profile style guidance, with facts isolated and cache keys reflecting the effective voice | **Approved** — owner instruction, 2026-11-17 |
@@ -34,7 +34,7 @@ Only the owner can move a decision to **Approved**.
 | [0028](0028-confirm-first-suggested-claims.md) | Confirm-first suggested claims: suggestions stored with the application, with profile confirmation and an explicit CV revision | **Approved** — owner decision, 2026-11-27 |
 | [0029](0029-pipeline-fingerprint-cache-key.md) | Pipeline fingerprint (prompt code, budgets, template, validators) in the generation cache key | **Approved** — owner decision, 2026-11-27 |
 | [0030](0030-job-search-redesign.md) | Redesign job search rather than patch it; audit findings recorded as requirements | **Deferred** — 2026-11-27 |
-| [0031](0031-web-ui.md) | Replace the Streamlit UI with a Svelte web UI served by FastAPI over a versioned API, migrated alongside Streamlit | **Approved** — owner decision, 2026-11-28 |
+| [0031](0031-web-ui.md) | Replace the Streamlit UI with a Svelte web UI served by FastAPI over a versioned API, migrated alongside Streamlit | **Approved** — owner decision, 2026-11-28; Streamlit removed 2026-11-30 |
 
 **Decisions approved 2026-10-23.** Decisions marked "in principle" or "deferred" are to be
 re-confirmed when their phase begins. [0010](0010-config-object.md) was recorded during Phase 1

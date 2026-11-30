@@ -1,8 +1,10 @@
 # Parity checklist: Streamlit `test_ui_*` behaviours in the web UI (WP12)
 
+> **Superseded:** Streamlit and its tests were removed on 2026-11-30. This checklist is the historical record of the 2026-11-29 parity check; the `test_ui_*` tests it names no longer exist.
+
 ADR 0031 keeps Streamlit the default until the new UI covers every behaviour the existing `tests/test_ui_*` tests check. This is that check, made on 2026-11-29 against `ui/redesign` plus WP12.
 
-Each row names a Streamlit test, then the test that covers the same behaviour in the new UI. "Same code" means the behaviour lives in `ui/services_bridge.py` or a service, which both UIs call, so the Streamlit test already covers it for both. The new UI then needs only the API route test and the screen test.
+Each row names a Streamlit test, then the test that covers the same behaviour in the new UI. "Same code" means the behaviour lives in `backend/services/app_bridge.py` or a service, which both UIs call, so the Streamlit test already covers it for both. The new UI then needs only the API route test and the screen test.
 
 Status:
 - **Covered**: a named test checks the same behaviour.
@@ -64,7 +66,7 @@ Paths are shortened. `api/` is `tests/test_api_v2*.py`, `e2e/` is `web/tests/e2e
 | `test_approved_claim_revision_preserves_original_and_publishes_checked_exports` | Covered | `e2e/workspace-review.spec.ts` approval 2; `api/test_api_v2.py` cv-revisions (originals kept) |
 | `test_dismissing_selected_claims_records_them_rejected_without_touching_the_profile` | Covered | `e2e/workspace-review.spec.ts` dismiss and Restore; `e2e/workspace-revise.spec.ts` "Restore and Undo are recorded by the server and survive a reload" |
 
-## `tests/test_ui_services_bridge.py` (35)
+## `tests/test_ui_app_bridge.py` (35)
 
 The bridge is the same module for both UIs, so every one of these tests already covers the new UI's backend. The new UI adds a route test for each bridge call it uses.
 

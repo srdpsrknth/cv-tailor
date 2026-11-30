@@ -25,7 +25,7 @@ from . import schemas as s
 from .errors import translate
 from .routes import PREFIX, Candidate, _ERRORS, candidate, get_config
 from .security import local_only
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 router = APIRouter(
     prefix=PREFIX,

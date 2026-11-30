@@ -18,7 +18,7 @@ Read this first to resume the UI redesign on any device or with any coding assis
   - the `web/src` source scan
 
   Results are in [PROJECT_STATE](PROJECT_STATE.md#current-work).
-- **WP13 (switching the default UI) is done** (2026-11-30, the owner approved starting it): `python scripts/start.py` opens the web UI at the printed `App:` URL, and `--legacy-ui` adds Streamlit for one release. Add `?api=mock` for mock data. `master` is untouched.
+- **WP13 (switching the default UI) is done** (2026-11-30, the owner approved starting it): `python scripts/start.py` opens the web UI at the printed `App:` URL, and Streamlit has since been removed (2026-11-30, see ADR 0031). Add `?api=mock` for mock data. `master` is untouched.
 - **After the switch (2026-11-30, on `refactor/architecture-v2`):**
   - the cover-letter tense fix and the CV-only fallback
   - the `Revisions/` folder and the latest-version workspace
@@ -43,7 +43,7 @@ Read this first to resume the UI redesign on any device or with any coding assis
 
 ## Decisions already made (don't reopen without the owner)
 
-- **Stack:** Svelte 5 + Vite + TypeScript SPA in `web/`, served by FastAPI at `/app/`. A new `/api/v2` router contains no business rules and delegates to `ui/services_bridge.py` and the services. The built `web/dist` is committed, so running the app needs Python only. The WP5 gate (2026-11-29) confirmed Svelte; the htmx fallback is not used.
+- **Stack:** Svelte 5 + Vite + TypeScript SPA in `web/`, served by FastAPI at `/app/`. A new `/api/v2` router contains no business rules and delegates to `backend/services/app_bridge.py` and the services. The built `web/dist` is committed, so running the app needs Python only. The WP5 gate (2026-11-29) confirmed Svelte; the htmx fallback is not used.
 - **Look:** the Bench layout with the Proof Desk palette. Proof blue is the single accent. The fonts are Archivo, Martian Mono and Source Serif 4, self-hosted.
 - **Layout:** container-query zones from 360px to 5120px. Pages scale as a whole and are capped at 820px; extra width becomes more pages. The header stacks rather than hiding links. The candidate name and id are always visible.
 - **UI labels:**
@@ -82,11 +82,11 @@ On the Windows machine, with an existing checkout:
 2. Run `git switch refactor/architecture-v2`, then `git pull --ff-only`.
 3. Run `.venv\Scripts\python.exe -m pip install -r requirements.lock.txt`. This adds pytest-xdist; nothing else changed.
 4. Run `.venv\Scripts\python.exe scripts\check_setup.py`, then `.venv\Scripts\python.exe scripts\test.py full`. MiKTeX runs the LaTeX tests.
-5. Stop any running CV Tailor, then reinstall the shortcuts: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows_shortcuts.ps1`. That gives you **CV Tailor**, **Stop CV Tailor** and **CV Tailor (legacy UI)**.
+5. Stop any running CV Tailor, then reinstall the shortcuts: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install_windows_shortcuts.ps1`. That gives you **CV Tailor** and **Stop CV Tailor**, and the `cvstart`, `cvstop`, `cvstatus` and `cvrestart` functions in your PowerShell profile (see [SHORTCUTS.md](SHORTCUTS.md)).
 6. Open **CV Tailor**. The web UI opens at `/app/` with your candidate at the top. Then check:
    - one application in the workspace, including the revision banner when it has revisions
    - **Stop CV Tailor**
-   - **CV Tailor (legacy UI)**, which opens Streamlit
+   - `cvstatus` in a new PowerShell window
 7. Run one real application end to end. It is paid, so only with your approval. Check both documents, the run screen, and the application's `Revisions/` folder after you approve a suggested addition.
 
 Report what passed, what failed and what was not checked. Do not commit, push or merge without the owner's say-so.

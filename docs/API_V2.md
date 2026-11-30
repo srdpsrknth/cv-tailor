@@ -1,6 +1,6 @@
 # `/api/v2`: the web UI's API
 
-This is the JSON API the Svelte UI at `/app/` uses ([ADR 0031](DECISIONS/0031-web-ui.md), work package WP3). It is a thin layer over `ui/services_bridge.py`. It holds no limits, prices or rules of its own: values such as a claim's character limit arrive from the bridge.
+This is the JSON API the Svelte UI at `/app/` uses ([ADR 0031](DECISIONS/0031-web-ui.md), work package WP3). It is a thin layer over `backend/services/app_bridge.py`. It holds no limits, prices or rules of its own: values such as a claim's character limit arrive from the bridge.
 
 - **Code:** `backend/api_v2/`
   - `routes.py`: the endpoints of WP3
@@ -58,7 +58,7 @@ The server binds to `127.0.0.1` (`scripts/start.py`). That keeps other machines 
 1. **Host check, against DNS rebinding.** The `Host` header must be `localhost`, `127.0.0.1` or `[::1]`, on any port. A rebinding attack points an attacker's domain at 127.0.0.1, but the browser still sends the attacker's host name, so the request is refused with 403 `forbidden_host`.
 2. **No cross-site requests.**
    - A `Sec-Fetch-Site` header must be `same-origin` or `none`.
-   - An `Origin` header must equal the server's own scheme, host and port. Other local ports, such as Streamlit or a dev server, count as other origins.
+   - An `Origin` header must equal the server's own scheme, host and port. Other local ports, such as a dev server, count as other origins.
    - A failed check is a 403 `cross_origin`.
 3. **Writes need a client header (CSRF).** `POST`, `PUT`, `PATCH` and `DELETE` must send `X-CV-Tailor: 1`. A cross-origin page cannot add a custom header without a CORS preflight, and the server sends no CORS headers, so the write is blocked even in a browser that omits `Origin`. `GET` stays plain, so `EventSource` and download links work.
 4. **No CORS middleware.** No `Access-Control-*` header is ever sent, and a test checks this.
