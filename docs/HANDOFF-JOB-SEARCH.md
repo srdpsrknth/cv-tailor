@@ -62,12 +62,13 @@ Don't reopen these without the user.
 | 2026-11-30 | user | **Jooble (R2):** defer building the adapter until terms covering the personal desktop workflow and the regional keys are available. |
 | 2026-11-30 | user | **OpenRouter discovery research (R2):** authorize a one-time WP1 pilot of up to four generic DE/IE searches, with a USD 0.02 spend limit. The R24 confirm-first enrichment rules still apply. |
 | 2026-11-30 | Codex, WP1 | **Paid discovery verdict (R2):** defer an adapter. The four-query pilot found four open matches beyond the sample for USD 0.007266. Three required a separate employer-site lookup. Revisit when current, canonical posting links can be obtained reliably under the source policy. |
+| 2026-11-30 | user | **Bundesagentur credential (Q1, D17/R26):** leave Git history as is and remove the hardcoded value from `tools/probe_job_sources.py` in WP9. It is the widely published community key, the API refused it with 403, and job search does not use it, so no rotation or history rewrite. |
 
 ## Open questions for the user
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-- **Q1 (2026-11-30, D17/R26), asked by Claude Code WP3:** `tools/probe_job_sources.py` hardcodes a Bundesagentur client id and secret. WP9 removes it from the tool (R26), but it stays in Git history. How should it be handled: (a) leave history as is and only remove it in WP9, (b) remove it now, ahead of WP9, (c) also rewrite history, or (d) something else? Whether the value is a public, widely published client id or something that needs rotating is the owner's call; agents won't act on it until answered.
+- *(none open; Q1 answered 2026-11-30, see Decisions)*
 
 ## Work packages
 
