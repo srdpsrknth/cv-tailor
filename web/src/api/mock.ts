@@ -6,7 +6,7 @@ import { createEditMock } from './edit-mock';
 import { createAnswersMock } from './answers-mock';
 import { ApiError } from './http';
 import { createNewAppMock } from './newapp-mock';
-import { createLibraryMock } from './mock-library';
+import { createLibraryMock, createStageStore, type StageStore } from './mock-library';
 import { createProfileSettingsMock, type ProfileMockOptions } from './profileApi';
 import { createJobsMock } from './jobsmock';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
@@ -36,7 +36,7 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * Workspace data from a synthetic store (captured from the real /api/v2, see
  * web/tests/e2e/server/make_store.py), held in memory so writes behave like the server.
  */
-function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
+function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>, stages: StageStore) {
   const claims: Claim[] = clone(workspace.claims as Claim[]);
   const revisions: { id: string; claim: number; pages: number }[] = [];
   let backups = 0;
@@ -56,12 +56,12 @@ function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
   return {
     async listApplications() {
       await wait();
-      return clone(workspace.applications as ApplicationSummary[]);
+      return (clone(workspace.applications as ApplicationSummary[])).map((a) => ({ ...a, ...stages.get(a.job_id) }));
     },
     async getApplication(_p: string, jobId: string) {
       await wait();
       if (jobId !== workspace.detail.job_id) throw new ApiError(404, 'unknown_application', 'Application not found.');
-      return clone(workspace.detail as unknown as ApplicationDetail);
+      return { ...clone(workspace.detail as unknown as ApplicationDetail), ...stages.get(jobId) };
     },
     async getClaims() {
       await wait();
@@ -177,12 +177,13 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
   const scenario = scenarios[name] as { profiles: ProfileSummary[]; remembered: string | null };
   const wait = () => new Promise<void>((resolve) => setTimeout(resolve, options.delayMs ?? 0));
 
+  const stages = createStageStore();
   return {
-    ...createWorkspaceMock(options, wait),
+    ...createWorkspaceMock(options, wait, stages),
     ...createEditMock(options, wait),
     ...createNewAppMock(wait),
     ...createAnswersMock(options.scenario, wait),
-    ...createLibraryMock(wait),
+    ...createLibraryMock(wait, stages),
     ...createProfileSettingsMock(options.profile ?? {}, wait), // WP10
     ...createJobsMock(wait),
     async listProfiles() {

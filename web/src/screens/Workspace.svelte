@@ -2,13 +2,14 @@
   import { getContext, onMount, tick } from 'svelte';
   import type { EditApi } from '../api/edit';
   import type { AnswersApi } from '../api/answers';
-  import type { WorkspaceApi } from '../api/types';
+  import type { LibraryApi, WorkspaceApi } from '../api/types';
   import AnswersView from '../components/answers/AnswersView.svelte';
   import Bench from '../components/workspace/Bench.svelte';
   import DraftCv from '../components/workspace/DraftCv.svelte';
   import DraftLetter from '../components/workspace/DraftLetter.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
   import RevisionBanner from '../components/workspace/RevisionBanner.svelte';
+  import StageControl from '../components/workspace/StageControl.svelte';
   import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
   import Versions from '../components/workspace/Versions.svelte';
@@ -24,7 +25,7 @@
   import { WorkspaceStore } from '../lib/workspace.svelte';
   import { pageScale, zoneFor } from '../lib/zones';
 
-  let { api, profileId, jobId }: { api: WorkspaceApi & EditApi & AnswersApi; profileId: string; jobId: string } = $props();
+  let { api, profileId, jobId }: { api: WorkspaceApi & EditApi & AnswersApi & LibraryApi; profileId: string; jobId: string } = $props();
 
   const candidates = getContext<CandidateStore>('candidates');
   // The screen is keyed on candidate and job, so these never change for one store.
@@ -154,6 +155,7 @@
       {#if answersFrom}<p class="sub">Portal answers copied from <a href={workspaceHref(answersFrom)}>the answers-only application for this posting</a>, which is kept as it was.</p>{/if}
     </div>
     <div class="tools">
+      {#if detail}<StageControl {api} {profileId} {jobId} initial={detail.stage} />{/if}
       <div class="seg doc-switch" role="tablist" aria-label="Document" use:tabKeys={(id: string) => (doc = id as Doc)}>
         {#each docs as d (d.id)}
           <button role="tab" id={`doc-tab-${d.id}`} data-tab={d.id} aria-selected={doc === d.id} aria-controls={`doc-panel-${d.id}`}

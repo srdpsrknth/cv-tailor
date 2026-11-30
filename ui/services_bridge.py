@@ -461,6 +461,14 @@ def application_library(config, profile_id):
     return records
 
 
+def set_application_stage(config, profile_id, job_id, stage):
+    """Save the candidate's stage for one application. Metadata only; free and offline."""
+    from services.application_review import application_folder
+    from services.application_stage import write_stage
+
+    return write_stage(application_folder(config, profile_id, job_id), stage)
+
+
 def library_health(config, profile_id):
     """Per-application health, page counts and cost for the Library. Free, offline, read-only."""
     from services.application_health import application_health
