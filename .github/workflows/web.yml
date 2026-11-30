@@ -1,20 +1,27 @@
 name: Web UI
 
 # Frontend checks (ADR 0031). Python-only users never need Node: web/dist is committed.
-# Runs on Ubuntu, macOS and Windows (WP12): types, unit tests, the API types check, the
-# dist-current check and the Playwright end-to-end tests over a synthetic store.
-# Triggers: every push to any branch that touches these paths, plus pull requests from forks. A pull request
-# from a branch of this repository is already tested by that branch's push, on the same commit, so the job
-# skips itself for it. Newer pushes to a branch cancel its older runs.
+# Types, unit tests, the API types check, the dist-current check and the Playwright end-to-end tests over
+# a synthetic store. Kept lean on purpose (2026-11-30):
+#   - Ubuntu only on pull requests and on pushes to master and refactor/architecture-v2.
+#   - Ubuntu, macOS and Windows on a manual run with "all_os" ticked (Actions > Web UI > Run workflow),
+#     and on pull requests into master. Windows TeX (MiKTeX from Chocolatey) is slow and sometimes times
+#     out, so it is not paid on every pull request.
+# Work branches without a pull request are tested locally (python scripts/test.py web).
 on:
   push:
-    paths: ['web/**', 'backend/**', 'scripts/generate_api_types.py', 'templates/**',
+    branches: [master, refactor/architecture-v2]
+    paths: &web_paths ['web/**', 'backend/**', 'scripts/generate_api_types.py', 'templates/**',
             'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
             '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
   pull_request:
-    paths: ['web/**', 'backend/**', 'scripts/generate_api_types.py', 'templates/**',
-            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
-            '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
+    paths: *web_paths
+  workflow_dispatch:
+    inputs:
+      all_os:
+        description: Also run on macOS and Windows
+        type: boolean
+        default: false
 
 concurrency:
   group: web-${{ github.event_name }}-${{ github.ref }}
@@ -23,12 +30,11 @@ concurrency:
 jobs:
   web:
     name: web (${{ matrix.os }})
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(((github.event_name == 'workflow_dispatch' && inputs.all_os) || github.base_ref == 'master') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     defaults:
       run:
         working-directory: web
