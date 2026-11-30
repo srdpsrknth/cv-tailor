@@ -8,11 +8,11 @@ name: Web UI
 # skips itself for it. Newer pushes to a branch cancel its older runs.
 on:
   push:
-    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
+    paths: ['web/**', 'backend/**', 'scripts/generate_api_types.py', 'templates/**',
             'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
             '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
   pull_request:
-    paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
+    paths: ['web/**', 'backend/**', 'scripts/generate_api_types.py', 'templates/**',
             'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
             '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
 

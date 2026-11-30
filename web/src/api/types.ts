@@ -90,7 +90,7 @@ export interface WorkspaceApi {
   revisionContent(profileId: string, jobId: string, revision: string): Promise<RevisionContent>;
   /**
    * **Paid.** AI wording for one suggestion from the person's confirmed notes: a preview only,
-   * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12, parity with Streamlit).
+   * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12).
    */
   draftClaim(profileId: string, jobId: string, number: number, notes: string, confirmPaid: boolean): Promise<ClaimDraftOut>;
   /** Free. A balanced-layout preview of the saved CV, held by the server; writes nothing. */

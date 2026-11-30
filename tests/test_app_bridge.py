@@ -1,8 +1,8 @@
 """Tests for the UI's service layer (Phase 6).
 
-Offline, and deliberately framework-free: :mod:`ui.services_bridge` imports no UI
+Offline, and deliberately framework-free: :mod:`services.app_bridge` imports no UI
 framework, so the logic the interface depends on can be tested without a browser, a
-server or Streamlit. That separation is the point — it is what makes the roadmap's
+server. That separation is the point — it is what makes the roadmap's
 "the UI reuses the same services as the CLI — no duplicated business rules"
 criterion checkable rather than aspirational.
 
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from ui import services_bridge as bridge
-from ui.services_bridge import (
+from services import app_bridge as bridge
+from services.app_bridge import (
     ProfileOption,
     describe_configuration,
     format_cost_breakdown,
@@ -49,7 +49,7 @@ class FakeStore:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(FIXTURES / fixture, destination)
 
-    # --- the surface services_bridge actually uses ---
+    # --- the surface app_bridge actually uses ---
     def iter_profiles(self):
         return self._real.iter_profiles()
 
@@ -358,6 +358,6 @@ def test_job_folder_carries_the_candidate_segment(config):
 def test_the_bridge_imports_no_ui_framework():
     """The separation that makes this logic testable without a browser."""
     source = Path(bridge.__file__).read_text(encoding="utf-8")
-    for framework in ("streamlit", "nicegui", "gradio", "flask"):
+    for framework in ("nicegui", "gradio", "flask"):
         assert f"import {framework}" not in source
         assert f"from {framework}" not in source

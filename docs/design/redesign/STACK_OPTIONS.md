@@ -1,10 +1,12 @@
 # 03 - UI stack options for the CV Tailor redesign
 
+> **Superseded:** Streamlit was removed on 2026-11-30 ([ADR 0031](../../DECISIONS/0031-web-ui.md)). This comparison is history; `ui/services_bridge.py` is now `backend/services/app_bridge.py`.
+
 Branch `ui/redesign`. Researched 2026-11-28. Nothing in `.venv`, `requirements*.txt` or private data was touched. NiceGUI/Reflex were tested only with `pip install --dry-run` in a throwaway scratch venv.
 
 ## 1. Facts about the current code that drive the choice
 
-- `ui/` is about 1,900 lines. `ui/services_bridge.py` (674 lines) is framework-free and a test asserts it imports no UI framework (ADR 0020). This is the asset to protect: every option below keeps it as the single logic layer.
+- `ui/` is about 1,900 lines. `backend/services/app_bridge.py` (674 lines) is framework-free and a test asserts it imports no UI framework (ADR 0020). This is the asset to protect: every option below keeps it as the single logic layer.
 - Generation runs in process. `run_generation(..., status=callable)` is a blocking call that reports progress through a callback. In Streamlit this feeds `st.status`. Any other stack must run it in a worker thread and push the callback messages to the browser (SSE or WebSocket).
 - Three UI modules bypass the bridge and import services or models directly: `ui/answers.py` (`models.portal_answers`, `services.portal_answers`, 369 lines of editor state), `ui/layout_preview.py` (`services.application_layout_preview`, `renderers`), and `ui/review.py` computes a word diff with `difflib` and builds HTML (`<ins>/<del>`). That is presentation-adjacent logic that would be duplicated or lost in a JS UI. **Step 0 of any migration is moving these into the bridge/services** so they return JSON (diff segments, layout rows, answer-editor state).
 - `backend/main.py` (191 lines, FastAPI 0.128) has only `/health`, `POST /api/tailor` and three download endpoints. It resolves `profile_id` itself (ADR 0003) and is started by `scripts/start.py` alongside Streamlit. Uvicorn is already a dependency and `start.py` already launches uvicorn.
@@ -34,7 +36,7 @@ What it cannot do, structurally:
 
 ### B. FastAPI JSON + SSE API and a Vite SPA, with prebuilt static assets served by FastAPI
 
-- API: new `backend/api_v2` router (or `backend/ui_api.py`) wrapping `ui/services_bridge.py` 1:1. Long runs: `POST` starts a job in a thread, `GET .../events` streams SSE (EventSource is built in, no library). One active run at a time is enough for a single-user app.
+- API: new `backend/api_v2` router (or `backend/ui_api.py`) wrapping `backend/services/app_bridge.py` 1:1. Long runs: `POST` starts a job in a thread, `GET .../events` streams SSE (EventSource is built in, no library). One active run at a time is enough for a single-user app.
 - SPA: Vite 8 + TypeScript. Plain SPA, not a meta-framework (no SSR needed). `vite build` output (`web/dist`, roughly 100-300 KB gzipped) is served with `StaticFiles` by the same uvicorn process, so the end user needs no Node. TypeScript types can be generated from the FastAPI OpenAPI schema (`openapi-typescript`), which keeps API and UI in step and is a cheap guard that the UI contains no hidden rules.
 - Shipping the build: either commit `web/dist` on the branch (simplest for `git pull` users, costs diff noise; mitigate with a CI check "dist is up to date with src") or build in a release workflow. Recommended: commit `dist`, enforce freshness in CI. Node is then a developer-only prerequisite on whichever machine edits the frontend (Mac now; Windows only if the owner edits the frontend there).
 - Framework choice:
@@ -63,7 +65,7 @@ Scale 1 (poor) to 5 (excellent). For "Dev effort", 5 means least effort; for "Cr
 |---|---|---|---|---|---|---|---|
 | Design freedom | 2 | 5 | 5 | 5 | 4 | 3 | 3 |
 | UX ceiling (inline edit, keyboard, optimistic, streaming, PDF) | 2 | 5 | 5 | 5 | 3 | 3 | 3 |
-| Dev effort given services_bridge (5 = least) | 5 | 2 | 2 | 2 | 3 | 4 | 3 |
+| Dev effort given app_bridge (5 = least) | 5 | 2 | 2 | 2 | 3 | 4 | 3 |
 | Testability (pytest + Playwright, headless) | 3 | 5 | 5 | 4 | 4 | 4 | 3 |
 | Cross-OS setup burden (5 = least; end user) | 5 | 4 | 4 | 4 | 5 | 5 | 1 |
 | Migration alongside Streamlit | 5 | 5 | 5 | 5 | 5 | 3 | 3 |
@@ -90,7 +92,7 @@ Reasoning:
 
 Why not C as the primary: it has the best setup story and is credible, scoring only 2 points lower, but the claim-review and answer-editor screens are exactly where hand-rolled Alpine state becomes the `session_state` problem again. If after a one-screen spike (below) Svelte feels like too much, drop to C and keep the same API.
 
-## 5. API endpoints needed (derived from `ui/services_bridge.py`)
+## 5. API endpoints needed (derived from `backend/services/app_bridge.py`)
 
 All under `/api/v2`, `profile_id` always an explicit path segment (ADR 0003: fail closed; errors map `ProfileStoreError`/`ValueError` to 4xx with a user-safe message, never a traceback). The router calls `config = get_config()` once and delegates to the bridge. Existing `/api/tailor` and `/api/download/*` stay as is.
 

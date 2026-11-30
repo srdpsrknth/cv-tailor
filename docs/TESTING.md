@@ -98,7 +98,7 @@ python scripts/generate_api_types.py --check
 - `npm run check:dist` fails if a fresh build differs from the committed `web/dist`. Rebuild with `npm run build`.
 - `generate_api_types.py --check` fails if `web/src/api/generated.ts` no longer matches the API's OpenAPI schema. `tests/test_api_v2.py` runs the same check.
 - `tests/test_web_source_rules.py` (part of pytest) scans `web/src` for page limits, word and character budgets, pricing tables and work-authorization wording. These belong to the API. The fixture mock in `web/src/api/*mock*.ts` and `web/src/api/fixtures/` is excluded, because it stands in for the server.
-- The parity of the new UI with the Streamlit `test_ui_*` tests is tracked in [PARITY.md](design/redesign/PARITY.md), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
+- The web UI's coverage of the behaviours the removed Streamlit tests checked is recorded in [PARITY.md](design/redesign/PARITY.md) (historical), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
 
 CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows. No case is skipped on any OS: every one, including the CV renders, runs with real TeX.
 - `.github/scripts/install-tex.sh` holds the TeX recipe for both workflows.
@@ -120,10 +120,10 @@ CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows.
 
 ### Cross-platform rules the suites enforce
 
-- **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `ui/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
+- **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
 - **pdflatex never gets an absolute path as its file argument.** It reads that argument as TeX, and Windows' `%TEMP%` is an 8.3 short name with `~` for any account name over eight characters. `test_cv_renders_in_a_folder_whose_path_tex_would_misread` renders in a folder named `RUNNER~1 50% #1`.
 - **Paths are matched with either separator** (`services/display_paths.py`), because Windows paths reach the text both ways.
-- **The web UI is the default (WP13).** `tests/test_start_script.py` checks that `start.py` starts only the backend unless `--legacy-ui` is given, and `tests/test_web_ui.py` that `/` redirects to `/app/`. `tests/test_windows_launcher.py` checks the shortcut scripts' content everywhere and parses them with Windows PowerShell on the Windows job; nothing runs the shortcuts themselves.
+- **The web UI is the only UI.** `tests/test_start_script.py` checks that `start.py` starts only the backend, which serves the web UI, and `tests/test_web_ui.py` that `/` redirects to `/app/`. `tests/test_windows_launcher.py` checks the Windows scripts' content everywhere and parses them with Windows PowerShell on the Windows job. `tests/test_mac_launcher.py` checks the macOS scripts and, with bash on a POSIX system, runs the installer against a throwaway `HOME` and the launcher's status, stop and port checks in a throwaway project folder; it never starts a server or touches the real home directory. See [SHORTCUTS.md](SHORTCUTS.md).
 
 ## Focused checks
 

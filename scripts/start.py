@@ -1,18 +1,15 @@
 """Start the local services; Ctrl+C stops them. Logs stay in .runtime/logs.
 
-By default one process is started: the FastAPI backend, which serves the web UI at
-``/app/`` (ADR 0031), its ``/api/v2`` routes, the programmatic routes and ``/docs``.
-``--legacy-ui`` also starts the old Streamlit UI, kept for one release after the
-switch to the web UI as the rollback path.
+One process is started: the FastAPI backend, which serves the web UI at ``/app/``
+(ADR 0031), its ``/api/v2`` routes, the programmatic routes and ``/docs``.
 
     start.py              start the backend and web UI (foreground; Ctrl+C stops it)
-    start.py --legacy-ui  also start the Streamlit UI
     start.py --status     report whether the services this launcher started are running
     start.py --stop       stop only the processes this launcher started
 
 The launcher records the PIDs it started in ``.runtime/services.json``. ``--stop``
-verifies each PID still belongs to this project (its command line names uvicorn or
-streamlit and the repository path) before terminating it, and never touches an
+verifies each PID still belongs to this project (its command line names uvicorn
+and the repository path) before terminating it, and never touches an
 unrelated listener on the same port.
 """
 from pathlib import Path
@@ -27,7 +24,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PID_FILE_NAME = 'services.json'
-_MARKERS = ('uvicorn', 'streamlit')
+_MARKERS = ('uvicorn',)
 
 
 def pid_file(root: Path = ROOT) -> Path:
@@ -73,7 +70,7 @@ def command_line(pid: int) -> str:
 
 
 def is_ours(pid: int, root: Path = ROOT, get_command_line=command_line) -> bool:
-    """True only if ``pid`` is a uvicorn/streamlit process started from this repository."""
+    """True only if ``pid`` is a uvicorn process started from this repository."""
     text = get_command_line(pid).lower()
     if not text:
         return False
@@ -140,46 +137,36 @@ def web_ui_built(root: Path = ROOT) -> bool:
     return (root / 'web' / 'dist' / 'index.html').is_file()
 
 
-def service_commands(backend_port: int, ui_port: int, legacy_ui: bool, python: str = sys.executable, root: Path = ROOT) -> dict:
-    """The processes to start, by name. Streamlit is included only with ``legacy_ui``."""
-    commands = {
+def service_commands(backend_port: int, python: str = sys.executable, root: Path = ROOT) -> dict:
+    """The processes to start, by name: the backend, which also serves the web UI."""
+    return {
         'backend': [python, '-m', 'uvicorn', 'main:app', '--app-dir', str(root / 'backend'), '--host', '127.0.0.1', '--port', str(backend_port)],
     }
-    if legacy_ui:
-        commands['streamlit'] = [python, '-m', 'streamlit', 'run', str(root / 'ui/app.py'), '--server.address', '127.0.0.1', '--server.port', str(ui_port), '--server.headless', 'true']
-    return commands
 
 
-def service_urls(backend_port: int, ui_port: int, legacy_ui: bool) -> list:
+def service_urls(backend_port: int) -> list:
     """The lines ``start`` prints, the app first."""
-    lines = [f'App: http://localhost:{backend_port}/app/']
-    if legacy_ui:
-        lines.append(f'Legacy UI (Streamlit): http://localhost:{ui_port}')
-    lines.append(f'API: http://localhost:{backend_port}/docs')
-    return lines
+    return [f'App: http://localhost:{backend_port}/app/', f'API: http://localhost:{backend_port}/docs']
 
 
-def start(legacy_ui: bool = False) -> None:
+def start() -> None:
     load_environment()
-    if not legacy_ui and not web_ui_built(ROOT):
+    if not web_ui_built(ROOT):
         raise SystemExit(
             'The web UI build (web/dist) is missing from this checkout.\n'
-            'Restore it with `git checkout -- web/dist`, rebuild it with `npm run build` in web/,\n'
-            'or start the old Streamlit UI with `scripts/start.py --legacy-ui`.'
+            'Restore it with `git checkout -- web/dist`, or rebuild it with `npm run build` in web/.'
         )
-    backend_port, ui_port = int(os.getenv('BACKEND_PORT', '8000')), int(os.getenv('UI_PORT', '8501'))
-    ports = [backend_port, ui_port] if legacy_ui else [backend_port]
-    for port in ports:
-        with socket.socket() as connection:
-            if connection.connect_ex(('127.0.0.1', port)) == 0:
-                raise SystemExit(
-                    f'Port {port} is already in use. Stop the existing service first '
-                    f'(`{Path(sys.executable).name} scripts/start.py --stop` stops one this launcher started).'
-                )
+    backend_port = int(os.getenv('BACKEND_PORT', '8000'))
+    with socket.socket() as connection:
+        if connection.connect_ex(('127.0.0.1', backend_port)) == 0:
+            raise SystemExit(
+                f'Port {backend_port} is already in use. Stop the existing service first '
+                f'(`{Path(sys.executable).name} scripts/start.py --stop` stops one this launcher started).'
+            )
     logs = ROOT / '.runtime/logs'
     logs.mkdir(parents=True, exist_ok=True)
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
-    commands = service_commands(backend_port, ui_port, legacy_ui)
+    commands = service_commands(backend_port)
     processes = []
     handles = []
     try:
@@ -188,9 +175,9 @@ def start(legacy_ui: bool = False) -> None:
             handles.append(handle)
             processes.append(subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, creationflags=flags))
         write_pids(ROOT, {name: process.pid for name, process in zip(commands, processes)})
-        for line in service_urls(backend_port, ui_port, legacy_ui):
+        for line in service_urls(backend_port):
             print(line, flush=True)
-        print('Keep this terminal open. Ctrl+C stops ' + ('both services.' if legacy_ui else 'the app.'), flush=True)
+        print('Keep this terminal open. Ctrl+C stops the app.', flush=True)
         while all(process.poll() is None for process in processes):
             time.sleep(1)
         raise SystemExit('A service stopped. Inspect .runtime/logs for the cause.')
@@ -218,15 +205,12 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--status', action='store_true', help='show whether the services this launcher started are running')
     group.add_argument('--stop', action='store_true', help='stop the services this launcher started')
-    parser.add_argument('--legacy-ui', action='store_true', help='also start the old Streamlit UI (kept for one release)')
     args = parser.parse_args(argv)
-    if args.legacy_ui and (args.status or args.stop):
-        parser.error('--legacy-ui only applies when starting')
     if args.status:
         return status()
     if args.stop:
         return stop()
-    start(legacy_ui=args.legacy_ui)
+    start()
     return 0
 
 

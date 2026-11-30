@@ -12,7 +12,7 @@ other machines but not a web page in the user's own browser. Three checks run on
 2. **Cross-site browser requests are refused.** If the browser sends ``Sec-Fetch-Site``,
    it must be ``same-origin`` or ``none`` (typed into the address bar). If it sends
    ``Origin``, the origin must be exactly this server's own scheme, host and port. Another
-   site, or another local port (Streamlit, a dev server), is refused.
+   site, or another local port (a dev server), is refused.
 3. **State-changing methods need a client header.** ``POST``, ``PUT``, ``PATCH`` and
    ``DELETE`` must carry ``X-CV-Tailor: 1``. A cross-origin page cannot add a custom
    header without a CORS preflight, and no CORS headers are ever sent, so even an old

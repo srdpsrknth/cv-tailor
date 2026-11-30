@@ -20,13 +20,13 @@ def start_mod():
 
 
 def _cmd(repo, name):
-    return f"python -m {name} run {repo}/ui/app.py"
+    return f"python -m {name} main:app --app-dir {repo}/backend"
 
 
 def test_pid_file_round_trip(start_mod, tmp_path):
-    start_mod.write_pids(tmp_path, {"backend": 11, "streamlit": 22})
+    start_mod.write_pids(tmp_path, {"backend": 11, "other": 22})
     assert (tmp_path / ".runtime" / "services.json").exists()
-    assert start_mod.read_pids(tmp_path) == {"backend": 11, "streamlit": 22}
+    assert start_mod.read_pids(tmp_path) == {"backend": 11, "other": 22}
 
 
 def test_unreadable_pid_file_reads_as_empty(start_mod, tmp_path):
@@ -37,15 +37,15 @@ def test_unreadable_pid_file_reads_as_empty(start_mod, tmp_path):
 
 def test_is_ours_requires_marker_and_repo_path(start_mod, tmp_path):
     repo = str(tmp_path)
-    assert start_mod.is_ours(1, tmp_path, lambda p: _cmd(repo, "streamlit"))
-    assert not start_mod.is_ours(1, tmp_path, lambda p: _cmd("/somewhere/else", "streamlit"))
+    assert start_mod.is_ours(1, tmp_path, lambda p: _cmd(repo, "uvicorn"))
+    assert not start_mod.is_ours(1, tmp_path, lambda p: _cmd("/somewhere/else", "uvicorn"))
     assert not start_mod.is_ours(1, tmp_path, lambda p: f"vim {repo}/notes.txt")
     assert not start_mod.is_ours(1, tmp_path, lambda p: "")
 
 
 def test_stop_terminates_only_our_processes(start_mod, tmp_path):
-    start_mod.write_pids(tmp_path, {"backend": 11, "streamlit": 22})
-    commands = {11: _cmd(str(tmp_path), "uvicorn"), 22: "some unrelated listener on 8501"}
+    start_mod.write_pids(tmp_path, {"backend": 11, "other": 22})
+    commands = {11: _cmd(str(tmp_path), "uvicorn"), 22: "some unrelated listener on 8000"}
     killed = []
     out = []
     code = start_mod.stop(tmp_path, lambda p: commands.get(p, ""), killed.append, out.append)
@@ -62,12 +62,12 @@ def test_stop_with_nothing_recorded_does_nothing(start_mod, tmp_path):
 
 
 def test_status_reports_running_and_stale(start_mod, tmp_path):
-    start_mod.write_pids(tmp_path, {"backend": 11, "streamlit": 22})
+    start_mod.write_pids(tmp_path, {"backend": 11, "other": 22})
     commands = {11: _cmd(str(tmp_path), "uvicorn")}
     out = []
     code = start_mod.status(tmp_path, lambda p: commands.get(p, ""), out.append)
     assert code == 0
-    assert "backend: running" in out[0] and "streamlit: not running" in out[1]
+    assert "backend: running" in out[0] and "other: not running" in out[1]
 
 
 def test_status_nonzero_when_nothing_running(start_mod, tmp_path):
@@ -102,45 +102,23 @@ def test_pid_file_is_json_object(start_mod, tmp_path):
     assert isinstance(json.loads((tmp_path / ".runtime" / "services.json").read_text(encoding="utf-8")), dict)
 
 
-# --- WP13: the web UI is the default; --legacy-ui adds Streamlit ---------------------
+# --- the web UI is the only UI ------------------------------------------------------
 
 
-def test_default_starts_only_the_backend_that_serves_the_web_ui(start_mod, tmp_path):
-    commands = start_mod.service_commands(8000, 8501, legacy_ui=False, python="py", root=tmp_path)
+def test_start_runs_only_the_backend_that_serves_the_web_ui(start_mod, tmp_path):
+    commands = start_mod.service_commands(8000, python="py", root=tmp_path)
     assert list(commands) == ["backend"]
     assert commands["backend"][:4] == ["py", "-m", "uvicorn", "main:app"]
     assert "127.0.0.1" in commands["backend"] and "8000" in commands["backend"]
-    lines = start_mod.service_urls(8000, 8501, legacy_ui=False)
+    lines = start_mod.service_urls(8000)
     assert lines[0] == "App: http://localhost:8000/app/"
-    assert not any("8501" in line or "Streamlit" in line for line in lines)
+    assert lines[1] == "API: http://localhost:8000/docs"
 
 
-def test_legacy_ui_also_starts_streamlit_on_its_own_port(start_mod, tmp_path):
-    commands = start_mod.service_commands(8001, 8502, legacy_ui=True, python="py", root=tmp_path)
-    assert list(commands) == ["backend", "streamlit"]
-    streamlit = commands["streamlit"]
-    assert streamlit[:4] == ["py", "-m", "streamlit", "run"]
-    assert str(tmp_path / "ui/app.py") in streamlit
-    assert streamlit[streamlit.index("--server.port") + 1] == "8502"
-    assert streamlit[streamlit.index("--server.address") + 1] == "127.0.0.1"
-    lines = start_mod.service_urls(8001, 8502, legacy_ui=True)
-    assert lines[0] == "App: http://localhost:8001/app/"
-    assert "Legacy UI (Streamlit): http://localhost:8502" in lines
-
-
-def test_main_passes_legacy_ui_to_start(start_mod, monkeypatch):
-    seen = []
-    monkeypatch.setattr(start_mod, "start", lambda legacy_ui=False: seen.append(legacy_ui))
-    assert start_mod.main([]) == 0
-    assert start_mod.main(["--legacy-ui"]) == 0
-    assert seen == [False, True]
-
-
-def test_legacy_ui_is_refused_with_status_or_stop(start_mod):
-    for flags in (["--legacy-ui", "--status"], ["--legacy-ui", "--stop"]):
-        with pytest.raises(SystemExit) as raised:
-            start_mod.main(flags)
-        assert raised.value.code == 2
+def test_start_has_no_legacy_ui_flag(start_mod):
+    with pytest.raises(SystemExit) as raised:
+        start_mod.main(["--legacy-ui"])
+    assert raised.value.code == 2
 
 
 def test_missing_web_build_says_how_to_recover(start_mod, monkeypatch, tmp_path):
@@ -149,7 +127,7 @@ def test_missing_web_build_says_how_to_recover(start_mod, monkeypatch, tmp_path)
     assert not start_mod.web_ui_built(tmp_path)
     with pytest.raises(SystemExit) as raised:
         start_mod.start()
-    assert "--legacy-ui" in str(raised.value) and "web/dist" in str(raised.value)
+    assert "git checkout -- web/dist" in str(raised.value) and "npm run build" in str(raised.value)
 
 
 def test_the_committed_checkout_has_the_web_build(start_mod):

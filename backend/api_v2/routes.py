@@ -1,6 +1,6 @@
 """The ``/api/v2`` routes (WP3, ADR 0031 decision 2).
 
-Every route delegates to ``ui/services_bridge.py``. The router adds only what an HTTP
+Every route delegates to ``backend/services/app_bridge.py``. The router adds only what an HTTP
 layer must: identity checks on path segments, the paid-call confirmation, run plumbing,
 file responses and error translation. It holds no limits, prices or rules of its own;
 where a screen needs a limit, the value comes from the bridge (for example a claim's
@@ -33,7 +33,7 @@ from . import schemas as s
 from .errors import api_error, translate
 from .security import local_only
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 PREFIX = "/api/v2"
 

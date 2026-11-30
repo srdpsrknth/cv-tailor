@@ -88,9 +88,6 @@ pytest-of-*/
 pytest-cache-files-*/
 .runtime-probe/
 
-# Streamlit
-.streamlit/secrets.toml
-
 # Jupyter Notebooks
 .ipynb_checkpoints/
 *.ipynb

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * WP12 parity with the Streamlit review (docs/design/redesign/PARITY.md), against the real /api/v2:
+ * WP12 workspace behaviours (docs/design/redesign/PARITY.md), against the real /api/v2:
  *  - test_claim_ai_draft_requires_a_click_then_saves_only_the_edited_entry
  *  - test_save_layout_preview_from_application
  * The AI draft is answered by the stub provider (no key, no network, no cost). Nothing here

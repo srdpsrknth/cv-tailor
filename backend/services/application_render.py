@@ -8,7 +8,7 @@ Two entry points share the same rendering steps:
   result as a **new revision** under ``<application>/source/render_revisions/``. It never
   writes to, or replaces, the original documents, ``content.json`` or the manifest.
 
-Both are deterministic and free. Interfaces (CLI, API, Streamlit) keep presentation only.
+Both are deterministic and free. Interfaces (CLI, API, web UI) keep presentation only.
 """
 from __future__ import annotations
 

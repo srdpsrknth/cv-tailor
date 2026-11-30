@@ -10,7 +10,7 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 from .errors import translate
 from .routes import PREFIX, Candidate, _ERRORS, candidate

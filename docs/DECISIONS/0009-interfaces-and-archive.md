@@ -1,5 +1,7 @@
 # 0009 — Keep FastAPI and Streamlit; keep `applications/` read-only until Phase 2
 
+> **Superseded:** Streamlit removed on 2026-11-30; the web UI is the only UI ([ADR 0031](0031-web-ui.md), last amendment). This record is kept as history.
+
 **Status:** Approved (2026-10-23)
 **Related:** [ROADMAP.md](../ROADMAP.md) Phase 6, Phase 2
 

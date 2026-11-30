@@ -34,7 +34,7 @@ from .routes import _generation_kwargs
 from .schemas import Estimate, GenerationInput, _Open
 from .security import local_only
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 router = APIRouter(
     prefix=PREFIX,
