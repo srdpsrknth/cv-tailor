@@ -5,9 +5,9 @@ Read this first to resume the job-search redesign on any device, with any coding
 ## Where things stand
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
-- **Phase:** WP1 is complete. ADR 0033 is Proposed and the owner check-in is complete. See the [dated source evidence](analysis/job-sources-research.md#wp1-revalidation-2026-11-30). No application code changed.
-- **Next step:** Claim WP2 for source configuration, profile additions, saved searches and CLI `jobs sources` (R1, R12, R14, R15, R21).
-- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,182 passed, 5 skipped, 12 Google GenAI deprecation warnings. WP1's final run matched the baseline.
+- **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
+- **Next step:** Claim WP3 for the engine. WP4 can start in parallel on a separate `--wp4` branch using the committed WP2 contracts.
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped, 12 Google GenAI deprecation warnings at WP2 code commit `715e336`.
 
 ## Read in this order
 
@@ -58,7 +58,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 |---|---|---|---|---|
 | WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done | `arundhathi/job-search-redesign` | (this commit) |
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
-| WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | claimed: Codex (GPT-6), 2026-11-30 | `arundhathi/job-search-redesign` | |
+| WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | todo | | |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
@@ -87,7 +87,7 @@ Follow this exactly. A past agent hit its usage limit with uncommitted work and 
 3. Add a session log entry (format below) at the top of the log.
 4. Push (only this branch or its WP sub-branches).
 
-**Parallel agents.** Each WP that runs in parallel gets its own sub-branch, `arundhathi/job-search-redesign--wpN`, cut from the integration branch and merged back into it. Only one writer per set of files at a time. WP3 and WP4 can run in parallel once WP2 has fixed the interfaces.
+**Parallel agents.** Each WP that runs in parallel gets its own sub-branch, `arundhathi/job-search-redesign--wpN`, cut from the integration branch and merged back into it. Only one writer per set of files at a time. WP3 and WP4 can run in parallel once WP2 has fixed the interfaces. Name the lower-cost model or fixed-model role in each delegated assignment. Use Luna for bounded discovery and test runs and Sol for scoped implementation and review where available.
 
 **Privacy.** The repository is shared, so tracked files never contain:
 - profile data, or a candidate's own target-employer list
@@ -118,6 +118,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-11-30, Codex (GPT-6), WP2
+- Changed: added private YAML source and saved-search sidecars with validation, revisions and atomic backups. Added per-language CEFR confirmation and optional profile defaults, source management, saved-search commands and standalone profile-file search. The interim CLI uses only configured or explicitly selected boards and leaves legacy sweep records untouched until WP5.
+- Tests: baseline full → 2,182 passed, 5 skipped. `python scripts/test.py changed` during development → 1,830 passed, 5 skipped. `python scripts/test.py full` at `715e336` → 2,259 passed, 5 skipped, 12 Google GenAI deprecation warnings. No web files changed. Verified the CLI guide offline against a synthetic store.
+- Commits: `9c8e0ca` claim, `d851786` profile contract, `4227c39` source config, `6aff72c` CEFR suggestion guard, `1fe2623` saved searches and CLI, `5e66fa8` docs, `715e336` request-budget guard.
+- Next: claim WP3 and use the committed configuration and profile interfaces. Claim WP4 separately for parallel connector work.
+- Blockers or questions: none for WP3/WP4. The interim CLI can store advanced filters and new source types. Applying those filters and fetching the new source types land in WP3/WP4, and editor controls land in WP7. The Windows file-lock path was not exercised on macOS.
 
 ### 2026-11-30, Codex (GPT-6), WP1
 - Changed: verified public ATS sources and country coverage samples, documented exact policy gates for aggregators and Workday, and drafted ADR 0033 through R27. Recorded all owner answers. The authorized OpenRouter pilot found four open matches beyond the sampled boards at USD 0.007266 across four searches. Deferred paid discovery.
