@@ -8,8 +8,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# ``ui/services_bridge.py`` lives at the repository root, which uvicorn's ``--app-dir
-# backend`` does not put on the path when started from another directory.
+# ``evaluation/`` (curated model catalogue) lives at the repository root, which uvicorn's
+# ``--app-dir backend`` does not put on the path when started from another directory.
 _ROOT = str(Path(__file__).resolve().parents[2])
 if _ROOT not in sys.path:
     sys.path.append(_ROOT)

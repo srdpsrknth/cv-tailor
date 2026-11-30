@@ -38,6 +38,13 @@
 .vwarn { margin: 0; padding-left: 18px }
 .vacts { display: flex; flex-wrap: wrap; gap: 8px }
 .vacts .btn { white-space: normal }
+.vtools { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 8px }
+.vtag { font-size: var(--text-sm); font-weight: 600; color: var(--ink) }
+.vsummary { margin: 0 }
+.vnotice { margin: 8px 0 0; padding: 6px 12px; border-left: 3px solid var(--signal); background: var(--signal-wash) }
+.vnotice.bad { border-left-color: var(--bad); background: var(--warn-wash) }
+.vlist > li[data-shown='true'] { border-left: 3px solid var(--signal); padding-left: 12px }
+.confirm-edits { width: 100%; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
 
 /* Regenerate */
 .regen { display: grid; gap: 12px; justify-items: start }

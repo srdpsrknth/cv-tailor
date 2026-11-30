@@ -2,7 +2,7 @@
 
 **Status:** Deferred, 2026-11-27 (decision to redesign recorded; the design is not yet written).
 **Related:** ADR 0008 (job sources), ADR 0018 (job discovery).
-**Design:** [ADR 0032](0032-job-search-design.md) (draft, 2026-11-30). This ADR is superseded when 0032 is approved.
+**Design:** [ADR 0033](0033-job-search-design.md) (draft, 2026-11-30). This ADR is superseded when 0033 is approved.
 
 ## Context
 

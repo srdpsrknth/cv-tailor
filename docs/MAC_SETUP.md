@@ -4,7 +4,7 @@ This guide is for a user (and any LLM assisting them) setting up CV Tailor on a 
 
 ## What is included
 
-The repository contains the FastAPI backend, the web UI (with the legacy Streamlit UI), templates, prompts, tests, locked Python dependencies and a reusable agent skill. It does **not** contain the real profile or the reviewed application sources — since Phase 2 those live in the **private profile store** (`CVTAILOR_STORE`), which is not this repository. API credentials are likewise never committed. If you are moving an existing user's real work to the Mac, transfer the store as well as the clone: either copy the store directory, or clone its own private Git repository (ADR 0011).
+The repository contains the FastAPI backend, the web UI, templates, prompts, tests, locked Python dependencies and a reusable agent skill. It does **not** contain the real profile or the reviewed application sources — since Phase 2 those live in the **private profile store** (`CVTAILOR_STORE`), which is not this repository. API credentials are likewise never committed. If you are moving an existing user's real work to the Mac, transfer the store as well as the clone: either copy the store directory, or clone its own private Git repository (ADR 0011).
 
 ## Prerequisites
 
@@ -70,7 +70,7 @@ verify the configured credential with that provider, run
 .venv/bin/python scripts/start.py
 ```
 
-Open the App URL printed by `start.py` (it ends in `/app/`). The API's interactive documentation is at `/docs` on the printed API URL. `--legacy-ui` also starts the old Streamlit UI for one release. Use Ctrl+C from the startup terminal or `scripts/start.py --stop` with the checkout's virtual environment. See the [user guide](HOW_TO_GENERATE.md) for daily CLI and GUI workflows.
+Open the App URL printed by `start.py` (it ends in `/app/`). The API's interactive documentation is at `/docs` on the printed API URL. Use Ctrl+C from the startup terminal or `scripts/start.py --stop` with the checkout's virtual environment. For a Desktop icon and the `cvstart` / `cvstop` / `cvstatus` / `cvrestart` terminal commands, follow [SHORTCUTS.md](SHORTCUTS.md). See the [user guide](HOW_TO_GENERATE.md) for daily CLI and GUI workflows.
 
 ### Check the free paths before anything that costs money
 

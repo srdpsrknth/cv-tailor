@@ -16,7 +16,7 @@ from services.application_layout_preview import layout_source_revision
 from services.application_review import application_folder, read_json
 from services.application_store import write_json
 from services.candidate_guidance import load_candidate_acronyms
-from services.revision_files import publish_revision_quietly
+from services.revision_files import base_folder, publish_revision_quietly, resolve_base
 from services.claim_acceptance import _apply_to_data, _resolve, confirmed_claim_text
 from services.validation import ProfileRules, validate_cv
 
@@ -86,7 +86,7 @@ def _cv_items(cv, profile, target):
     raise ValueError("The claim's section is hidden in the saved CV.")
 
 
-def _sources(config, profile_id, job_id, number):
+def _sources(config, profile_id, job_id, number, base_revision=None):
     folder = application_folder(config, profile_id, job_id)
     record = suggested_claims.load_suggestions(folder / "source" / "content.json")
     if not 1 <= number <= len(record["suggestions"]):
@@ -100,8 +100,10 @@ def _sources(config, profile_id, job_id, number):
     canonical, reason = suggested_claims.find_target(current, target)
     if canonical is None or text not in suggested_claims.target_texts(current, canonical):
         raise ValueError(reason or "The confirmed statement is no longer in your profile.")
-    revisions = list_claim_cv_revisions(config, profile_id, job_id)
-    base = _revision_root(folder) / revisions[0]["id"] if revisions else folder
+    # Built on the newest version of any kind unless a version is named, so it carries every earlier
+    # change (an approved addition, an edit); naming an older one forks the history.
+    base_row = resolve_base(config, profile_id, job_id, base_revision)
+    base = base_folder(folder, base_row)
     warnings = []
     content = read_json(base, "content.json", warnings)
     snapshot = read_json(base, "profile_snapshot.json", warnings)
@@ -116,16 +118,21 @@ def _sources(config, profile_id, job_id, number):
     saved_target, _ = suggested_claims.find_target(profile, canonical)
     if saved_target is None or text not in suggested_claims.target_texts(profile, saved_target):
         _apply_to_data(snapshot, path, category, text)
-    return folder, source_id, content, snapshot, cv, items, canonical, record
+    return folder, source_id, content, snapshot, cv, items, canonical, record, (base_row["id"] if base_row else None)
 
 
-def claim_cv_options(config, profile_id, job_id, number):
-    _, source_id, _, _, _, items, _, _ = _sources(config, profile_id, job_id, number)
+def claim_cv_options(config, profile_id, job_id, number, base_revision=None):
+    _, source_id, _, _, _, items, _, _, _ = _sources(config, profile_id, job_id, number, base_revision)
     return source_id, list(items)
 
 
-def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id):
-    folder, current_id, content, snapshot, cv, items, target, record = _sources(config, profile_id, job_id, number)
+def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_at, source_id, base_revision=None):
+    """Render the CV with one confirmed addition as a new revision built on ``base_revision``.
+
+    ``None`` is the newest version; ``"original"`` the original draft; a revision id that version.
+    """
+    folder, current_id, content, snapshot, cv, items, target, record, parent = _sources(
+        config, profile_id, job_id, number, base_revision)
     if source_id != current_id:
         raise ValueError("The saved CV changed. Review your edit against the latest revision.")
     text = confirmed_claim_text(wording, target["type"])
@@ -174,8 +181,12 @@ def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_
         Path(upload["cv_upload_text_path"]).replace(stage / ARTIFACTS["Text"])
         write_json(source / "content.json", content)
         write_json(source / "profile_snapshot.json", snapshot)
-        write_json(stage / "revision.json", {"id": revision, "claim": number, "pages": layout["page_count"]})
-        if claim_cv_options(config, profile_id, job_id, number)[0] != source_id:
+        summary = (f"Added S{number} to the CV" if replace_at is None
+                   else f"Reworded a CV line with S{number}")
+        write_json(stage / "revision.json", {
+            "id": revision, "kind": "claim", "claim": number, "pages": layout["page_count"],
+            "parent": parent, "summary": summary})
+        if claim_cv_options(config, profile_id, job_id, number, base_revision)[0] != source_id:
             raise ValueError("Another CV revision was saved. Review your edit against the latest version.")
         stage.rename(root / revision)
     publish_revision_quietly(config, profile_id, job_id, revision)

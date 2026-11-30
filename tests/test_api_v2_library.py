@@ -12,7 +12,7 @@ from pathlib import Path
 from support import load_profile, make_blank_pdf
 
 from test_api_v2 import (  # noqa: F401  (fixtures)
-    JOB, OTHER, PROFILE, ROOT, _application, client, fresh_runs, no_provider, store,
+    JOB, OTHER, PROFILE, ROOT, WRITE, _application, client, fresh_runs, no_provider, store,
 )
 
 
@@ -160,3 +160,104 @@ def test_messages_read_cleanly_and_setup_never_names_a_folder(client, store):
     redacted = _redact(f"Add a key to {config.project_root}/.env and see {config.store.root}", config)
     assert str(config.project_root) not in redacted and str(config.store.root) not in redacted
     assert "/store" not in json.dumps(client.get(desk_url()).json()["setup"])
+
+
+# --- application stage and the Desk's auto-age ------------------------------------------------
+
+
+def stage_url(job=JOB, profile=PROFILE):
+    return f"/api/v2/profiles/{profile}/applications/{job}/stage"
+
+
+def _backdate(store, job_id, days):
+    from datetime import datetime, timedelta, timezone
+
+    path = store / "outputs" / PROFILE / job_id / "source" / "generation_result.json"
+    when = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    path.write_text(json.dumps({"status": "success", "created_at": when}), encoding="utf-8")
+
+
+def _summary(client, job=JOB):
+    return {r["job_id"]: r for r in client.get(f"/api/v2/profiles/{PROFILE}/applications").json()}[job]
+
+
+def test_stage_defaults_to_in_progress_and_persists(client, store):
+    summary = _summary(client)
+    assert (summary["stage"], summary["stage_changed_at"]) == ("in_progress", None)
+    response = client.put(stage_url(), json={"stage": "sent"}, headers=WRITE)
+    assert response.status_code == 200, response.text
+    assert response.json()["stage"] == "sent" and response.json()["stage_changed_at"]
+    again = _summary(client)
+    assert again["stage"] == "sent" and again["stage_changed_at"] == response.json()["stage_changed_at"]
+    assert client.get(f"/api/v2/profiles/{PROFILE}/applications/{JOB}").json()["stage"] == "sent"
+    assert (store / "outputs" / PROFILE / JOB / "source" / "application_stage.json").is_file()
+    assert not list((store / "outputs" / PROFILE / JOB / "source").glob("*.tmp"))
+
+
+def test_stage_change_touches_only_its_own_file_and_keeps_health(client, store, no_provider):
+    folder = store / "outputs" / PROFILE / JOB
+    before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file() and not p.is_symlink()}
+    assert client.put(stage_url(), json={"stage": "not_sending"}, headers=WRITE).status_code == 200
+    after = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file() and not p.is_symlink()}
+    assert set(after) - set(before) == {folder / "source" / "application_stage.json"}
+    assert all(after[p] == before[p] for p in before)
+    assert by_job(client.get(health_url()))[JOB]["health"] == "current"
+    assert no_provider == []
+
+
+def test_stage_rejects_unknown_values_and_applications(client, store):
+    assert client.put(stage_url(), json={"stage": "archived"}, headers=WRITE).status_code == 422
+    assert client.put(stage_url("missing"), json={"stage": "sent"}, headers=WRITE).status_code == 404
+    assert client.put(stage_url(profile="nobody"), json={"stage": "sent"}, headers=WRITE).status_code == 404
+    # One candidate cannot mark another's application.
+    assert client.put(stage_url("job2"), json={"stage": "sent"}, headers=WRITE).status_code == 404
+
+
+def test_unreadable_stage_file_means_in_progress(client, store):
+    (store / "outputs" / PROFILE / JOB / "source" / "application_stage.json").write_text("{not json", encoding="utf-8")
+    assert _summary(client)["stage"] == "in_progress"
+
+
+def test_desk_leaves_out_sent_and_not_sending(client, store):
+    assert [i["job_id"] for i in client.get(desk_url()).json()["suggestions"]] == [JOB]
+    for stage in ("sent", "not_sending"):
+        client.put(stage_url(), json={"stage": stage}, headers=WRITE)
+        body = client.get(desk_url()).json()
+        assert body["suggestions"] == [] and body["older"] == []
+    client.put(stage_url(), json={"stage": "in_progress"}, headers=WRITE)
+    assert [i["job_id"] for i in client.get(desk_url()).json()["suggestions"]] == [JOB]
+
+
+def test_desk_groups_old_in_progress_work_under_older(client, store):
+    _backdate(store, JOB, 45)
+    body = client.get(desk_url()).json()
+    assert body["suggestions"] == [] and body["older_after_days"] == 30
+    assert [(i["job_id"], i["notes"]) for i in body["older"]] == [
+        (JOB, ["2 of 2 suggested additions to review"])]
+    client.put(stage_url(), json={"stage": "sent"}, headers=WRITE)
+    assert client.get(desk_url()).json()["older"] == []
+
+
+def test_desk_age_boundary_is_thirty_days():
+    from datetime import datetime, timedelta, timezone
+
+    from services.application_stage import is_old
+
+    now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+    assert is_old((now - timedelta(days=31)).isoformat(), now=now)
+    assert not is_old((now - timedelta(days=29)).isoformat(), now=now)
+    assert not is_old("not a date", now=now)
+    assert is_old("2026-10-01T00:00:00", now=now)  # naive timestamps are read as UTC
+
+
+def test_age_cut_off_can_be_overridden_for_fixed_test_stores(client, store, monkeypatch):
+    from services.application_stage import AGE_ENV, old_after_days
+
+    assert old_after_days() == 30
+    _backdate(store, JOB, 45)
+    monkeypatch.setenv(AGE_ENV, "90")
+    body = client.get(desk_url()).json()
+    assert body["older_after_days"] == 90 and body["older"] == []
+    assert [i["job_id"] for i in body["suggestions"]] == [JOB]
+    monkeypatch.setenv(AGE_ENV, "nonsense")
+    assert old_after_days() == 30

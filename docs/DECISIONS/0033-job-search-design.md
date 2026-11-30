@@ -1,4 +1,4 @@
-# ADR 0032: Job-search design
+# ADR 0033: Job-search design
 
 **Status:** Draft, 2026-11-30 (WP1 in progress). It becomes **Proposed** when WP1 is complete, and **Approved** only by the owner, on the final PR.
 **Supersedes, once approved:** [ADR 0030](0030-job-search-redesign.md), and the parts of [ADR 0018](0018-job-discovery.md) named in the "Retired" section below.
@@ -70,7 +70,7 @@ These are the inputs to this ADR. They are not reopened here.
 
 *To be confirmed in WP1. The proposal is to retire:*
 - `backend/services/job_connectors.py`, `job_search.py`, `job_match.py`, `job_normalize.py`
-- the job functions in `ui/services_bridge.py`
+- the job functions in `backend/services/app_bridge.py`
 - `backend/api_v2/routes_jobs.py` and the legacy job routes
 
 *The `Job`/`JobField` model, dedupe on proof, `RecordingTransport`, `build_user_agent` and `RobotsPolicy` are kept.*

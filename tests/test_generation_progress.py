@@ -771,7 +771,7 @@ def test_estimate_is_free_when_the_cache_will_serve(
 def test_bridge_exposes_estimate_cache_check_and_event_vocabulary(
     cfg, analyst_session, no_provider,
 ):
-    from ui import services_bridge as bridge
+    from services import app_bridge as bridge
 
     estimate = bridge.estimate_generation(cfg, PROFILE_ID, analyst_session.job_description_text)
     assert estimate["ok"] is True and "cost_usd" in estimate
@@ -786,7 +786,7 @@ def test_bridge_exposes_estimate_cache_check_and_event_vocabulary(
 def test_bridge_run_with_progress_streams_dicts_and_reports_a_cancel(
     cfg, offline_service, stub_renderers, analyst_session,
 ):
-    from ui import services_bridge as bridge
+    from services import app_bridge as bridge
 
     offline_service(analyst_session.texts())
     stub_renderers([2])
@@ -824,7 +824,7 @@ def test_bridge_run_with_progress_streams_dicts_and_reports_a_cancel(
 
 
 def test_bridge_run_with_progress_always_ends_with_a_terminal_event(cfg, no_provider):
-    from ui import services_bridge as bridge
+    from services import app_bridge as bridge
 
     events = []
     outcome = bridge.run_generation_with_progress(cfg, PROFILE_ID, "short", on_event=events.append)

@@ -183,7 +183,7 @@ def test_saved_export_uses_snapshot_and_leaves_sources_unchanged(
 
 
 def test_upload_download_labels():
-    from ui.services_bridge import document_label
+    from services.app_bridge import document_label
 
     assert document_label('2026_CV_ada_upload.docx') == 'CV for autofill · DOCX'
     assert document_label('2026_CV_ada_upload.txt') == 'CV for autofill · TXT'
@@ -211,52 +211,3 @@ def test_upload_preserves_acronyms_core_properties_and_unicode_bullets(tmp_path,
         numbering_xml = archive.read('word/numbering.xml').decode('utf-8')
         assert '\uf0b7' not in numbering_xml
         assert '\u2022' in numbering_xml
-
-
-def test_review_autofill_button_survives_stale_bridge_module(tmp_path, analyst_profile, monkeypatch):
-    import shutil
-    from streamlit.testing.v1 import AppTest
-    from ui import services_bridge as bridge
-
-    profile_dir = tmp_path / 'profiles' / 'analyst_a'
-    profile_dir.mkdir(parents=True)
-    shutil.copy2(
-        Path(__file__).parent / 'fixtures' / 'profiles' / 'synthetic_analyst.yaml',
-        profile_dir / 'profile.yaml',
-    )
-    folder = tmp_path / 'outputs' / 'analyst_a' / 'stale_bridge_job'
-    source = folder / 'source'
-    source.mkdir(parents=True)
-    (source / 'content.json').write_text(
-        json.dumps(read_json('content', 'valid_content.json')), encoding='utf-8'
-    )
-    (source / 'profile_snapshot.json').write_text(
-        json.dumps(analyst_profile.model_dump()), encoding='utf-8'
-    )
-    (source / 'generation_result.json').write_text(
-        json.dumps({'status': 'success'}), encoding='utf-8'
-    )
-
-    monkeypatch.setenv('CVTAILOR_STORE', str(tmp_path))
-    monkeypatch.setenv('CVTAILOR_PROFILE_ID', 'analyst_a')
-    monkeypatch.delattr(bridge, 'export_upload_cv', raising=False)
-    monkeypatch.setattr(bridge, 'document_label', lambda name: name)
-
-    def render_review():
-        from config import Config
-        from ui.review import render_application
-
-        render_application(
-            Config.from_env(load_env_file=False), 'analyst_a', 'stale_bridge_job'
-        )
-
-    at = AppTest.from_function(render_review).run(timeout=30)
-    assert not at.exception
-    next(b for b in at.button if b.label == 'Create / refresh CV for autofill').click().run(timeout=30)
-    assert not at.exception
-    assert any('Autofill DOCX and text created' in s.value for s in at.success)
-    assert list(folder.glob('*_upload.docx'))
-    assert list(folder.glob('*_upload.txt'))
-    labels = [b.label for b in at.get('download_button')]
-    assert 'CV for autofill · DOCX' in labels
-    assert 'CV for autofill · TXT' in labels

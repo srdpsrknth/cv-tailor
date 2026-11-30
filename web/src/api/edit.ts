@@ -30,8 +30,11 @@ export interface RunSubscription {
 export interface EditApi {
   /** The limits and density presets the editing screen shows. */
   renderLimits(profileId: string, jobId: string): Promise<RenderLimits>;
-  /** Identifier of the saved content an edit starts from, sent back so a stale edit is refused. */
-  renderSourceId(profileId: string, jobId: string): Promise<string>;
+  /**
+   * Identifier of the saved content an edit starts from, sent back so a stale edit is refused.
+   * `baseRevision`: null is the latest version, `'original'` the original draft, else a revision id.
+   */
+  renderSourceId(profileId: string, jobId: string, baseRevision?: string | null): Promise<string>;
   /** Free. Applies the edits, runs the validators and saves a new revision; never overwrites. */
   renderRevision(profileId: string, jobId: string, body: RenderRequest): Promise<RenderRevision>;
   renderRevisions(profileId: string, jobId: string): Promise<RenderRevision[]>;
@@ -76,8 +79,9 @@ export function createEditEndpoints(request: Request, base: string) {
   const app = (profileId: string, jobId: string) => `/profiles/${enc(profileId)}/applications/${enc(jobId)}`;
   return {
     renderLimits: (profileId: string, jobId: string) => request<RenderLimits>('GET', `${app(profileId, jobId)}/render/limits`),
-    async renderSourceId(profileId: string, jobId: string) {
-      return (await request<{ source_id: string }>('GET', `${app(profileId, jobId)}/render/source-id`)).source_id;
+    async renderSourceId(profileId: string, jobId: string, baseRevision: string | null = null) {
+      const query = baseRevision ? `?base_revision=${enc(baseRevision)}` : '';
+      return (await request<{ source_id: string }>('GET', `${app(profileId, jobId)}/render/source-id${query}`)).source_id;
     },
     renderRevision: (profileId: string, jobId: string, body: RenderRequest) =>
       request<RenderRevision>('POST', `${app(profileId, jobId)}/render/revisions`, body),

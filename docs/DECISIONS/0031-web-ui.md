@@ -10,13 +10,13 @@ ADR 0020 kept Streamlit only because NiceGUI could not be installed at the time.
 
 - **What the product can do is mostly not in the GUI** ([capability inventory](../design/redesign/CAPABILITIES.md), section 3). Editing and re-rendering CV or letter text, editing a profile, regenerating an application, seeing a cost estimate before a paid run, and configuring job sources are CLI-only or hand-edited files.
 - **Those missing features need what Streamlit does worst:** inline editing with live validation, keyboard-driven review, focus that survives an action, and a long paid run you can cancel while watching its progress. Streamlit reruns the whole script on every interaction and holds state in the browser session. Custom styling depends on its internal `data-testid` selectors.
-- **The service boundary already exists.** `ui/services_bridge.py` imports no UI framework, and a test enforces that. A different frontend can reuse it without moving business rules.
+- **The service boundary already exists.** `backend/services/app_bridge.py` imports no UI framework, and a test enforces that. A different frontend can reuse it without moving business rules.
 - The stack comparison scored a Svelte 5 SPA highest, then React, then htmx (30, 29 and 28 out of 35), with Streamlit at its limit at 25. These are the research agent's judgement, not measurements.
 
 ## Decision
 
 1. **A new web UI in `web/`**, built with Svelte 5, Vite and TypeScript as a plain single-page app (no SvelteKit server). Its built files are served by the existing FastAPI app at `/app/`.
-2. **A versioned JSON API under `/api/v2`** in a new router module that only delegates to `ui/services_bridge.py` and the services. It contains no business rules. The existing `/api/tailor` and `/api/download/*` routes are unchanged.
+2. **A versioned JSON API under `/api/v2`** in a new router module that only delegates to `backend/services/app_bridge.py` and the services. It contains no business rules. The existing `/api/tailor` and `/api/download/*` routes are unchanged.
    - `profile_id` is a path segment on every candidate-specific route, and is validated and fail-closed (ADR 0003).
    - Every paid operation (generation, regeneration, AI wording drafts, portal-answer drafts) requires an explicit `confirm_paid: true` field. Without it the API returns an error and makes no provider call.
    - Long operations return a run id and stream progress as server-sent events. A reloaded page reattaches to the run. A cancel request is honoured between provider calls.
@@ -88,3 +88,14 @@ After wave 3 the owner decided four things. WP12 implements them. Streamlit and 
    - an application's manifest reports file names, not paths
 
    The CLI and `doctor` keep printing paths, because there the path is the point.
+
+## Amendment (2026-11-30): Streamlit removed
+
+The web UI has been the default since WP13 and the owner decided not to keep the Streamlit fallback. The removal is complete:
+
+- `ui/` is deleted (the Streamlit app and its page modules), with its Streamlit tests, `--legacy-ui` in `scripts/start.py`, `-LegacyUi` and the "CV Tailor (legacy UI)" shortcut in the Windows scripts, the `streamlit` and `streamlit-pdf` dependencies (and the packages only they needed) and the `UI_PORT` and `BACKEND_URL` settings.
+- `ui/services_bridge.py` was **not** Streamlit code: `/api/v2` depends on it. It moved, unchanged apart from comments, to `backend/services/app_bridge.py`, and its tests to `tests/test_app_bridge.py`.
+- The macOS launchers (`scripts/mac_gui.sh`, `scripts/install_mac_shortcuts.sh`) are committed and portable, the Windows ones match them, and [SHORTCUTS.md](../SHORTCUTS.md) says how to install them on any host. Both platforms provide `cvstart`, `cvstop`, `cvstatus`, `cvrestart` and `cvopen`.
+- The earlier ADRs and the redesign research ([0009](0009-interfaces-and-archive.md), [0020](0020-streamlit-refactor.md), [0021](0021-application-review-and-provenance.md), `docs/design/redesign/`, the UI plan) are history and still describe Streamlit.
+
+**Superseded:** the "Streamlit is kept" half of 0009 and decision 5 of 0020 no longer apply. Rollback is a Git revert of the removal commits.

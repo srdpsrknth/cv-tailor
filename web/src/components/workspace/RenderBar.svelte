@@ -36,28 +36,28 @@
 </script>
 
 <div class="renderbar" role="group" aria-label="Manual edits and re-render">
-  <span class="note" id="edit-note" data-edit-note>{s.note}</span>
+  <span class="note" id="edit-note" data-edit-note>{store.editable ? s.note : 'This version is read-only. Start a revision from it to edit it, or show the latest version.'}</span>
   <div class="edits">
     <label class="field-inline">Density
-      <select bind:value={s.preset} disabled={s.rendering} data-density>
+      <select bind:value={s.preset} disabled={s.rendering || !store.editable} data-density>
         {#each presets as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
       </select>
     </label>
     {#if s.count > 0}
       <button class="btn quiet" data-act="discard-edits" disabled={s.rendering} onclick={() => s.discard()}>Discard edits</button>
     {/if}
-    <button class="btn primary" data-act="rerender" aria-describedby="edit-note" disabled={!s.canRender} onclick={() => s.render()}>
+    <button class="btn primary" data-act="rerender" aria-describedby="edit-note" disabled={!s.canRender || !store.editable} onclick={() => s.render()}>
       {s.rendering ? 'Rendering' : 'Re-render (free)'}
     </button>
   </div>
 </div>
-<p class="note muted renderbar-help">Re-rendering is free: no model is called. It saves a new version beside the original, which is never changed.</p>
+<p class="note muted renderbar-help">Re-rendering is free: no model is called. It saves a new version built on the version you are on. Earlier versions and the original draft are never changed.</p>
 
 {#if outcome}
   <div bind:this={result} class="render-result" class:warn={outcome.kind !== 'saved'} tabindex="-1"
     role={outcome.kind === 'saved' ? 'status' : 'alert'} data-render-result={outcome.kind}>
     {#if outcome.kind === 'saved'}
-      <p><b>Saved as {versionName}.</b> The original is unchanged.
+      <p><b>Saved as {versionName}.</b> Earlier versions and the original draft are unchanged.
         {#if onpreview}<button class="linkbtn" data-act="preview-new" onclick={() => onpreview?.(outcome.revision.id)}>Preview the PDF</button>{/if}</p>
       <p class="muted small">{summary}</p>
       {#if outcome.warnings.length}

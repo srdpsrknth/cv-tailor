@@ -1,5 +1,5 @@
 /**
- * WP12 parity rows (docs/design/redesign/PARITY.md) that the e2e suites did not already cover:
+ * WP12 behaviours (docs/design/redesign/PARITY.md) that the e2e suites did not already cover:
  *  - test_the_country_selector_exists_and_warns_about_headquarters
  *  - test_review_without_suggestions_shows_no_claims_panel
  *  - test_review_renders_legacy_explanation_state_without_paid_call
@@ -19,7 +19,7 @@ import workspace from '../../src/api/fixtures/workspace.json';
 
 const JOB = workspace.detail.job_id;
 
-describe('parity with the Streamlit tests', () => {
+describe('WP12 behaviours', () => {
   it('the country field says it is where you would work, not where the company is based', () => {
     const store = new NewAppStore(createMockApi(), 'analyst_a', 900, { parse: 0, estimate: 0, rule: 0 });
     render(ReadFields, { store });

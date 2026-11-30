@@ -10,7 +10,7 @@ import pytest
 from config import Config
 from services import revision_files as files
 from support import make_blank_pdf
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 PROFILE = "analyst_a"
 JOB = "synthetic-job"

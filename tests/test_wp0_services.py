@@ -1,4 +1,4 @@
-"""WP0: logic moved out of the Streamlit files into services and the bridge.
+"""WP0: logic moved out of the old UI files into services and the bridge.
 
 Offline and synthetic. The re-render revision tests that compile PDFs are marked
 ``requires_latex``; the rest stub the renderers.
@@ -17,7 +17,7 @@ from services.portal_answer_editor import (
     save_editor, split_pasted_questions,
 )
 from services.text_diff import word_diff
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 ROOT = Path(__file__).parent
 PROFILE = "analyst_a"
@@ -262,10 +262,13 @@ def test_revision_is_saved_beside_untouched_originals(application):
     assert bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], name).startswith(b"%PDF")
     with pytest.raises(ValueError):
         bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], "../../content.json")
-    # a second edit can chain from the first revision
-    chained = bridge.render_revision(config, PROFILE, JOB, base_revision=record["id"],
-                                     expected_source_id=record["source_id"], edits={})
-    assert chained["base_revision"] == record["id"]
+    # the next edit is built on the newest version by default, and names it as its parent
+    chained = bridge.render_revision(config, PROFILE, JOB, expected_source_id=record["source_id"], edits={})
+    assert chained["base_revision"] == chained["parent"] == record["id"]
+    # naming an older version forks the history from it
+    forked = bridge.render_revision(config, PROFILE, JOB, base_revision=record["id"], edits={})
+    assert forked["parent"] == record["id"]
+    assert bridge.revision_timeline(config, PROFILE, JOB)[0]["id"] == forked["id"]
 
 
 # --- no UI framework in the new modules ----------------------------------------------------
@@ -274,5 +277,5 @@ def test_new_modules_import_no_ui_framework():
     backend = ROOT.parent / "backend" / "services"
     for name in ("text_diff", "portal_answer_editor", "application_render"):
         source = (backend / f"{name}.py").read_text(encoding="utf-8")
-        for framework in ("streamlit", "nicegui", "gradio", "flask", "fastapi"):
+        for framework in ("nicegui", "gradio", "flask", "fastapi"):
             assert not re.search(rf"^\s*(import|from) {framework}\b", source, re.M), (name, framework)

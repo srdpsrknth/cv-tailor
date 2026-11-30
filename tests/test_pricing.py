@@ -205,7 +205,7 @@ def test_every_row_names_a_verified_source():
 
 # --- D-4: there is exactly one table ---------------------------------------------------------
 
-def test_the_ui_does_not_carry_a_second_pricing_table():
+def test_the_ui_layer_does_not_carry_a_second_pricing_table():
     """D-4: the duplication is gone, and must not grow back.
 
     Asserted against the parsed source because the defect *was* a second literal
@@ -213,22 +213,17 @@ def test_the_ui_does_not_carry_a_second_pricing_table():
     is exactly what happened: the UI's copy still priced a model Phase 1 retired, so
     the user could be shown a rate the backend disagreed with.
 
-    **Scans every module in ``ui/``, not just ``app.py`` (Phase 6).** The refactor moved
-    the pricing import out of the page code and into ``ui/services_bridge.py``, which
-    is the same single-source-of-truth arrangement in a better place -- the display
-    logic is now shared and testable. Narrowing this check to ``app.py`` would have
-    made it pass while no longer guarding the file that actually holds the code, so the
-    scan follows the code instead.
+    **Scans the whole UI layer (Phase 6, updated when Streamlit was removed).** The UI's
+    display logic lives in ``backend/services/app_bridge.py`` and the ``/api/v2`` routes, so
+    those are the modules scanned; the pricing import sits in the bridge, which is the
+    single-source-of-truth arrangement. The scan follows the code, not a folder name.
     """
     import ast
     from pathlib import Path
 
-    ui_dir = Path(__file__).resolve().parents[1] / 'ui'
-    sources = {
-        path.name: path.read_text(encoding='utf-8')
-        for path in sorted(ui_dir.rglob('*.py'))
-        if '.venv' not in path.parts
-    }
+    backend = Path(__file__).resolve().parents[1] / 'backend'
+    ui_paths = [backend / 'services' / 'app_bridge.py', *sorted((backend / 'api_v2').glob('*.py'))]
+    sources = {path.name: path.read_text(encoding='utf-8') for path in ui_paths}
     assert sources, 'no UI sources found to check'
 
     # Any module-level or local dict literal keyed by model name is a second table.

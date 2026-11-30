@@ -1,6 +1,6 @@
 # Job-search redesign plan
 
-**Status:** Working plan, 2026-11-30. The design is decided in [ADR 0032](DECISIONS/0032-job-search-design.md) (draft) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
+**Status:** Working plan, 2026-11-30. The design is decided in [ADR 0033](DECISIONS/0033-job-search-design.md) (draft) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
 
 This plan replaces the job-search implementation described in [ADR 0018](DECISIONS/0018-job-discovery.md). It meets the requirements in [ADR 0030](DECISIONS/0030-job-search-redesign.md) and the scope the user set on 2026-11-30 (recorded in the handoff's Decisions table).
 
@@ -38,7 +38,7 @@ All are on `refactor/architecture-v2` at `f819ada`. They are listed so the repla
 | D9 | Expiry: on a filtered run, jobs outside the query count as missed. A failed source expires all its jobs. The "consulted" check is per family, so changing boards expires the other boards' jobs. The "gone" filter is dead code. The sweep record is never pruned. | `job_dedupe.py:341-375`; `job_search.py:140, 186-205` |
 | D10 | 429 and Retry-After are not handled. `retryable` is never read. | `job_http.py:105-113, 256, 267` |
 | D11 | `jobs search --profile <file>` is ignored. | `cli/commands/jobs.py:144-146` |
-| D12 | The UI and API always use the `SAMPLE_*` boards. Any custom board would also be labelled "sample". | `services_bridge.py:349`; `routes_jobs.py:40, 215` |
+| D12 | The UI and API always use the `SAMPLE_*` boards. Any custom board would also be labelled "sample". | `app_bridge.py (was services_bridge.py):349`; `routes_jobs.py:40, 215` |
 | D13 | Tenants and tokens go into hosts and paths without validation (URL injection, e.g. `evil.test/x#`). | `job_connectors.py:85-89, 132-140, 216-219`; `cli/commands/jobs.py:60-66` |
 | D14 | The work-authorisation blocker fires on "we offer visa sponsorship". `visa_status` and `requires_employer_support` are not consulted. | `job_match.py:415-424` |
 | D15 | "Show ineligible" also shows keyword mismatches. `not_shown` is miscounted. | `job_match.py:207`; `routes_jobs.py:309-314` |
@@ -89,7 +89,7 @@ Cite these numbers in commits, tests and the ADR.
 
 ### Data quality
 
-- **R8. Country inference** from city, tenant or postal data, with `INFERRED` provenance. A posting with an unknown country is never dropped silently. Filters offer "include unknown or uncertain" (fixes D4). ADR 0018's rule that `is_dach` needs a verified country is revisited in ADR 0032.
+- **R8. Country inference** from city, tenant or postal data, with `INFERRED` provenance. A posting with an unknown country is never dropped silently. Filters offer "include unknown or uncertain" (fixes D4). ADR 0018's rule that `is_dach` needs a verified country is revisited in ADR 0033.
 - **R9. Connector fixes** (D8):
   - Lever: hybrid and company name
   - Greenhouse: `?content=true`
@@ -117,7 +117,7 @@ Cite these numbers in commits, tests and the ADR.
   - A German and English title lexicon.
   - No over-matching on "lead" (fixes D7).
 - **R15. Saved searches per profile**, for example "clinical data" or "analytics engineer", with defaults. Usable from the CLI and the UI.
-- **R16. Explainable ranking** from named evidence. ADR 0032 decides whether the plain count stays or tiered evidence replaces it, and records why.
+- **R16. Explainable ranking** from named evidence. ADR 0033 decides whether the plain count stays or tiered evidence replaces it, and records why.
 
 ### State
 
@@ -145,7 +145,7 @@ Cite these numbers in commits, tests and the ADR.
   - `jobs search` honours `--profile` (fixes D11)
   - `jobs sources list|add|remove|validate|import`
   - saved searches and the shortlist
-- **R22. `/api/v2` routes** delegate to the service only. Remove the legacy `/job-sources` and `/profiles/{id}/job-search` routes (D16), and the Streamlit job code.
+- **R22. `/api/v2` routes** delegate to the service only. Remove the legacy `/job-sources` and `/profiles/{id}/job-search` routes (D16). (Streamlit was removed on 2026-11-30.)
 - **R23. Svelte Jobs screen, redesigned:**
   - a sources editor
   - the new filters
@@ -165,12 +165,12 @@ Cite these numbers in commits, tests and the ADR.
 - **R25. No network in tests.** Every new source gets recorded fixtures. The live smoke tool is opt-in.
 - **R26. Remove the hardcoded credential** from `tools/probe_job_sources.py` (D17). If the tool still needs one, it reads it from the environment.
 - **R27. Docs.**
-  - ADR 0032 is approved on the final PR, and ADR 0030 is marked superseded.
+  - ADR 0033 is approved on the final PR, and ADR 0030 is marked superseded.
   - Update `analysis/job-sources-research.md`, `API_V2.md`, the setup skill, PROJECT_STATE and the TESTING baseline.
 
 ## Target design sketch
 
-WP1 confirms or changes this in ADR 0032.
+WP1 confirms or changes this in ADR 0033.
 
 The new package is `backend/jobsearch/`:
 
@@ -197,7 +197,7 @@ The new package is `backend/jobsearch/`:
 
 **Retired once parity tests pass:**
 - `backend/services/job_connectors.py`, `job_search.py`, `job_match.py`, `job_normalize.py`
-- the job functions in `ui/services_bridge.py`
+- the job functions in `backend/services/app_bridge.py`
 - `backend/api_v2/routes_jobs.py`, replaced by a new router
 - the legacy routes
 
@@ -207,13 +207,13 @@ Tests that lock in wrong behaviour (the per-source limit; personio never claimin
 
 | WP | Content | Depends on | Suggested model | Done when |
 |---|---|---|---|---|
-| **WP1** | **Research and ADR 0032 draft.** Live-verify every candidate source with the probe tool and an honest User-Agent: ToS, robots, auth, coverage for the target domains in DE and IE (sample real queries), rate limits and cost. Run a Workday spike: the career-site JSON endpoint, robots per tenant, terms, the 2,000-result cap, throttling, and the link-card URL pattern. Run an OpenRouter web-search check: what it returns and the cost per search. Fix the architecture. Write the open questions into the handoff and ask the user. | — | Opus | The research doc is updated with dated evidence. ADR 0032 has every section written (Proposed). The user has answered the open questions (**check-in gate**). |
+| **WP1** | **Research and ADR 0033 draft.** Live-verify every candidate source with the probe tool and an honest User-Agent: ToS, robots, auth, coverage for the target domains in DE and IE (sample real queries), rate limits and cost. Run a Workday spike: the career-site JSON endpoint, robots per tenant, terms, the 2,000-result cap, throttling, and the link-card URL pattern. Run an OpenRouter web-search check: what it returns and the cost per search. Fix the architecture. Write the open questions into the handoff and ask the user. | — | Opus | The research doc is updated with dated evidence. ADR 0033 has every section written (Proposed). The user has answered the open questions (**check-in gate**). |
 | **WP2** | Source config and validation (R1); profile additions (CEFR languages, seniority, posting-language and eligibility preferences; backward compatible, with migration); saved searches (R15); CLI `jobs sources` (R21) | WP1 | Sonnet | Round-trip, validation and injection tests pass. Importing the board-list format works. Old profiles load unchanged. |
 | **WP3** | Engine: fetch and orchestration (R4–R6), query (R13), match and eligibility (R11, R12, R14), rank (R16), `service.search` | WP2 interfaces | Opus | Tests for every D1–D7, D14 and D15 scenario. Funnel counts are correct. A failing board is isolated. |
 | **WP4** | Connectors: fix the existing ones (R9), country inference (R8), language detection (R10), the new ATS families and aggregators, Workday link cards and the opt-in connector | WP2 interfaces; can run alongside WP3 | Sonnet | Recorded fixtures per family. The registry declares capabilities and verdicts. No network in tests. |
 | **WP5** | State: sweep and expiry (R17), shortlist (R18) | WP3 | Sonnet | Tests for every D9 scenario. Shortlist persistence and hiding work. |
 | **WP6** | Hand-off and paste-URL import (R19, R20) | WP3 | Sonnet | JSON-LD and fallback extraction tested on fixtures. The robots refusal path is tested. Provenance is saved with the application. |
-| **WP7** | API v2 routes, the Svelte Jobs screen, the sources editor, progress and cancel, the shortlist, removal of the legacy routes and Streamlit job code (R7, R21–R23) | WP3–WP6 | Opus review, Sonnet build | `TestClient` tests. `npm run check`, unit tests and Playwright jobs specs pass. Visual pass at 390, 1440 and 2560px in both themes. `web/dist` rebuilt. |
+| **WP7** | API v2 routes, the Svelte Jobs screen, the sources editor, progress and cancel, the shortlist, removal of the legacy routes (R7, R21–R23) | WP3–WP6 | Opus review, Sonnet build | `TestClient` tests. `npm run check`, unit tests and Playwright jobs specs pass. Visual pass at 390, 1440 and 2560px in both themes. `web/dist` rebuilt. |
 | **WP8** | Optional paid enrichment (R24) | WP7 | Sonnet | It never runs without `confirm_paid`. The estimate is shown. Calls are recorded. Tested with stub providers. |
 | **WP9** | Starter catalogues (R3), retire the old modules, R26, docs (R27), the final PR into `refactor/architecture-v2` | all | Sonnet, Opus review | The full suite passes. A real search from the user's imported board list works in the CLI and the UI (run by the user or with the user's OK). A result and a pasted URL both reach New application. |
 

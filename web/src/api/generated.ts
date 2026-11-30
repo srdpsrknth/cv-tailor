@@ -71,6 +71,8 @@ export interface ApplicationDetail {
   created_at: string;
   date_source: string;
   status: string;
+  stage?: "in_progress" | "sent" | "not_sending";
+  stage_changed_at?: string | null;
   manifest?: Record<string, unknown>;
   content?: Record<string, unknown>;
   snapshot?: Record<string, unknown>;
@@ -112,6 +114,11 @@ export interface ApplicationLinks {
   cv_drafted_in?: LinkedApplication[];
 }
 
+export interface ApplicationStage {
+  stage: "in_progress" | "sent" | "not_sending";
+  stage_changed_at?: string | null;
+}
+
 export interface ApplicationSummary {
   job_id: string;
   title: string;
@@ -119,6 +126,8 @@ export interface ApplicationSummary {
   created_at: string;
   date_source: string;
   status: string;
+  stage?: "in_progress" | "sent" | "not_sending";
+  stage_changed_at?: string | null;
   has_content?: boolean;
   artifacts?: Artifact[];
   [key: string]: unknown;
@@ -180,6 +189,7 @@ export interface ClaimCvRevisionRequest {
   wording: string;
   replace_at?: number | null;
   source_id: string;
+  base_revision?: string | null;
 }
 
 export interface ClaimCvRevisions {
@@ -295,6 +305,8 @@ export interface Desk {
   suggestions: DeskSuggestions[];
   stale: DeskStale[];
   answers: DeskAnswers[];
+  older?: DeskOlder[];
+  older_after_days?: number;
   setup: DeskSetupItem[];
 }
 
@@ -305,6 +317,15 @@ export interface DeskAnswers {
   created_at: string;
   unanswered: number;
   total: number;
+}
+
+/** An in-progress application created more than 30 days ago, with what is still open on it. */
+export interface DeskOlder {
+  job_id: string;
+  company?: string;
+  title?: string;
+  created_at: string;
+  notes: string[];
 }
 
 export interface DeskSetupItem {
@@ -408,6 +429,10 @@ export interface ExpiryInfo {
   status: string;
   reason: string;
   is_live: boolean;
+}
+
+export interface FolderOpened {
+  folder: string;
 }
 
 export interface GenerationInput {
@@ -787,6 +812,10 @@ export interface RevisionEntry {
   number: number;
   label: string;
   claim?: number | null;
+  parent?: string | null;
+  parent_number?: number | null;
+  summary?: string;
+  layout_preset?: string | null;
   pages?: number | null;
   saved_at: string;
   files?: string[];
@@ -963,6 +992,10 @@ export interface SplitQuestionsRequest {
 export interface SplitQuestionsResponse {
   questions: string[];
   new_ids: string[];
+}
+
+export interface StageRequest {
+  stage: "in_progress" | "sent" | "not_sending";
 }
 
 export interface UploadCvResponse {
@@ -1259,11 +1292,29 @@ export interface Operations {
     request: never;
     response: RevisionTimeline;
   };
+  "open_revisions_folder": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/open-folder";
+    request: never;
+    response: FolderOpened;
+  };
   "revision_content": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content";
     request: never;
     response: RevisionContent;
+  };
+  "restore_revision": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{version}/restore";
+    request: never;
+    response: RevisionId;
+  };
+  "set_stage": {
+    method: "PUT";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/stage";
+    request: StageRequest;
+    response: ApplicationStage;
   };
   "upload_cv": {
     method: "POST";

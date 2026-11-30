@@ -7,7 +7,7 @@ This is the current architecture overview. See the [roadmap](ROADMAP.md) for pla
 | Responsibility | Entry point |
 | --- | --- |
 | Command-line setup, lookup, generation, rendering and review | [`cvtailor.py`](../cvtailor.py) and [CLI commands](../backend/cli/main.py) |
-| Local UI, candidate choice, saved application review and job discovery | [Streamlit application](../ui/app.py) and [service bridge](../ui/services_bridge.py) |
+| Local UI, candidate choice, saved application review and job discovery | [Web UI](../web/) (served by [FastAPI](../backend/web_ui.py)) and [service bridge](../backend/services/app_bridge.py) |
 | HTTP tailoring, health and candidate-scoped artifact access | [FastAPI application](../backend/main.py) |
 | Configuration, selected provider, cost limits and model routing | [Configuration](../backend/config.py) and [provider adapters](../backend/services/provider.py) |
 | Generation, profile-grounded validation, layout retries and caching | [Tailoring service](../backend/services/tailor_service.py), [pipeline](../backend/services/pipeline.py) and [validation](../backend/services/validation.py) |

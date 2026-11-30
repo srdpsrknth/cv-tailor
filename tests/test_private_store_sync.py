@@ -10,7 +10,7 @@ from config import Config
 from services.application_store import ApplicationStore, write_json
 from services.artifact_provenance import record_artifact_provenance
 from support import fixture_path, job_description, make_blank_pdf, read_json
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 
 PROFILE_ID = "analyst_a"

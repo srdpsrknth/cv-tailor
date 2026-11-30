@@ -1,15 +1,18 @@
 name: Tests
 
-# Triggers: every push to any branch, plus pull requests from forks. A pull request from a branch of this
-# repository is already tested by that branch's push, on the same commit, so it is not run a second
-# time (the jobs below skip themselves for it). Newer pushes to a branch cancel its older runs.
-# Only documentation under docs/ and the top-level README and AGENTS files are left out: no test reads them.
-# (.agents/**/SKILL.md is read by a test, so it is not ignored.)
+# Kept lean on purpose (2026-11-30): pull requests, pushes to the two long-lived branches, and a manual run.
+# Work branches without a pull request are tested locally (python scripts/test.py). Newer pushes cancel
+# older runs. Only documentation under docs/ and the top-level README and AGENTS files are left out: no
+# test reads them. (.agents/**/SKILL.md is read by a test, so it is not ignored.)
+# The deterministic suite runs on Ubuntu and Windows (the owner's OS; path handling differs there).
+# macOS is left out: it behaved like Ubuntu in every run so far, and contributors on a Mac run it locally.
 on:
   push:
+    branches: [master, refactor/architecture-v2]
     paths-ignore: ['docs/**', 'README.md', 'AGENTS.md']
   pull_request:
     paths-ignore: ['docs/**', 'README.md', 'AGENTS.md']
+  workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.event_name }}-${{ github.ref }}
@@ -18,12 +21,11 @@ concurrency:
 jobs:
   python:
     name: python (${{ matrix.os }})
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,7 +39,6 @@ jobs:
 
   latex:
     name: latex (ubuntu-latest)
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

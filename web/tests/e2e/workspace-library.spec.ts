@@ -223,3 +223,104 @@ for (const screen of ['library', 'desk'] as const) {
     });
   }
 }
+
+test.describe('Stage and count', () => {
+  test('the header shows the total, and "shown of total" while a filter is on', async ({ page }) => {
+    await library(page);
+    const count = page.getByTestId('lib-count');
+    await expect(count).toHaveText('9 applications.');
+    await page.getByLabel('Filter').fill('fernhill');
+    await expect(count).toHaveText('1 of 9 applications.');
+    await page.getByLabel('Filter').fill('');
+    await expect(count).toHaveText('9 applications.');
+  });
+
+  test('a row can be marked sent with text beside its shape, and it persists', async ({ page }) => {
+    await library(page);
+    const pick = page.getByLabel('Stage of Halden Grid');
+    await expect(pick).toHaveValue('in_progress');
+    await pick.selectOption('sent');
+    await expect(page.getByTestId('stage-notice')).toContainText('Marked Halden Grid as sent.');
+    await expect(pick).toHaveValue('sent');
+    await expect(pick.locator('option:checked')).toHaveText('Sent');
+    await page.reload();
+    await expect(page.locator('table.lib tbody tr')).toHaveCount(ROWS);
+    await expect(page.getByLabel('Stage of Halden Grid')).toHaveValue('sent');
+    await page.getByLabel('Stage of Halden Grid').selectOption('in_progress');
+    await expect(page.getByLabel('Stage of Halden Grid')).toHaveValue('in_progress');
+  });
+
+  test('several applications can be marked at once, filtered by stage, and undone', async ({ page }) => {
+    await library(page);
+    await page.getByLabel('Select Halden Grid').check();
+    await page.getByLabel('Select Lumen Payments').check();
+    const bulk = page.getByRole('group', { name: 'Change the stage of the selected applications' });
+    await expect(bulk).toContainText('2 selected');
+    await bulk.getByRole('button', { name: 'Mark as not sending' }).click();
+    const notice = page.getByTestId('stage-notice');
+    await expect(notice).toContainText('Marked 2 applications as not sending.');
+    await expect(bulk).toHaveCount(0);
+    await page.locator('#lib-stage').selectOption('not_sending');
+    await expect(page.locator('table.lib tbody tr')).toHaveCount(2);
+    await expect(page.getByTestId('lib-count')).toHaveText('2 of 9 applications.');
+    await notice.getByRole('button', { name: 'Undo' }).click();
+    await expect(notice).toContainText('Undone.');
+    await expect(page.getByText('No applications match')).toBeVisible();
+  });
+
+  test('keyboard: arrow keys in a stage picker stay in the picker', async ({ page }) => {
+    await library(page);
+    const pick = page.getByLabel('Stage of Halden Grid');
+    await pick.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(pick).toBeFocused();
+    // On Windows and Linux an arrow key changes a closed select at once, which saves. The picker must keep
+    // focus through the save (it once became `disabled` and dropped it). Change it while focused, on every OS.
+    await pick.selectOption('sent');
+    await expect(page.getByTestId('stage-notice')).toBeVisible();
+    await expect(pick).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(pick).toBeFocused();
+    await pick.selectOption('in_progress');
+    await expect(pick).toHaveValue('in_progress');
+    await expect(pick).toBeFocused();
+  });
+
+  test('the Desk leaves out an application marked sent, and the Workspace sets its stage', async ({ page }) => {
+    await open(page, '#desk');
+    await expect(page.locator('.d-needs')).toContainText('Fernhill Logistics');
+    await open(page, '#workspace/20261119_fernhill_logistics');
+    const pick = page.locator('#ws-stage');
+    await expect(pick).toHaveValue('in_progress');
+    await pick.selectOption('sent');
+    await expect(pick).toHaveValue('sent');
+    await open(page, '#desk');
+    await expect(page.locator('.d-needs .todo')).toBeVisible();
+    await expect(page.locator('.d-needs')).not.toContainText('Fernhill Logistics');
+    await open(page, '#workspace/20261119_fernhill_logistics');
+    await page.locator('#ws-stage').selectOption('in_progress');
+    await expect(page.locator('#ws-stage')).toHaveValue('in_progress');
+    await open(page, '#desk');
+    await expect(page.locator('.d-needs')).toContainText('Fernhill Logistics');
+  });
+
+  test('old in-progress work sits in a collapsed Older group', async ({ page }) => {
+    await page.route('**/api/v2/profiles/*/desk', async (route) => {
+      const body = await (await route.fetch()).json();
+      body.suggestions = [];
+      body.stale = [];
+      body.answers = [];
+      body.older = [{ job_id: '20261030_oostkade_energy', company: 'Oostkade Energy', title: 'Analytics Engineer', created_at: '2026-09-01T09:00:00+00:00', notes: ['1 of 2 portal questions unanswered'] }];
+      body.older_after_days = 30;
+      await route.fulfill({ json: body });
+    });
+    await open(page, '#desk');
+    await expect(page.getByText('Nothing is waiting for you.')).toBeVisible();
+    const older = page.locator('details.older');
+    await expect(older.locator('summary')).toHaveText('Older than 30 days (1)');
+    await expect(older.getByRole('link', { name: /Open application/ })).toBeHidden();
+    await older.locator('summary').click();
+    await expect(older).toContainText('Oostkade Energy, Analytics Engineer');
+    await expect(older).toContainText('1 of 2 portal questions unanswered');
+    await expect(older.getByRole('link', { name: /Open application/ })).toHaveAttribute('href', /#workspace\/20261030_oostkade_energy$/);
+  });
+});

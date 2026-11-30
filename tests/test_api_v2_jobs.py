@@ -7,7 +7,7 @@ import pytest
 
 from models.job import Job, JobField, JobSource, JobSourceError, SearchQuery  # noqa: F401
 from test_api_v2 import PROFILE, WRITE, client, fresh_runs, store  # noqa: F401  (fixtures)
-from ui import services_bridge as bridge  # noqa: F401
+from services import app_bridge as bridge  # noqa: F401
 
 
 def _job(source, source_id, title, company="Acme", description="Build dbt models and SQL pipelines.", url=None):

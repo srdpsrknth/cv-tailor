@@ -1,6 +1,6 @@
 """Portal-answer editor operations as plain data, for any interface.
 
-The Streamlit editor and the web API both load, extend, draft and save an application's
+The web API loads, extend, draft and save an application's
 portal answers. The rules live here: question limits, how pasted text is split, how
 confirmed facts are parsed, which questions are sent to the model, and which answers are
 saved. Interfaces keep only their widgets. Everything crossing this boundary is a dict,

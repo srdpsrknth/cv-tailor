@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationSummary, Desk } from '../../src/api/generated';
-import { buildNeeds, recentApplications } from '../../src/lib/desk';
+import { buildNeeds, buildOlder, olderLabel, recentApplications } from '../../src/lib/desk';
 
 const desk: Desk = {
   suggestions: [{ job_id: 'b', company: 'Fernhill', title: 'Engineer', created_at: '2026-11-27', pending: 3, total: 4 }],
@@ -23,6 +23,29 @@ describe('buildNeeds', () => {
   });
   it('is empty when nothing is waiting', () => {
     expect(buildNeeds({ suggestions: [], stale: [], answers: [], setup: [] })).toEqual([]);
+  });
+});
+
+describe('buildOlder', () => {
+  const withOlder: Desk = {
+    ...desk,
+    older: [
+      { job_id: 'z', company: 'Zeta', title: 'Analyst', created_at: '2026-09-01', notes: ['2 of 3 suggested additions to review', 'Your profile changed after this draft.'] },
+      { job_id: 'y', company: 'Yarrow', title: '', created_at: '2026-08-01', notes: ['1 of 2 portal questions unanswered'] },
+    ],
+    older_after_days: 30,
+  };
+  it('lists the old in-progress applications oldest first, kept apart from the needs', () => {
+    expect(buildOlder(withOlder).map((o) => o.job_id)).toEqual(['y', 'z']);
+    expect(buildNeeds(withOlder).map((n) => n.job_id)).not.toContain('z');
+    expect(buildOlder(withOlder)[1].detail).toBe('2 of 3 suggested additions to review. Your profile changed after this draft.');
+    expect(buildOlder(withOlder)[1].title).toBe('Zeta, Analyst');
+  });
+  it('is empty when the server sends none (older servers omit it)', () => {
+    expect(buildOlder(desk)).toEqual([]);
+  });
+  it('labels the group with its count and cut-off', () => {
+    expect(olderLabel(2, 30)).toBe('Older than 30 days (2)');
   });
 });
 

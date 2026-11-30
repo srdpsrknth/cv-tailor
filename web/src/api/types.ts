@@ -42,6 +42,7 @@ import type { ProfileSettingsApi } from './profileApi';
 import type {
   AnswerSheet,
   ApplicationDetail,
+  ApplicationStage,
   ApplicationHealth,
   Desk,
   ApplicationSummary,
@@ -80,17 +81,22 @@ export interface WorkspaceApi {
    * user confirmed losing those edits.
    */
   undoClaim(profileId: string, jobId: string, number: number, backup: string, force?: boolean): Promise<void>;
-  claimCvOptions(profileId: string, jobId: string, number: number): Promise<ClaimCvOptions>;
-  /** Approve wording and save a new CV revision. Returns the revision id. */
-  saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string }): Promise<string>;
+  /** `baseRevision`: null is the latest version (the default), `'original'` the original draft, else a revision id. */
+  claimCvOptions(profileId: string, jobId: string, number: number, baseRevision?: string | null): Promise<ClaimCvOptions>;
+  /** Approve wording and save a new CV revision, built on `base_revision` (default: the latest version). Returns the revision id. */
+  saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string; base_revision?: string | null }): Promise<string>;
   claimRevisions(profileId: string, jobId: string): Promise<ClaimCvRevisions>;
   /** Every saved revision, claim and edit together, newest first (also fills the application's Revisions folder). */
   revisionTimeline(profileId: string, jobId: string): Promise<RevisionTimeline>;
   /** The CV and letter text a revision was rendered from, to show it in the sheet. */
   revisionContent(profileId: string, jobId: string, revision: string): Promise<RevisionContent>;
+  /** Free. Save a new revision that copies a version (a revision id or `'original'`). Nothing is changed or deleted. Returns the new id. */
+  restoreRevision(profileId: string, jobId: string, version: string): Promise<string>;
+  /** Show the application's Revisions folder in Finder or Explorer. Works only on the computer that runs the app. */
+  openRevisionsFolder(profileId: string, jobId: string): Promise<void>;
   /**
    * **Paid.** AI wording for one suggestion from the person's confirmed notes: a preview only,
-   * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12, parity with Streamlit).
+   * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12).
    */
   draftClaim(profileId: string, jobId: string, number: number, notes: string, confirmPaid: boolean): Promise<ClaimDraftOut>;
   /** Free. A balanced-layout preview of the saved CV, held by the server; writes nothing. */
@@ -109,6 +115,8 @@ export interface LibraryApi {
   libraryHealth(profileId: string): Promise<ApplicationHealth[]>;
   /** What needs the candidate: suggestions to review, stale applications, unanswered questions, setup problems. */
   getDesk(profileId: string): Promise<Desk>;
+  /** Mark an application in progress, sent or not sending. Free and local; changes only a note beside it. */
+  setApplicationStage(profileId: string, jobId: string, stage: ApplicationStage['stage']): Promise<ApplicationStage>;
 }
 
 /** What the shell needs: profiles, the remembered choice and the status line. */

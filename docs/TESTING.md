@@ -45,7 +45,7 @@ This is an environment workaround, not a reason to ignore a reproducible product
 
 ## CI and test layers
 
-CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu (the web workflow renders CVs with TeX on all three). Both pytest jobs use `-n auto --dist loadfile`. The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
+CI runs the deterministic suite on Ubuntu and Windows; the LaTeX-marked suite runs on Ubuntu. Both pytest jobs use `-n auto --dist loadfile`. The web UI's checks run on Ubuntu, and on macOS and Windows only on request (see [When CI runs](#when-ci-runs)). macOS is covered by running `python scripts/test.py all` locally on a Mac. `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
 
 | Layer | CI | Paid provider calls |
 |---|---:|---:|
@@ -98,11 +98,11 @@ python scripts/generate_api_types.py --check
 - `npm run check:dist` fails if a fresh build differs from the committed `web/dist`. Rebuild with `npm run build`.
 - `generate_api_types.py --check` fails if `web/src/api/generated.ts` no longer matches the API's OpenAPI schema. `tests/test_api_v2.py` runs the same check.
 - `tests/test_web_source_rules.py` (part of pytest) scans `web/src` for page limits, word and character budgets, pricing tables and work-authorization wording. These belong to the API. The fixture mock in `web/src/api/*mock*.ts` and `web/src/api/fixtures/` is excluded, because it stands in for the server.
-- The parity of the new UI with the Streamlit `test_ui_*` tests is tracked in [PARITY.md](design/redesign/PARITY.md), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
+- The web UI's coverage of the behaviours the removed Streamlit tests checked is recorded in [PARITY.md](design/redesign/PARITY.md) (historical), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
 
-CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows. No case is skipped on any OS: every one, including the CV renders, runs with real TeX.
+CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, and also on macOS and Windows for a manual run with **all_os** ticked or a pull request into `master`. No case is skipped on any OS: every one, including the CV renders, runs with real TeX.
 - `.github/scripts/install-tex.sh` holds the TeX recipe for both workflows.
-  - Ubuntu installs a TeX Live tree into `~/texlive` with `install-tl` (the families the old Debian packages gave, plus the CV template's packages). The tree is cached under a key that hashes the script, so it is rebuilt when the script changes. If `install-tl` fails, the script falls back to the apt packages.
+  - Ubuntu installs a small TeX Live tree into `~/texlive` with `install-tl`: only the about 50 packages the CV and cover-letter renders open, traced with `pdflatex -recorder` over the `requires_latex` tests. Whole collections took over 12 minutes on a cold cache. If a template gains a `\usepackage`, add its package to the list in the script. The tree is cached under a key that hashes the script, so it is rebuilt when the script changes. If `install-tl` fails, the script falls back to the apt packages.
   - macOS installs BasicTeX with Homebrew, then the packages `templates/cv/main.tex.jinja2` loads with `tlmgr`.
   - Windows installs MiKTeX with `choco`, installs the same packages one by one and fetches any other package on the fly (`[MPM]AutoInstall=1`).
 - The Web UI job installs TeX and Chromium in one step, side by side. Chromium sits in an `actions/cache` entry keyed on the Playwright version; Linux still runs `playwright install-deps` (apt libraries) on a hit.
@@ -112,18 +112,19 @@ CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows.
 
 ### When CI runs
 
-- Both workflows run on every push to any branch. A pull request from a branch of this repository is not run again: its jobs skip themselves (`github.event.pull_request.head.repo.full_name` equals the repository), because the branch's push already tested the same commit. Pull requests from forks still run. The checks on the pull request are the push run's, on the same commit. The merge result is not tested separately.
+- Both workflows run on pull requests, on pushes to `master` and `refactor/architecture-v2`, and on a manual run (Actions > workflow > Run workflow). A work branch without a pull request is not run in CI: test it locally with `python scripts/test.py all`. The checks on a pull request are that pull request's run.
+- Per run: Python unit tests on Ubuntu and Windows, LaTeX tests on Ubuntu, web checks and Playwright on Ubuntu. Web on macOS and Windows runs only for a manual Web UI run with **all_os** ticked, or a pull request into `master`. Run it before a release or after changing launchers, paths or timing-sensitive UI code.
 - A newer push to a branch cancels that branch's older runs (`concurrency`). `master` runs are never cancelled.
 - The Tests workflow ignores pushes that change only `docs/**`, `README.md` or `AGENTS.md` (no test reads them; `.agents/**/SKILL.md` is read by a test and is not ignored). The Web UI workflow runs only for the paths it lists. If a branch protection rule requires these checks, a skipped workflow leaves them pending; either do not require them or remove `paths-ignore`.
 - `tests/test_evaluation_suite.py` reads `tests.yml` and fails if the word for the paid model-evaluation suite appears in it. Keep that word out of the file, comments included.
-- The pip cache is keyed on `requirements.lock.txt` and npm's on `web/package-lock.json`. Caches are visible to the branch that made them and to `master`, so the first run on a new branch is cold.
+- The pip cache is keyed on `requirements.lock.txt` and npm's on `web/package-lock.json`. Caches are visible to the branch that made them, to `master`, and to pull requests into the branch that made them, so a pull request into `refactor/architecture-v2` reuses that branch's TeX, pip and browser caches once it has run there.
 
 ### Cross-platform rules the suites enforce
 
-- **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `ui/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
+- **Text I/O names its encoding.** `tests/test_text_io_encoding.py` fails on `read_text()`, `write_text()`, `open()` in text mode or `subprocess` with `text=True` without `encoding=`, in `backend/`, `scripts/`, `tests/` and the e2e server. Windows decodes such calls as cp1252, which turns the fixtures' em dash into mojibake or a `UnicodeDecodeError`.
 - **pdflatex never gets an absolute path as its file argument.** It reads that argument as TeX, and Windows' `%TEMP%` is an 8.3 short name with `~` for any account name over eight characters. `test_cv_renders_in_a_folder_whose_path_tex_would_misread` renders in a folder named `RUNNER~1 50% #1`.
 - **Paths are matched with either separator** (`services/display_paths.py`), because Windows paths reach the text both ways.
-- **The web UI is the default (WP13).** `tests/test_start_script.py` checks that `start.py` starts only the backend unless `--legacy-ui` is given, and `tests/test_web_ui.py` that `/` redirects to `/app/`. `tests/test_windows_launcher.py` checks the shortcut scripts' content everywhere and parses them with Windows PowerShell on the Windows job; nothing runs the shortcuts themselves.
+- **The web UI is the only UI.** `tests/test_start_script.py` checks that `start.py` starts only the backend, which serves the web UI, and `tests/test_web_ui.py` that `/` redirects to `/app/`. `tests/test_windows_launcher.py` checks the Windows scripts' content everywhere and parses them with Windows PowerShell on the Windows job. `tests/test_mac_launcher.py` checks the macOS scripts and, with bash on a POSIX system, runs the installer against a throwaway `HOME` and the launcher's status, stop and port checks in a throwaway project folder; it never starts a server or touches the real home directory. See [SHORTCUTS.md](SHORTCUTS.md).
 
 ## Focused checks
 

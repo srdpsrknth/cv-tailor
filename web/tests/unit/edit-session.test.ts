@@ -61,7 +61,7 @@ describe('the edit session', () => {
     expect(store.edit.versionLabel(store.edit.revisions[0])).toMatch(/^Version 1/);
     expect(store.edit.dirty).toBe(false);
     expect(store.edit.note).toBe('2 manual edits, all in the newest version.');
-    expect(store.live).toMatch(/^Saved as Version 1, .+\. The original is unchanged\./);
+    expect(store.live).toMatch(/^Saved as Version 1, .+\. Earlier versions and the original draft are unchanged\./);
     // The saved content the sheet started from is exactly what it was.
     expect((store.detail!.content as typeof saved).cv.experience[0].bullets[0]).toBe(saved.cv.experience[0].bullets[0]);
 

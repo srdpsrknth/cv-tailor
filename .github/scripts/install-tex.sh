@@ -48,11 +48,15 @@ tlpdbopt_install_srcfiles 0
 PROFILE
   perl install-tl-*/install-tl --profile=texlive.profile --repository=https://mirror.ctan.org/systems/texlive/tlnet
   bin="$(find_bin)"
-  # The families the Debian packages gave before (latex-base, latex-extra, fonts-recommended and
-  # fonts-extra), plus the packages the CV template names.
-  "$bin/tlmgr" install collection-basic collection-latex collection-latexrecommended \
-    collection-latexextra collection-fontsrecommended collection-fontsextra \
-    carlito fontaxes mweights lato microtype geometry xcolor enumitem needspace hyperref refcount amsfonts
+  # Only the packages the CV and cover-letter renders open: traced with `pdflatex -recorder` over the
+  # requires_latex tests (2026-11-30). Whole collections (latexextra, fontsextra) are gigabytes and took
+  # over 12 minutes on a cold cache. If a template gains a \usepackage, add its package here.
+  "$bin/tlmgr" install latex latex-bin latex-fonts pdftex babel babel-english amsfonts cm ec fontname \
+    carlito fontaxes figureversions mweights lato microtype geometry xcolor enumitem needspace \
+    hyperref refcount etoolbox xkeyval graphics graphics-cfg graphics-def iftex kvoptions \
+    kvsetkeys kvdefinekeys ltxcmds l3backend url pdftexcmds infwarerr intcalc bigintcalc bitset \
+    gettitlestring hycolor pdfescape stringenc uniquecounter rerunfilecheck auxhook atbegshi \
+    atveryend letltxmacro tools mptopdf
 }
 
 if [ "${1:-}" = "--linux-install-tl" ]; then
@@ -73,7 +77,7 @@ case "${RUNNER_OS:-$(uname -s)}" in
         rm -rf "$texdir"
         sudo apt-get -o DPkg::Lock::Timeout=600 update
         sudo apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends \
-          texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra
+          texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-extra
       fi
     fi
     bin="$(find_bin)"
