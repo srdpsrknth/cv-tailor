@@ -268,8 +268,16 @@ test('offline: no estimate and a retry before the run; a banner, not a lost run,
   await open(page);
   await page.getByLabel('Job posting').fill(POSTING);
   await expect(page.locator('#np-before .na-range')).toBeVisible();
-  await page.route('**/api/v2/**', (route) => route.abort('connectionrefused'));
+  // Count the blocked estimates for the edited company: the estimate is debounced, so the test must
+  // not reconnect until it has been sent and refused, or it succeeds late and the banner (and its
+  // "Try again") vanishes mid-click (seen on the macOS runner).
+  let refusedEstimates = 0;
+  await page.route('**/api/v2/**', (route) => {
+    if (route.request().url().endsWith('/new/estimate') && (route.request().postData() ?? '').includes('(edited)')) refusedEstimates += 1;
+    return route.abort('connectionrefused');
+  });
   await page.getByLabel('Company').fill('Nordwind Analytics GmbH (edited)');
+  await expect.poll(() => refusedEstimates).toBeGreaterThan(0);
   const banner = page.locator('#np-before').getByRole('alert');
   await expect(banner).toContainText('Cannot reach the CV Tailor server');
   await expect(banner).toContainText('Nothing was sent.');

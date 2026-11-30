@@ -61,7 +61,8 @@ def changed_tests(changed: list[str]) -> list[str]:
         for test in tests:
             if pattern.search(test.read_text(encoding='utf-8', errors='replace')):
                 selected.add(test)
-    return sorted(str(path.relative_to(ROOT)) for path in selected)
+    # POSIX separators on every OS, so the list reads (and compares) the same on Windows.
+    return sorted(path.relative_to(ROOT).as_posix() for path in selected)
 
 
 def run_web() -> int:
