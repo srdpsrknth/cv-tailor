@@ -42,6 +42,7 @@ import type { ProfileSettingsApi } from './profileApi';
 import type {
   AnswerSheet,
   ApplicationDetail,
+  ApplicationStage,
   ApplicationHealth,
   Desk,
   ApplicationSummary,
@@ -109,6 +110,8 @@ export interface LibraryApi {
   libraryHealth(profileId: string): Promise<ApplicationHealth[]>;
   /** What needs the candidate: suggestions to review, stale applications, unanswered questions, setup problems. */
   getDesk(profileId: string): Promise<Desk>;
+  /** Mark an application in progress, sent or not sending. Free and local; changes only a note beside it. */
+  setApplicationStage(profileId: string, jobId: string, stage: ApplicationStage['stage']): Promise<ApplicationStage>;
 }
 
 /** What the shell needs: profiles, the remembered choice and the status line. */

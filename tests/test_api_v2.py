@@ -225,6 +225,7 @@ COVERED = {
     # WP8 (tested in tests/test_api_v2_library.py)
     ("GET", "/api/v2/profiles/{profile_id}/library/health"),
     ("GET", "/api/v2/profiles/{profile_id}/desk"),
+    ("PUT", "/api/v2/profiles/{profile_id}/applications/{job_id}/stage"),
     # WP11: Jobs (routes_jobs.py, tested in test_api_v2_jobs.py)
     ("GET", "/api/v2/profiles/{profile_id}/jobs/defaults"),
     ("POST", "/api/v2/profiles/{profile_id}/jobs/search"),

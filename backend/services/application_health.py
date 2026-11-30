@@ -142,35 +142,53 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
 
 
 def desk_items(config, profile_id: str, health: List[dict]) -> dict:
-    """What needs the candidate: suggestions to review, stale applications, unanswered questions."""
+    """What needs the candidate: suggestions to review, stale applications, unanswered questions.
+
+    Only ``in_progress`` applications count. Those created more than ``OLD_AFTER_DAYS`` days ago
+    (``services.application_stage``) are listed once under ``older`` instead of in the main lists."""
     from services.application_review import _review_metadata, _application_summary
+    from services.application_stage import is_old
     from services.portal_answer_editor import load_editor
     from services.suggested_claims import load_suggestions
 
     outputs = config.store.outputs_dir(profile_id)
     by_job = {row["job_id"]: row for row in health}
-    suggestions, answers, stale = [], [], []
+    suggestions, answers, stale, older = [], [], [], []
     for job_id, row in by_job.items():
         folder = outputs / job_id
         manifest, content, _ = _review_metadata(folder)
         label = _application_summary(folder, content, manifest)
+        # Sent and not-sending applications never need the candidate; old in-progress ones are grouped apart.
+        if label["stage"] != "in_progress":
+            continue
+        aged = is_old(label["created_at"])
+        notes: List[str] = []
         who = {"job_id": job_id, "company": label["company"], "title": label["title"], "created_at": label["created_at"]}
         record = load_suggestions(folder / "source" / "content.json")
         pending = [s for s in record["suggestions"] if s.get("status") not in ("accepted", "rejected")]
         if pending:
-            suggestions.append({**who, "pending": len(pending), "total": len(record["suggestions"])})
+            notes.append(f"{len(pending)} of {len(record['suggestions'])} suggested additions to review")
+            if not aged:
+                suggestions.append({**who, "pending": len(pending), "total": len(record["suggestions"])})
         try:
             editor = load_editor(config, profile_id, job_id)
         except (OSError, ValueError):
             editor = {"questions": []}
         open_questions = [q for q in editor["questions"] if not q.get("answer")]
         if open_questions:
-            answers.append({**who, "unanswered": len(open_questions), "total": len(editor["questions"])})
+            notes.append(f"{len(open_questions)} of {len(editor['questions'])} portal questions unanswered")
+            if not aged:
+                answers.append({**who, "unanswered": len(open_questions), "total": len(editor["questions"])})
         if row["health"] == STALE:
-            stale.append({**who, "reason": row["note"]})
+            notes.append(row["note"])
+            if not aged:
+                stale.append({**who, "reason": row["note"]})
+        if aged and notes:
+            older.append({**who, "notes": notes})
     oldest_first = lambda items: sorted(items, key=lambda item: item["created_at"])  # noqa: E731
     return {
         "suggestions": oldest_first(suggestions),
         "stale": oldest_first(stale),
         "answers": oldest_first(answers),
+        "older": oldest_first(older),
     }

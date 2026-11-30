@@ -291,6 +291,8 @@ class ApplicationSummary(_Open):
     created_at: str
     date_source: str
     status: str
+    stage: Literal["in_progress", "sent", "not_sending"] = "in_progress"
+    stage_changed_at: Optional[str] = None
     has_content: bool = False
     artifacts: List[Artifact] = Field(default_factory=list)
 
@@ -317,6 +319,8 @@ class ApplicationDetail(_Open):
     created_at: str
     date_source: str
     status: str
+    stage: Literal["in_progress", "sent", "not_sending"] = "in_progress"
+    stage_changed_at: Optional[str] = None
     manifest: Dict[str, Any] = Field(default_factory=dict)
     content: Dict[str, Any] = Field(default_factory=dict)
     snapshot: Dict[str, Any] = Field(default_factory=dict)

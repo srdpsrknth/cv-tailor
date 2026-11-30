@@ -5,17 +5,19 @@
   import Mark from '../components/library/Mark.svelte';
   import Preview from '../components/library/Preview.svelte';
   import {
-    filterRows, formatCost, HEALTH_LABEL, isFiltered, mergeRows, moveIndex, NO_FILTER, overLimit, sortRows,
+    countLabel, filterRows, formatCost, HEALTH_LABEL, isFiltered, mergeRows, moveIndex, NO_FILTER, overLimit, sortRows,
     statusOptions, type Filter, type SortDir, type SortKey,
   } from '../lib/library';
   import { healthMark, statusMark } from '../lib/librarymarks';
   import { dateLabel } from '../lib/reviewdata';
   import { workspaceHref } from '../lib/routes';
+  import { planStageChange, STAGE_ACTION, STAGE_LABEL, stageMark, stageNotice, STAGES, type Stage } from '../lib/stage';
 
   /**
    * The Library (WP8): every saved application as a sortable, filterable table with a health column.
    * Health comes from the free, offline `applications check` route and loads after the rows, so the
-   * table is usable at once. Status is today's computed value; a user-set tracking status is deferred (ADR 0031).
+   * table is usable at once. Status is today's computed value. Stage is the candidate's own note (in progress, sent, not sending),
+   * set per row or for several at once; it changes only a small file beside the application, never a document.
    */
   let { api, profileId, candidateName }: { api: ApiClient; profileId: string; candidateName: string } = $props();
 
@@ -30,6 +32,10 @@
   let sortDir = $state<SortDir>('desc');
   let selectedId = $state<string | null>(null);
   let announcement = $state('');
+  let picked = $state<Set<string>>(new Set());
+  let busy = $state(false);
+  /** The last stage change, with what it replaced so it can be undone. */
+  let notice = $state<{ text: string; undo: Record<string, Stage> | null; failed: boolean } | null>(null);
   let filterInput: HTMLInputElement | undefined = $state();
   let table: HTMLTableSectionElement | undefined = $state();
 
@@ -37,6 +43,10 @@
   const visible = $derived(sortRows(filterRows(all, filter), sortKey, sortDir));
   const statuses = $derived(statusOptions(all));
   const filtered = $derived(isFiltered(filter));
+  const total = $derived(countLabel(visible.length, all.length, filtered));
+  // Only rows still shown can be acted on, so a filter never hides what a bulk change touches.
+  const pickedRows = $derived(visible.filter((r) => picked.has(r.job_id)));
+  const allPicked = $derived(visible.length > 0 && pickedRows.length === visible.length);
   const previewRow = $derived(visible.find((r) => r.job_id === selectedId) ?? visible[0] ?? null);
 
   const COLUMNS: { key: SortKey; label: string; hint?: string; cls?: string; first?: SortDir }[] = [
@@ -45,6 +55,7 @@
     { key: 'country', label: 'Country', cls: 'c-country' },
     { key: 'created', label: 'Created', cls: 'c-created', first: 'desc' },
     { key: 'status', label: 'Status' },
+    { key: 'stage', label: 'Stage' },
     { key: 'pages', label: 'Pages', hint: 'CV, letter', cls: 'n', first: 'desc' },
     { key: 'cost', label: 'Cost', cls: 'n', first: 'desc' },
     { key: 'health', label: 'Health' },
@@ -114,6 +125,8 @@
   // J and K (and the arrow keys) move between rows only while focus is already in the table body.
   function onTableKey(event: KeyboardEvent): void {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // The checkboxes and stage pickers keep their own keys.
+    if (!(event.target as HTMLElement).closest('a[data-row-link]')) return;
     const key = event.key.toLowerCase();
     if (key === 'j' || event.key === 'ArrowDown') { event.preventDefault(); focusRow(1); }
     else if (key === 'k' || event.key === 'ArrowUp') { event.preventDefault(); focusRow(-1); }
@@ -124,6 +137,58 @@
   function onFilterKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') { event.preventDefault(); rowLinks()[0]?.focus(); }
     else if (event.key === 'Escape' && filter.text) { event.preventDefault(); filter.text = ''; }
+  }
+
+  function togglePick(id: string, on: boolean): void {
+    const next = new Set(picked);
+    if (on) next.add(id); else next.delete(id);
+    picked = next;
+  }
+
+  function togglePickAll(on: boolean): void {
+    picked = on ? new Set(visible.map((r) => r.job_id)) : new Set();
+  }
+
+  async function saveStages(ids: string[], stage: Stage): Promise<string[]> {
+    const results = await Promise.allSettled(ids.map((id) => api.setApplicationStage(profileId, id, stage)));
+    const saved = new Map<string, string | null>();
+    results.forEach((r, i) => { if (r.status === 'fulfilled') saved.set(ids[i], r.value.stage_changed_at ?? null); });
+    apps = apps.map((a) => (saved.has(a.job_id) ? { ...a, stage, stage_changed_at: saved.get(a.job_id) } : a));
+    return [...saved.keys()];
+  }
+
+  /** Mark one or several applications. Reversible with the Undo button in the notice; no document is touched. */
+  async function setStage(ids: string[], stage: Stage): Promise<void> {
+    const plan = planStageChange(apps, ids, stage);
+    if (plan.targets.length === 0) {
+      notice = { text: `Already ${STAGE_LABEL[stage].toLowerCase()}. Nothing changed.`, undo: null, failed: false };
+      return;
+    }
+    busy = true;
+    const done = await saveStages(plan.targets, stage);
+    busy = false;
+    const failed = plan.targets.length - done.length;
+    const first = all.find((r) => r.job_id === done[0])?.company ?? '';
+    const undo = Object.fromEntries(done.map((id) => [id, plan.previous[id]]));
+    notice = {
+      text: `${done.length > 0 ? stageNotice(done.length, stage, first) : ''}${failed > 0 ? ` ${failed} could not be saved; they keep their old stage.` : ''}`.trim(),
+      undo: done.length > 0 ? undo : null,
+      failed: failed > 0,
+    };
+    picked = new Set([...picked].filter((id) => !done.includes(id)));
+  }
+
+  async function undoStage(): Promise<void> {
+    const undo = notice?.undo;
+    if (!undo) return;
+    busy = true;
+    const byStage = new Map<Stage, string[]>();
+    for (const [id, before] of Object.entries(undo)) byStage.set(before, [...(byStage.get(before) ?? []), id]);
+    let restored = 0;
+    for (const [stage, ids] of byStage) restored += (await saveStages(ids, stage)).length;
+    busy = false;
+    const count = Object.keys(undo).length;
+    notice = { text: restored === count ? `Undone. ${count === 1 ? 'The application is' : `${count} applications are`} back as they were.` : `Only ${restored} of ${count} could be restored.`, undo: null, failed: restored !== count };
   }
 
   function selectFromFocus(event: FocusEvent): void {
@@ -152,7 +217,7 @@
   <div class="wshead">
     <div>
       <h1 id="screen-title" tabindex="-1">Library</h1>
-      <p class="sub">Every application saved for {candidateName}. Health is checked against your current profile and rules; the check is free and uses no model.</p>
+      <p class="sub">{#if !loading && !error && apps.length > 0}<strong class="count" data-testid="lib-count">{total}.</strong> {/if}Every application saved for {candidateName}. Health is checked against your current profile and rules; the check is free and uses no model.</p>
     </div>
     {#if !loading && !error && apps.length > 0}
       <div class="tools" role="search" aria-label="Find applications">
@@ -164,6 +229,12 @@
           <select id="lib-status" bind:value={filter.status}>
             <option value="">All</option>
             {#each statuses as status}<option value={status}>{status}</option>{/each}
+          </select>
+        </label>
+        <label class="field-inline" for="lib-stage">Stage
+          <select id="lib-stage" bind:value={filter.stage}>
+            <option value="">All</option>
+            {#each STAGES as stage}<option value={stage}>{STAGE_LABEL[stage]}</option>{/each}
           </select>
         </label>
       </div>
@@ -185,23 +256,43 @@
       <div class="banner warn" role="alert"><span>Health could not be checked, so that column is empty. The rest of the table is unaffected.</span><button class="linkbtn" onclick={loadHealth}>Check again</button></div>
     {/if}
     <p class="vh" role="status">{announcement}</p>
+      {#if notice}
+        <div class="banner" class:warn={notice.failed} role="status" data-testid="stage-notice">
+          <span>{notice.text}</span>
+          <span class="banner-actions">
+            {#if notice.undo}<button class="linkbtn" onclick={undoStage} disabled={busy}>Undo</button>{/if}
+            <button class="linkbtn" onclick={() => (notice = null)}>Dismiss</button>
+          </span>
+        </div>
+      {/if}
     <div class="lib-grid">
       <div class="lib-main">
         {#if visible.length === 0}
           <div class="empty zero">
             <h2>No applications match</h2>
             <p>
-              {#if filter.text.trim()}Nothing for “{filter.text.trim()}”{filter.status ? ` with status ${filter.status}` : ''}.{:else}Nothing has the status {filter.status}.{/if}
+              {#if filter.text.trim()}Nothing for “{filter.text.trim()}”{filter.status ? ` with status ${filter.status}` : ''}{filter.stage ? ` marked ${STAGE_LABEL[filter.stage].toLowerCase()}` : ''}.{:else if filter.status}Nothing has the status {filter.status}{filter.stage ? ` and marked ${STAGE_LABEL[filter.stage].toLowerCase()}` : ''}.{:else}Nothing is marked {STAGE_LABEL[filter.stage || 'in_progress'].toLowerCase()}.{/if}
               {all.length} saved {all.length === 1 ? 'application is' : 'applications are'} hidden by the filter.
             </p>
             <p><button class="btn" onclick={clearFilter}>Clear the filter</button></p>
           </div>
         {:else}
+          {#if pickedRows.length > 0}
+            <div class="bulk" role="group" aria-label="Change the stage of the selected applications">
+              <span class="bulk-n">{pickedRows.length} selected</span>
+              {#each ['sent', 'not_sending', 'in_progress'] as stage (stage)}
+                <button type="button" class="btn" disabled={busy} onclick={() => setStage(pickedRows.map((r) => r.job_id), stage as Stage)}>{STAGE_ACTION[stage as Stage]}</button>
+              {/each}
+              <button type="button" class="linkbtn" onclick={() => togglePickAll(false)}>Clear selection</button>
+              <span class="bulk-note muted">Only a note beside each application changes. Documents are untouched, and you can undo.</span>
+            </div>
+          {/if}
           <div class="tbl-wrap lib-wrap">
             <table class="lib" aria-describedby="lib-keys">
               <caption class="vh">Saved applications for {candidateName}</caption>
               <thead>
                 <tr>
+                  <th scope="col" class="c-pick"><input type="checkbox" aria-label="Select all shown applications" checked={allPicked} onchange={(e) => togglePickAll(e.currentTarget.checked)} /></th>
                   {#each COLUMNS as col}
                     <th scope="col" class={col.cls} aria-sort={ariaSort(col.key)}>
                       <button type="button" class="sorter" onclick={() => sortBy(col.key)}>
@@ -220,7 +311,9 @@
                 {#each visible as row (row.job_id)}
                   {@const hm = healthMark(row.health)}
                   {@const sm = statusMark(row.status)}
+                  {@const stm = stageMark(row.stage)}
                   <tr data-job={row.job_id} data-selected={row.job_id === selectedId}>
+                    <td class="c-pick"><input type="checkbox" aria-label={`Select ${row.company}`} checked={picked.has(row.job_id)} onchange={(e) => togglePick(row.job_id, e.currentTarget.checked)} /></td>
                     <th scope="row" class="co"><a data-row-link href={workspaceHref(row.job_id)}>{row.company}</a></th>
                     <td class="role">
                       {row.title}
@@ -229,6 +322,15 @@
                     <td class="c-country">{row.country || '–'}</td>
                     <td class="c-created">{dateLabel(row.created_at)}{#if row.date_source !== 'recorded'}<span class="muted"> (folder date)</span>{/if}</td>
                     <td><span class="st"><Mark shape={sm.shape} tone={sm.tone} />{row.status}</span></td>
+                    <td>
+                      <span class="st">
+                        <Mark shape={stm.shape} tone={stm.tone} />
+                        <select class="stage-pick" aria-label={`Stage of ${row.company}`} value={row.stage} disabled={busy}
+                                onchange={(e) => void setStage([row.job_id], e.currentTarget.value as Stage)}>
+                          {#each STAGES as stage}<option value={stage}>{STAGE_LABEL[stage]}</option>{/each}
+                        </select>
+                      </span>
+                    </td>
                     <td class="n">
                       {#if row.cv_pages === null && row.letter_pages === null}
                         <span aria-hidden="true">–</span><span class="vh">{healthState === 'loading' ? 'Checking' : 'No PDFs'}</span>
@@ -303,6 +405,13 @@
   .meta { display: none; color: var(--muted); font-size: var(--text-xs) }
   .why { display: block; color: var(--muted); font-size: var(--text-xs); margin-top: 2px }
   .st { display: inline-flex; align-items: center; gap: 8px }
+  .count { font-weight: 600; color: var(--ink) }
+  .c-pick { width: 1%; padding-inline: 12px 0 !important }
+  .c-pick input { width: 18px; height: 18px; margin: 0; vertical-align: middle }
+  .stage-pick { height: 32px; border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); color: var(--ink); font: inherit; padding: 0 6px }
+  .bulk { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; margin-bottom: 8px; background: var(--signal-wash); border: 1px solid var(--line); border-radius: var(--radius) }
+  .bulk-n { font-weight: 600 }
+  .bulk-note { font-size: var(--text-xs); flex-basis: 100% }
   .over { color: var(--bad); font-weight: 600 }
   td.n { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: var(--text-xs); font-stretch: 87.5% }
 

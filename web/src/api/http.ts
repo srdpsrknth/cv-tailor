@@ -1,6 +1,7 @@
 import type {
   AnswerSheet,
   ApplicationDetail,
+  ApplicationStage,
   ApplicationHealth,
   Desk,
   ApplicationSummary,
@@ -162,6 +163,9 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     },
     getDesk(profileId) {
       return request<Desk>('GET', `/profiles/${enc(profileId)}/desk`);
+    },
+    setApplicationStage(profileId, jobId, stage) {
+      return request<ApplicationStage>('PUT', `${app(profileId, jobId)}/stage`, { stage });
     },
     getApplication(profileId, jobId) {
       return request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);
