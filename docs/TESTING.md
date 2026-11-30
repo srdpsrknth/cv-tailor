@@ -2,6 +2,20 @@
 
 This is the source of truth for test commands, CI coverage, and known limits. Run commands from the repository root with the checkout's virtual environment active. Use `.venv\Scripts\python.exe` on Windows and `.venv/bin/python` on macOS/Linux.
 
+## Fast and full runs
+
+`scripts/test.py` runs the suite in parallel (pytest-xdist, one worker per core). Nothing is skipped except where a mode says so:
+
+| Command | Runs | Typical time (12-core Mac) |
+|---|---|---:|
+| `python scripts/test.py quick` | Python tests without the `requires_latex` renders | 20 s |
+| `python scripts/test.py changed` | Test files you changed (vs `HEAD`, untracked included) and those that mention a module you changed | seconds |
+| `python scripts/test.py full` | The whole Python suite, TeX renders included | 55 s |
+| `python scripts/test.py web` | `svelte-check`, Vitest, the API types check, Playwright | 2.5 min |
+| `python scripts/test.py all` | `full` and `web`: what CI runs | 3.5 min |
+
+Extra arguments go to pytest: `python scripts/test.py quick -k claim`. `changed` is a convenience; it follows names, so run `full` before you call work done. The serial `python -m pytest -q` below still works and is the reference (about 3 m 55 s, same 2,165 passed and 5 skipped). The tests are safe to run in parallel: they use `tmp_path`, in-process clients and no fixed ports. A new test must keep to that (no shared files, no working-directory changes, no environment changes outside `monkeypatch`). `--dist loadfile` keeps a file's tests on one worker, which was the fastest layout here.
+
 ## Baseline
 
 Run the full deterministic suite:
@@ -31,7 +45,7 @@ This is an environment workaround, not a reason to ignore a reproducible product
 
 ## CI and test layers
 
-CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu (the web workflow renders CVs with TeX on all three). The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
+CI runs the deterministic suite on Ubuntu, Windows, and macOS; the LaTeX-marked suite runs on Ubuntu (the web workflow renders CVs with TeX on all three). Both pytest jobs use `-n auto --dist loadfile`. The web UI's checks run on all three (see [Web UI](#web-ui-web)). `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
 
 | Layer | CI | Paid provider calls |
 |---|---:|---:|
@@ -75,23 +89,34 @@ python scripts/generate_api_types.py --check
 
 - `npm run check` runs `svelte-check` with warnings as errors.
 - `npm run test` runs the Vitest unit and component tests.
-- `npm run test:e2e` runs Playwright. It builds the UI five times into `web/test-results/` and starts five servers, each over a fresh synthetic store (`web/tests/e2e/server/`): `shell` (the mock API, port 4173), `workspace` (8765), `newapp` (8766, a scripted paid run), `profile` (8767, a stubbed key check) and `answers` (8768, answers-only applications, and the scripted run for "Draft CV and cover letter"). No provider key is set, and the stub providers make no network call.
+- `npm run test:e2e` runs Playwright. It builds the UI once into `web/.e2e-dist/` (in `playwright.config.ts`; `CVTAILOR_E2E_SKIP_BUILD=1` reuses the last build) and starts five servers that all serve that build, each over a fresh synthetic store (`web/tests/e2e/server/`): `shell` (the mock API, port 4173), `workspace` (8765), `newapp` (8766, a scripted paid run), `profile` (8767, a stubbed key check) and `answers` (8768, answers-only applications, and the scripted run for "Draft CV and cover letter"). No provider key is set, and the stub providers make no network call.
   - Building the store renders a CV with `pdflatex`, so TeX is needed.
   - Python is `$CVTAILOR_PYTHON`, else the repository's `.venv` (`bin/python`, or `Scripts\python.exe` on Windows), else `python3` (`python` on Windows).
   - `CVTAILOR_E2E_PORT_OFFSET` moves every port, and `CVTAILOR_E2E_SERVER_TIMEOUT_MS` gives slow machines longer to start.
-  - The `workspace` project runs one file at a time, because its files share one store.
+  - The `workspace` project runs one file at a time, because its files share one store. That includes `workspace-revise.spec.ts`, which edits the profile: it runs last because Playwright runs a project's files alphabetically. (It was a separate project that depended on `workspace`, but Playwright starts a dependent project only after every independent one has finished, which added the whole 23 s to the end of the run.) A file that must run after it needs a name that sorts after `workspace-revise`, or its own server.
+  - `newapp` is the longest project (about 100 s, serial) and sets the floor for the run.
 - `npm run check:dist` fails if a fresh build differs from the committed `web/dist`. Rebuild with `npm run build`.
 - `generate_api_types.py --check` fails if `web/src/api/generated.ts` no longer matches the API's OpenAPI schema. `tests/test_api_v2.py` runs the same check.
 - `tests/test_web_source_rules.py` (part of pytest) scans `web/src` for page limits, word and character budgets, pricing tables and work-authorization wording. These belong to the API. The fixture mock in `web/src/api/*mock*.ts` and `web/src/api/fixtures/` is excluded, because it stands in for the server.
 - The parity of the new UI with the Streamlit `test_ui_*` tests is tracked in [PARITY.md](design/redesign/PARITY.md), and its accessibility criteria in [ACCEPTANCE.md](design/redesign/ACCEPTANCE.md#status-wp12-2026-11-29).
 
 CI (`.github/workflows/web.yml`) runs all of these on Ubuntu, macOS and Windows. No case is skipped on any OS: every one, including the CV renders, runs with real TeX.
-- Ubuntu installs TeX Live from apt.
-- macOS installs BasicTeX with Homebrew, then the packages `templates/cv/main.tex.jinja2` loads with `tlmgr`.
-- Windows installs MiKTeX with `choco`, installs the same packages one by one and fetches any other package on the fly (`[MPM]AutoInstall=1`).
+- `.github/scripts/install-tex.sh` holds the TeX recipe for both workflows.
+  - Ubuntu installs a TeX Live tree into `~/texlive` with `install-tl` (the families the old Debian packages gave, plus the CV template's packages). The tree is cached under a key that hashes the script, so it is rebuilt when the script changes. If `install-tl` fails, the script falls back to the apt packages.
+  - macOS installs BasicTeX with Homebrew, then the packages `templates/cv/main.tex.jinja2` loads with `tlmgr`.
+  - Windows installs MiKTeX with `choco`, installs the same packages one by one and fetches any other package on the fly (`[MPM]AutoInstall=1`).
+- The Web UI job installs TeX and Chromium in one step, side by side. Chromium sits in an `actions/cache` entry keyed on the Playwright version; Linux still runs `playwright install-deps` (apt libraries) on a hit.
 - Third-party setup actions (such as `teatimeguest/setup-texlive-action`) are blocked for this repository and fail the job at "Set up job" with "Repository access blocked". Use only GitHub's own actions and package managers.
 - Playwright's report from a failed run is uploaded as an artifact (`playwright-<os>`), including each failure's `error-context.md` with the page snapshot.
 - `workspace-layout.spec.ts` sweeps every 10px from 360 to 2000px for sideways scroll. Five sampled widths had missed overflow that showed only between them.
+
+### When CI runs
+
+- Both workflows run on every push to any branch. A pull request from a branch of this repository is not run again: its jobs skip themselves (`github.event.pull_request.head.repo.full_name` equals the repository), because the branch's push already tested the same commit. Pull requests from forks still run. The checks on the pull request are the push run's, on the same commit. The merge result is not tested separately.
+- A newer push to a branch cancels that branch's older runs (`concurrency`). `master` runs are never cancelled.
+- The Tests workflow ignores pushes that change only `docs/**`, `README.md` or `AGENTS.md` (no test reads them; `.agents/**/SKILL.md` is read by a test and is not ignored). The Web UI workflow runs only for the paths it lists. If a branch protection rule requires these checks, a skipped workflow leaves them pending; either do not require them or remove `paths-ignore`.
+- `tests/test_evaluation_suite.py` reads `tests.yml` and fails if the word for the paid model-evaluation suite appears in it. Keep that word out of the file, comments included.
+- The pip cache is keyed on `requirements.lock.txt` and npm's on `web/package-lock.json`. Caches are visible to the branch that made them and to `master`, so the first run on a new branch is cold.
 
 ### Cross-platform rules the suites enforce
 

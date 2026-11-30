@@ -132,6 +132,10 @@ python3.12 scripts/setup.py
 .venv/bin/python -m pytest -q
 ```
 
+For everyday work use `python scripts/test.py quick` (seconds) or `full` (about a minute), which run
+in parallel with `pytest-xdist`. It is in `requirements.lock.txt`, so after pulling this change re-run
+setup (or `pip install -r requirements.lock.txt`). See [TESTING.md](TESTING.md#fast-and-full-runs).
+
 `scripts/setup.py` never overwrites an existing `.env`. Never copy a `.venv` between
 operating systems, and never commit one.
 
