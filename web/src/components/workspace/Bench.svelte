@@ -228,9 +228,9 @@
         {@const rev = store.shownEntry}
         {#if rev.pages != null}
           <span class="big" class:over={fit?.limit != null && rev.pages > fit.limit} data-fit-headline>{pagesHeadline(rev.pages, fit?.limit ?? null)}</span>
-          <span class="note" data-fit-note>Revision {rev.number}. Spare lines are measured on the original draft only.</span>
+          <span class="note" data-fit-note>Version {rev.number}. Spare lines are measured on the original draft only.</span>
         {:else}
-          <span class="big" data-fit-headline>Not measured</span><span class="note" data-fit-note>Revision {rev.number} has no page count saved.</span>
+          <span class="big" data-fit-headline>Not measured</span><span class="note" data-fit-note>Version {rev.number} has no page count saved.</span>
         {/if}
       {:else if fit}
         <span class="big" class:over={fit.pass === false} data-fit-headline>{fitHeadline(fit)}</span>
@@ -280,14 +280,14 @@
     {/if}
 
     {#if show === 'sheet'}
-      {#if store.showingRevision}
-        <p class="note muted">The sheet shows the wording saved in this revision. Fit figures are measured on the rendered PDF.</p>
+      {#if store.showingRevision && store.shownEntry}
+        <p class="note muted">The sheet shows the wording saved in version {store.shownEntry.number}.{store.editable ? ' Select a bullet to edit it.' : ' It is read-only.'} Fit figures are measured on the rendered PDF.</p>
       {:else}
         <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Select a bullet to edit it. Fit figures are measured on the rendered PDF.</p>
       {/if}
       <div class="pages" data-view={view} style={`--k:${k}`}>
-        <Sheet blocks={store.blocks} fit={sheetFit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} edit={store.showingRevision ? undefined : store.edit} />
-        {#if view === 'cvletter'}<LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} {k} edit={store.showingRevision ? undefined : store.edit} />{/if}
+        <Sheet blocks={store.blocks} fit={sheetFit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} edit={store.editable ? store.edit : undefined} />
+        {#if view === 'cvletter'}<LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} {k} edit={store.editable ? store.edit : undefined} />{/if}
       </div>
     {:else if show === 'pdf'}
       {#if pdfSrc}
@@ -302,18 +302,18 @@
       <div class="word-view">
         <p>Browsers cannot show Word files. Download one to open it in Word or LibreOffice.</p>
         {#if store.shownEntry}
-          <p class="muted small" data-word-revision><b>Revision {store.shownEntry.number}{store.shownEntry.id === store.timeline[0]?.id ? ' (latest)' : ''}</b></p>
+          <p class="muted small" data-word-revision><b>Version {store.shownEntry.number}{store.shownEntry.id === store.timeline[0]?.id ? ' (latest)' : ''}</b></p>
           <ul class="files" data-word-revision-files>
             {#each revisionWord as f (f.name)}<li><a href={f.href} download={f.name}>{f.label}</a></li>{/each}
           </ul>
-          {#if revisionWord.length === 0}<p class="muted">This revision has no Word file.</p>{/if}
+          {#if revisionWord.length === 0}<p class="muted">This version has no Word file.</p>{/if}
           <p class="muted small"><b>Original draft</b></p>
         {/if}
         <ul class="files">
           {#each wordFiles as f (f.name)}<li><a href={store.artifactUrl(f.name)} download>{f.label}</a> <span class="num muted">{f.size_kb} KB</span></li>{/each}
         </ul>
         {#if wordFiles.length === 0}<p class="muted">No Word file is saved with this application.</p>{/if}
-        {#if store.timeline.length > 0}<p class="muted small">Every revision is also copied into the Revisions folder beside this application's documents.</p>{/if}
+        {#if store.timeline.length > 0}<p class="muted small">Every version is also copied into the Revisions folder beside this application's documents.</p>{/if}
         <p class="muted small">Word pagination is checked with LibreOffice from Settings; Word and PDF page breaks can differ.</p>
       </div>
     {/if}

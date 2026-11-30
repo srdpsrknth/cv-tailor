@@ -1,4 +1,5 @@
 import type { ApplicationHealth, ApplicationSummary } from '../api/generated';
+import { STAGES, stageOf, type Stage } from './stage';
 
 /** One Library row: the saved application plus its health (absent while health is still being checked). */
 export interface LibraryRow {
@@ -10,6 +11,8 @@ export interface LibraryRow {
   date_source: string;
   /** Today's computed status: Generated, CV only (the letter failed), Failed, Answers only, Legacy / incomplete. */
   status: string;
+  /** The candidate's own note: in progress, sent or not sending. */
+  stage: Stage;
   cv_pages: number | null;
   cv_page_limit: number | null;
   letter_pages: number | null;
@@ -21,7 +24,7 @@ export interface LibraryRow {
   files: string[];
 }
 
-export type SortKey = 'company' | 'title' | 'country' | 'created' | 'status' | 'pages' | 'cost' | 'health';
+export type SortKey = 'company' | 'title' | 'country' | 'created' | 'status' | 'stage' | 'pages' | 'cost' | 'health';
 export type SortDir = 'asc' | 'desc';
 
 export function mergeRows(apps: ApplicationSummary[], health: ApplicationHealth[] | null): LibraryRow[] {
@@ -36,6 +39,7 @@ export function mergeRows(apps: ApplicationSummary[], health: ApplicationHealth[
       created_at: app.created_at,
       date_source: app.date_source,
       status: app.status,
+      stage: stageOf(app),
       cv_pages: h?.cv_pages ?? null,
       cv_page_limit: h?.cv_page_limit ?? null,
       letter_pages: h?.letter_pages ?? null,
@@ -68,6 +72,7 @@ function cell(row: LibraryRow, key: SortKey): Cell {
     case 'country': return row.country || null;
     case 'created': return row.created_at;
     case 'status': return row.status;
+    case 'stage': return STAGES.indexOf(row.stage);
     case 'pages': return row.cv_pages;
     case 'cost': return row.cost_usd;
     case 'health': return row.health === null ? null : HEALTH_ORDER[row.health];
@@ -98,12 +103,14 @@ export interface Filter {
   text: string;
   /** An exact status label, or '' for all. */
   status: string;
+  /** A stage, or '' for all. */
+  stage?: Stage | '';
 }
 
-export const NO_FILTER: Filter = { text: '', status: '' };
+export const NO_FILTER: Filter = { text: '', status: '', stage: '' };
 
 export function isFiltered(filter: Filter): boolean {
-  return filter.text.trim() !== '' || filter.status !== '';
+  return filter.text.trim() !== '' || filter.status !== '' || Boolean(filter.stage);
 }
 
 /** Every word typed must appear in the company, role, country or folder name (case-insensitive). */
@@ -111,6 +118,7 @@ export function filterRows(rows: LibraryRow[], filter: Filter): LibraryRow[] {
   const words = filter.text.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((row) => {
     if (filter.status && row.status !== filter.status) return false;
+    if (filter.stage && row.stage !== filter.stage) return false;
     const haystack = `${row.company} ${row.title} ${row.country} ${row.job_id}`.toLowerCase();
     return words.every((w) => haystack.includes(w));
   });
@@ -141,4 +149,10 @@ export function moveIndex(current: number, delta: 1 | -1, count: number): number
   if (count === 0) return -1;
   if (current < 0) return delta === 1 ? 0 : count - 1;
   return Math.min(count - 1, Math.max(0, current + delta));
+}
+
+/** The header count: "37 applications", or "12 of 37 applications" while a filter hides some. */
+export function countLabel(shown: number, total: number, filtered: boolean): string {
+  const noun = total === 1 ? 'application' : 'applications';
+  return filtered ? `${shown} of ${total} ${noun}` : `${total} ${noun}`;
 }

@@ -10,17 +10,30 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 from .errors import translate
-from .routes import PREFIX, Candidate, _ERRORS, candidate
+from .routes import PREFIX, Application, Candidate, _ERRORS, application, candidate
 from .security import local_only
 from config import Config
+from services.application_stage import old_after_days
 
 router = APIRouter(
     prefix=PREFIX, dependencies=[Depends(local_only)], tags=["v2"],
     generate_unique_id_function=lambda route: route.name,
 )
+
+
+Stage = Literal["in_progress", "sent", "not_sending"]
+
+
+class StageRequest(BaseModel):
+    stage: Stage
+
+
+class ApplicationStage(BaseModel):
+    stage: Stage
+    stage_changed_at: Optional[str] = None
 
 
 class ApplicationHealth(BaseModel):
@@ -61,6 +74,11 @@ class DeskAnswers(DeskApplication):
     total: int
 
 
+class DeskOlder(DeskApplication):
+    """An in-progress application created more than 30 days ago, with what is still open on it."""
+    notes: List[str]
+
+
 class DeskSetupItem(BaseModel):
     id: str
     status: Literal["fail", "warn", "unverified"]
@@ -73,6 +91,9 @@ class Desk(BaseModel):
     suggestions: List[DeskSuggestions]
     stale: List[DeskStale]
     answers: List[DeskAnswers]
+    #: In-progress applications older than ``older_after_days``; kept out of the lists above.
+    older: List[DeskOlder] = []
+    older_after_days: int = 30
     setup: List[DeskSetupItem]
 
 
@@ -116,7 +137,18 @@ def _setup_items(config: Config) -> List[dict]:
 
 @router.get("/profiles/{profile_id}/desk", response_model=Desk, responses=_ERRORS)
 def desk(who: Candidate = Depends(candidate)):
-    """What needs the candidate, oldest first. Free; never calls a model."""
+    """What needs the candidate, oldest first. Free; never calls a model.
+
+    Only in-progress applications count; ones created over 30 days ago appear under ``older``."""
     with translate():
         found = bridge.desk_items(who.config, who.profile_id)
-        return {**found, "setup": _setup_items(who.config)}
+        return {**found, "older_after_days": old_after_days(), "setup": _setup_items(who.config)}
+
+
+@router.put("/profiles/{profile_id}/applications/{job_id}/stage", response_model=ApplicationStage,
+            responses=_ERRORS)
+def set_stage(body: StageRequest, app: Application = Depends(application)):
+    """Mark an application in progress, sent or not sending. Free; changes only a small note
+    beside the application, never its documents."""
+    with translate():
+        return bridge.set_application_stage(app.config, app.profile_id, app.job_id, body.stage)

@@ -5,7 +5,7 @@ import type { WorkspaceApi } from '../api/types';
 import { EditSession } from './edits.svelte';
 import { anchorFor, buildSheet, type Block, type RevisionInsert } from './cvsheet';
 import { readFit, type Fit } from './sheetfit';
-import { shownRevision, type VersionChoice } from './revisions';
+import { nextNumber, shownRevision, versionName, type VersionChoice } from './revisions';
 import {
   announcement,
   editsFor,
@@ -51,6 +51,17 @@ export class WorkspaceStore {
   /** Saved text of the revisions fetched so far, by id. */
   revisionData = $state<Record<string, RevisionContent>>({});
   revisionError = $state<string | null>(null);
+  /**
+   * An older version (or `'original'`) the next revision is built on, after "Start a revision from
+   * this version". null means the latest version, which is the default.
+   */
+  branchFrom = $state<string | null>(null);
+  /** An action that would drop unsaved edits, waiting for the person to confirm it. */
+  pending = $state<{ kind: 'start' | 'restore' | 'latest'; version: string } | null>(null);
+  /** The version being restored, while the server copies it. */
+  restoring = $state<string | null>(null);
+  /** What the last restore or "Open the Revisions folder" did, for the person to read. */
+  notice = $state<{ kind: 'ok' | 'error'; text: string } | null>(null);
   /** The polite announcement; `liveSeq` makes a repeated message speak again. */
   live = $state('');
   liveSeq = $state(0);
@@ -61,8 +72,8 @@ export class WorkspaceStore {
     readonly profileId: string,
     readonly jobId: string,
   ) {
-    this.edit = new EditSession(api, profileId, jobId, () => this.detail?.content, (message) => this.say(message),
-      () => { this.choice = 'auto'; void this.refreshTimeline(); });
+    this.edit = new EditSession(api, profileId, jobId, () => this.viewContent, (message) => this.say(message),
+      () => this.afterSave(), () => this.branchFrom, (id) => this.timeline.find((r) => r.id === id)?.number ?? null);
   }
 
   /** Manual edits, re-rendering and saved versions (WP7). */
@@ -74,8 +85,22 @@ export class WorkspaceStore {
   shownEntry: RevisionEntry | null = $derived(shownRevision(this.timeline, this.choice));
   /** The shown revision's saved text, once it has arrived. */
   shownData: RevisionContent | null = $derived(this.shownEntry ? this.revisionData[this.shownEntry.id] ?? null : null);
-  /** A revision's text is on show. It is read-only: edits start from the original draft. */
+  /** A revision's text is on show (not the original draft's). */
   showingRevision: boolean = $derived(this.shownData !== null);
+  /** The version the next save is built on: the one chosen with "Start a revision", else the latest. null is the original draft. */
+  baseId: string | null = $derived(this.branchFrom === 'original' ? null : this.branchFrom ?? this.timeline[0]?.id ?? null);
+  /**
+   * The version on show is the one a save would build on, so its wording can be edited. Any other
+   * version is read-only until a revision is started from it. With no saved revision this is the
+   * original draft, as it always was.
+   */
+  editable: boolean = $derived(
+    this.canRerender && (this.shownEntry?.id ?? null) === this.baseId && (this.shownEntry === null || this.shownData !== null),
+  );
+  /** The newest version, which an edit builds on unless another is chosen. */
+  get latest(): RevisionEntry | null {
+    return this.timeline[0] ?? null;
+  }
   /** The saved CV and letter the documents show: the shown revision's, else the original's. */
   viewContent: unknown = $derived(this.shownData?.content ?? this.detail?.content);
   viewSnapshot: unknown = $derived(this.shownData?.snapshot ?? this.detail?.snapshot);
@@ -89,13 +114,13 @@ export class WorkspaceStore {
     const revised = this.shownData;
     // Wording approved in this session stays highlighted where it appears in the revision.
     if (revised) {
-      const sheet = buildSheet(revised.content, revised.snapshot, [], quality?.layout?.section_order, {});
+      const sheet = buildSheet(revised.content, revised.snapshot, [], quality?.layout?.section_order, this.editable ? this.edit.edits : {});
       return sheet.map((b) => {
         const mine = b.kind === 'bullet' ? this.inserts.find((i) => i.text === b.text) : undefined;
         return mine ? { ...b, claim: mine.claim } : b;
       });
     }
-    return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order, this.edit.edits);
+    return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order, this.editable ? this.edit.edits : {});
   });
 
   /** An answers-only application has no CV or letter to re-render (WP9), so it has no edit session. */
@@ -123,6 +148,7 @@ export class WorkspaceStore {
       this.cards = claims.map((claim) => initialCard(claim, this.revisions.find((r) => r.claim === claim.number)?.id ?? null));
       // Know the newest revision before the sheet draws, so it never flashes the original draft first.
       await this.refreshTimeline();
+      this.adoptDensity();
       if (this.canRerender) void this.edit.load();
       void this.api.getAnswers(this.profileId, this.jobId).then(
         (sheet) => { this.answers = sheet; },
@@ -155,7 +181,7 @@ export class WorkspaceStore {
       const data = await this.api.revisionContent(this.profileId, this.jobId, entry.id);
       this.revisionData = { ...this.revisionData, [entry.id]: data };
     } catch (error) {
-      this.revisionError = `Revision ${entry.number} could not be opened: ${messageOf(error)}`;
+      this.revisionError = `Version ${entry.number} could not be opened: ${messageOf(error)}`;
     }
   }
 
@@ -163,6 +189,119 @@ export class WorkspaceStore {
   select(choice: VersionChoice): void {
     this.choice = choice;
     void this.ensureContent();
+  }
+
+  /** The density the base version was rendered with is where the next render starts, so a render never loses it by accident. */
+  private adoptDensity(): void {
+    const density = this.timeline.find((r) => r.id === this.baseId)?.layout_preset;
+    this.edit.preset = density || 'auto';
+    this.edit.rebase();
+  }
+
+  /** A version was saved (an edit re-rendered): show the new latest, with the edits now inside it. */
+  private async afterSave(): Promise<void> {
+    this.branchFrom = null;
+    this.pending = null;
+    this.choice = 'auto';
+    await this.refreshTimeline();
+    // The mock keeps no versions; there the edits stay on the sheet, as they always did.
+    if (this.timeline.length > 0) this.edit.rebase();
+    await this.edit.refresh();
+  }
+
+  // --- start a revision from any version, go back to the latest, restore -----------------------
+
+  /** Ask for one of the three actions. Unsaved edits would be dropped by it, so the person confirms first. */
+  request(kind: 'start' | 'restore' | 'latest', version: string): void {
+    if (this.edit.count > 0 || (kind !== 'restore' && this.edit.active)) {
+      this.pending = { kind, version };
+      this.say(`You have ${this.edit.count} unsaved ${this.edit.count === 1 ? 'edit' : 'edits'}. Confirm to discard ${this.edit.count === 1 ? 'it' : 'them'}, or keep editing.`);
+      return;
+    }
+    void this.run(kind, version);
+  }
+
+  confirmPending(): void {
+    const action = this.pending;
+    this.pending = null;
+    if (action) void this.run(action.kind, action.version);
+  }
+
+  cancelPending(): void {
+    this.pending = null;
+    this.say('Kept your edits.');
+  }
+
+  private run(kind: 'start' | 'restore' | 'latest', version: string): Promise<void> {
+    if (kind === 'restore') return this.restore(version);
+    if (kind === 'latest') return this.backToLatest();
+    return this.startFrom(version);
+  }
+
+  /** "Start a revision from this version": show that version, editable. The next save is built on it and becomes the latest. */
+  async startFrom(version: string): Promise<void> {
+    const entry = this.timeline.find((r) => r.id === version) ?? null;
+    if (version !== 'original' && !entry) return;
+    this.notice = null;
+    // Starting from the latest is just editing the latest.
+    this.branchFrom = entry && entry.id === this.latest?.id ? null : version;
+    this.choice = version;
+    await this.ensureContent();
+    this.adoptDensity();
+    await this.edit.refresh();
+    this.say(version === 'original'
+      ? 'Editing the original draft. Saving makes a new version built on it.'
+      : `Editing ${versionName(entry!).toLowerCase()}. Saving makes a new version built on it.`);
+  }
+
+  /** Leave a branch: show and edit the latest version again. */
+  async backToLatest(): Promise<void> {
+    this.branchFrom = null;
+    this.choice = 'auto';
+    this.notice = null;
+    await this.ensureContent();
+    this.adoptDensity();
+    await this.edit.refresh();
+    this.say(this.latest ? `Back on ${versionName(this.latest).toLowerCase()}, the latest version.` : 'Back on the original draft.');
+  }
+
+  /** Free. Save a copy of an older version as a new latest version. Nothing is changed or deleted. */
+  async restore(version: string): Promise<void> {
+    if (this.restoring) return;
+    this.restoring = version;
+    this.notice = null;
+    const source = this.timeline.find((r) => r.id === version);
+    const was = source ? versionName(source).toLowerCase() : 'the original draft';
+    try {
+      await this.api.restoreRevision(this.profileId, this.jobId, version);
+      this.branchFrom = null;
+      this.choice = 'auto';
+      await this.refreshTimeline();
+      this.adoptDensity();
+      await this.edit.refresh();
+      const text = `Restored ${was} as version ${this.latest?.number ?? nextNumber(this.timeline)}, now the latest. Nothing was removed.`;
+      this.notice = { kind: 'ok', text };
+      this.say(text);
+    } catch (error) {
+      const text = `Not restored. ${messageOf(error)} Nothing was changed.`;
+      this.notice = { kind: 'error', text };
+      this.say(text);
+    } finally {
+      this.restoring = null;
+    }
+  }
+
+  /** Show the Revisions folder in Finder or Explorer. It opens on the computer that runs this app. */
+  async openRevisionsFolder(): Promise<void> {
+    this.notice = null;
+    try {
+      await this.api.openRevisionsFolder(this.profileId, this.jobId);
+      this.say('Opened the Revisions folder.');
+    } catch (error) {
+      const text = `The Revisions folder did not open. ${messageOf(error)}`;
+      this.notice = { kind: 'error', text };
+      this.say(text);
+    }
   }
 
   /** The Word, text or PDF file of a claim revision. */
@@ -274,7 +413,7 @@ export class WorkspaceStore {
           void this.syncAfterUndo(number);
           break;
         case 'cv-loading': {
-          const options = await this.api.claimCvOptions(p, j, number);
+          const options = await this.api.claimCvOptions(p, j, number, this.branchFrom);
           this.dispatch(number, { type: 'cv-ok', sourceId: options.source_id, entries: options.entries });
           break;
         }
@@ -283,6 +422,7 @@ export class WorkspaceStore {
             wording: after.cvDraft.trim(),
             replace_at: after.placement === 'replace' ? after.replaceAt : null,
             source_id: after.cvOptions!.sourceId,
+            base_revision: this.branchFrom,
           });
           this.inserts = [...this.inserts, {
             claim: number,
@@ -295,8 +435,16 @@ export class WorkspaceStore {
             this.revisions = r.revisions.map((x) => ({ id: String(x.id), claim: Number(x.claim), pages: typeof x.pages === 'number' ? x.pages : null }));
           }, () => undefined);
           // The new revision is now the newest: show it (and, with the server, copy it into Revisions/).
+          this.branchFrom = null;
           this.choice = 'auto';
-          void this.refreshTimeline();
+          void this.refreshTimeline().then(async () => {
+            if (this.timeline.length === 0) return;
+            // Unsaved edits are placed by position in the version they were made on; the new one has an added line.
+            const count = this.edit.count;
+            if (count > 0) this.say(`Your ${count} unsaved ${count === 1 ? 'edit was' : 'edits were'} set aside because the CV changed. Make ${count === 1 ? 'it' : 'them'} again on the new version.`);
+            this.adoptDensity();
+            await this.edit.refresh();
+          });
           this.dispatch(number, { type: 'approve-ok', revision });
           break;
         }

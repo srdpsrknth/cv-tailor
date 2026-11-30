@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / 'web'
-SOURCE_DIRS = ('backend', 'ui', 'scripts', 'evaluation')
+SOURCE_DIRS = ('backend', 'scripts', 'evaluation')
 
 
 def _pytest(extra: list[str], args: list[str]) -> int:

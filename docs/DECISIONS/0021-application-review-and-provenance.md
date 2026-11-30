@@ -1,5 +1,7 @@
 # 0021 — Read saved applications; distinguish requested models from provider replies
 
+> **Superseded:** the Streamlit UI this record extends was removed on 2026-11-30 ([ADR 0031](0031-web-ui.md)); its review workflow lives on in the web UI. Kept as history.
+
 **Status:** Approved and implemented (2026-11-17), following the owner's approval
 of the GUI review and mockup. Extends ADR 0020; keeps Streamlit and the shared services.
 

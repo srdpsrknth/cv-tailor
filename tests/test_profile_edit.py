@@ -22,7 +22,7 @@ from services.profile_edit import ProfileEditError  # noqa: E402
 from services.profile_store import (  # noqa: E402
     InvalidProfileIdError, ProfileStore, UnknownProfileError,
 )
-from ui import services_bridge as bridge  # noqa: E402
+from services import app_bridge as bridge  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "profiles" / "synthetic_analyst.yaml"
 OTHER = ROOT / "tests" / "fixtures" / "profiles" / "synthetic_marketer.yaml"
@@ -457,5 +457,5 @@ def test_bridge_unknown_profile(config):
 
 def test_module_imports_no_ui_framework():
     source = (ROOT / "backend" / "services" / "profile_edit.py").read_text(encoding="utf-8")
-    for name in ("streamlit", "fastapi", "starlette"):
+    for name in ("fastapi", "starlette"):
         assert f"import {name}" not in source and f"from {name}" not in source

@@ -4,7 +4,7 @@
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
 
   /**
-   * "Compare CV page breaks" (parity with Streamlit's Documents tab, WP12): render a balanced
+   * "Compare CV page breaks" (WP12): render a balanced
    * layout from the saved CV text, compare where the pages end, and optionally save that PDF
    * beside the original. Free: no model is called, and the saved CV is never changed.
    */

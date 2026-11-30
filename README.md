@@ -46,8 +46,8 @@ preserves existing `.env` files and installs the recorded working versions from
 `start.py` prints the App and API URLs. Open the App one (`/app/`). **Read the printed URL
 rather than assuming a port**, because it comes from `BACKEND_PORT` in `.env` (8000 for a
 fresh clone, but another machine may differ). Keep the startup terminal open; Ctrl+C stops
-it. `start.py --legacy-ui` also starts the old Streamlit interface on `UI_PORT` (8501),
-kept for one release. Logs stay in `.runtime/logs`. Credentials are excluded from Git and must be
+it. Logs stay in `.runtime/logs`. For a desktop icon and the terminal commands `cvstart`,
+`cvstop`, `cvstatus` and `cvrestart` on macOS or Windows, follow [docs/SHORTCUTS.md](docs/SHORTCUTS.md). Credentials are excluded from Git and must be
 configured per machine. Optional LibreOffice and Poppler help with visual QA;
 cover-letter PDF generation uses LaTeX.
 

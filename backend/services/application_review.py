@@ -502,6 +502,8 @@ def _application_summary(folder, content, manifest):
     # A run that kept a valid CV when its letter failed (services.cover_letter_draft).
     if status == "Generated" and isinstance(content.get("cv"), dict) and not content.get("cover_letter"):
         status = "CV only"
+    from services.application_stage import read_stage
+
     return {
         "job_id": folder.name,
         "title": title or folder.name.replace("_", " "),
@@ -511,6 +513,7 @@ def _application_summary(folder, content, manifest):
         ).isoformat(timespec="seconds"),
         "date_source": "recorded" if recorded_date else "folder modified",
         "status": status,
+        **read_stage(folder),
     }
 
 

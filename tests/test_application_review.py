@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from config import Config
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 
 @pytest.fixture
@@ -344,14 +344,6 @@ def test_malformed_optional_manifest_fields_do_not_crash_the_library(review_conf
     assert detail["manifest"]["models"] == {}
     assert isinstance(detail["created_at"], str)
     assert detail["warnings"]
-
-
-def test_escaped_comparison_does_not_execute_model_markup():
-    from ui.review import highlighted
-
-    left, right = highlighted("<script>old</script>", "<img src=x onerror=alert(1)>")
-    assert "<script>" not in left and "<img" not in right
-    assert "&lt;" in left and "&lt;" in right
 
 
 def test_library_includes_more_than_twenty_saved_applications(review_config):

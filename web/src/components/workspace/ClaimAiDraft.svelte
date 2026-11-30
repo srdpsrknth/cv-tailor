@@ -6,8 +6,7 @@
   import Counter from './Counter.svelte';
 
   /**
-   * "Send notes and draft with AI (paid)" for one suggested addition (ADR 0028; parity with the
-   * Streamlit claims panel, WP12). The person writes what they actually did; the model drafts
+   * "Send notes and draft with AI (paid)" for one suggested addition (ADR 0028, WP12). The person writes what they actually did; the model drafts
    * wording from those notes and the role's existing facts. The draft only fills the wording box:
    * nothing is saved until "Save wording", and nothing reaches the profile until the usual approval.
    * The paid call sits behind a confirm group, and its cost is recorded for the month's spend.

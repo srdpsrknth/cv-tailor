@@ -5,7 +5,7 @@ These close the gaps WP5 left in the suggested-additions review:
 * undo an accepted addition by restoring the profile backup written when it was accepted;
 * "un-dismiss" a rejected suggestion, so Restore survives a reload.
 
-Like every route in this API they delegate to ``ui/services_bridge.py`` and hold no rules
+Like every route in this API they delegate to ``backend/services/app_bridge.py`` and hold no rules
 of their own. The router is registered with one line in ``api_v2/__init__.py``.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from .errors import api_error, translate
 from .routes import PREFIX, Application, _ERRORS, application
 from .security import local_only
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 router = APIRouter(
     prefix=PREFIX,

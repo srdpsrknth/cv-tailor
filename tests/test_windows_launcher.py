@@ -17,14 +17,14 @@ LAUNCHER = ROOT / "scripts" / "windows_gui.ps1"
 INSTALLER = ROOT / "scripts" / "install_windows_shortcuts.ps1"
 
 
-def test_launcher_starts_the_web_ui_by_default_and_streamlit_only_with_legacy_ui():
+def test_launcher_starts_the_web_ui_and_has_the_same_actions_as_the_mac_launcher():
     text = LAUNCHER.read_text(encoding="utf-8")
-    assert "[switch]$LegacyUi" in text
+    for switch in ("[switch]$Stop", "[switch]$Status", "[switch]$Restart", "[switch]$NoBrowser"):
+        assert switch in text
     assert "-m uvicorn main:app" in text and "--host 127.0.0.1" in text
     assert "'/app/'" in text and "'/health'" in text
-    assert "if ($LegacyUi) { $services.legacy } else { $services.web }" in text
-    assert "--server.address 127.0.0.1" in text  # Streamlit stays loopback-only too
     assert "web\\dist\\index.html" in text
+    assert "ui\\app.py" not in text and "LegacyUi" not in text
 
 
 def test_launcher_still_refuses_ports_held_by_other_programs():
@@ -33,10 +33,19 @@ def test_launcher_still_refuses_ports_held_by_other_programs():
     assert "PathInCommand" in text and "-notlike $service.Marker" in text
 
 
-def test_installer_keeps_a_legacy_shortcut_for_one_release():
+def test_installer_installs_the_shortcuts_and_the_profile_functions():
     text = INSTALLER.read_text(encoding="utf-8")
-    assert "'CV Tailor (legacy UI)'; Flags = ' -LegacyUi'" in text
     assert "'Stop CV Tailor'; Flags = ' -Stop'" in text
+    assert "-LegacyUi" not in text
+    assert "# >>> cv-tailor >>>" in text and "# <<< cv-tailor <<<" in text
+    for name in ("cvstart", "cvstop", "cvstatus", "cvrestart", "cvopen"):
+        assert f"function {name} " in text
+    assert "[switch]$Uninstall" in text and "[switch]$DryRun" in text
+
+
+def test_no_streamlit_left_in_the_windows_scripts():
+    for script in (LAUNCHER, INSTALLER):
+        assert "streamlit" not in script.read_text(encoding="utf-8").lower()
 
 
 @pytest.mark.skipif(sys.platform != "win32" or not shutil.which("powershell"), reason="needs Windows PowerShell")

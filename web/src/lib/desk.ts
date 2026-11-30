@@ -38,6 +38,28 @@ export function buildNeeds(desk: Desk): Need[] {
   return needs.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
+export interface OlderItem {
+  job_id: string;
+  company: string;
+  created_at: string;
+  title: string;
+  detail: string;
+}
+
+/** In-progress applications the server grouped as old (see `older_after_days`), oldest first. */
+export function buildOlder(desk: Desk): OlderItem[] {
+  return (desk.older ?? [])
+    .map((o): OlderItem => ({
+      job_id: o.job_id, company: o.company ?? o.job_id, created_at: o.created_at,
+      title: who(o.company, o.title, o.job_id),
+      detail: o.notes.join('. '),
+    }))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+/** The summary of the collapsed group. */
+export const olderLabel = (count: number, days: number) => `Older than ${days} days (${count})`;
+
 /** The newest applications first. */
 export function recentApplications(apps: ApplicationSummary[], limit: number): ApplicationSummary[] {
   return [...apps].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);

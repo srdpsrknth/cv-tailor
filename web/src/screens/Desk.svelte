@@ -3,15 +3,18 @@
   import type { ApplicationSummary, Desk } from '../api/generated';
   import type { ApiClient } from '../api/types';
   import Mark from '../components/library/Mark.svelte';
-  import { buildNeeds, recentApplications, type NeedKind } from '../lib/desk';
+  import { buildNeeds, buildOlder, olderLabel, recentApplications, type NeedKind } from '../lib/desk';
   import { statusMark } from '../lib/librarymarks';
+  import { STAGE_LABEL, stageMark, stageOf } from '../lib/stage';
   import { dateLabel } from '../lib/reviewdata';
   import { workspaceHref } from '../lib/routes';
 
   /**
    * The Desk (WP8): what is waiting for the candidate, setup problems and recent applications.
    * Everything comes from free, read-only routes. There are no totals or KPI tiles: a count appears only
-   * where it tells the candidate what to do next.
+   * where it tells the candidate what to do next. "Needs you" lists only in-progress applications; ones the
+   * candidate marked sent or not sending never appear, and in-progress ones older than the server's
+   * `older_after_days` sit in a collapsed "Older" group.
    */
   let { api, profileId, candidateName }: { api: ApiClient; profileId: string; candidateName: string } = $props();
 
@@ -22,6 +25,7 @@
   let appsError = $state<string | null>(null);
 
   const needs = $derived(desk ? buildNeeds(desk) : []);
+  const older = $derived(desk ? buildOlder(desk) : []);
   const recent = $derived(recentApplications(apps, 5));
 
   async function load(): Promise<void> {
@@ -84,6 +88,24 @@
             {/each}
           </ul>
         {/if}
+        {#if older.length > 0}
+          <details class="older">
+            <summary>{olderLabel(older.length, desk.older_after_days ?? 30)}</summary>
+            <p class="d">Still in progress, but created a while ago. Mark them sent or not sending in the Library to remove them from here.</p>
+            <ul class="todo">
+              {#each older as item (item.job_id)}
+                <li>
+                  <span class="glyph" aria-hidden="true"><Mark shape="ring" tone="muted" /></span>
+                  <div>
+                    <div class="t">{item.title}</div>
+                    <div class="d">{item.detail}</div>
+                  </div>
+                  <a class="btn" href={workspaceHref(item.job_id)} aria-label={`Open application: ${item.company}`}>Open application</a>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
       </div>
 
       <div class="d-setup">
@@ -127,7 +149,7 @@
           <div class="tbl-wrap">
             <table class="recent">
               <caption class="vh">Most recent applications</caption>
-              <thead class="vh"><tr><th scope="col">Company</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
+              <thead class="vh"><tr><th scope="col">Company</th><th scope="col">Created</th><th scope="col">Status</th><th scope="col">Stage</th></tr></thead>
               <tbody>
                 {#each recent as row (row.job_id)}
                   {@const sm = statusMark(row.status)}
@@ -135,6 +157,7 @@
                     <th scope="row"><a href={workspaceHref(row.job_id)}>{row.company || row.job_id}</a><span class="role">{row.title}</span></th>
                     <td class="muted">{dateLabel(row.created_at)}</td>
                     <td><span class="st"><Mark shape={sm.shape} tone={sm.tone} />{row.status}</span></td>
+                    <td><span class="st"><Mark shape={stageMark(stageOf(row)).shape} tone={stageMark(stageOf(row)).tone} />{STAGE_LABEL[stageOf(row)]}</span></td>
                   </tr>
                 {/each}
               </tbody>
@@ -173,6 +196,10 @@
   }
   .glyph { display: grid; place-items: center }
   .balloon { width: 24px; height: 24px; font-size: 9px }
+  .older { margin-top: 16px }
+  .older summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center }
+  .older summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+  .older > .d { font-size: var(--text-sm); color: var(--muted); margin: 4px 0 8px }
   .clear { display: flex; gap: 12px; align-items: flex-start; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius) }
   .clear p { margin: 0 }
   .clear .t { font-weight: 600 }

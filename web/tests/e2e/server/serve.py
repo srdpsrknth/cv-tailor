@@ -76,6 +76,8 @@ def main() -> None:
 
     stub_jobs.install()  # Job search reads invented, offline sources (WP11).
     os.environ["CVTAILOR_STORE"] = str(store)
+    # The fixture applications carry fixed 2026 dates; keep them from ageing into the Desk's "Older" group.
+    os.environ["CVTAILOR_DESK_OLD_AFTER_DAYS"] = "36500"
     os.environ.pop("CVTAILOR_PROFILE_ID", None)
     os.environ["CVTAILOR_PROVIDER"] = "openrouter"
     for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):

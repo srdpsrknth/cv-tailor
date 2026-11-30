@@ -24,7 +24,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from ui import services_bridge as bridge
+from services import app_bridge as bridge
 
 STAGES = [
     ("reading_posting", "Reading the posting", 0.0),
