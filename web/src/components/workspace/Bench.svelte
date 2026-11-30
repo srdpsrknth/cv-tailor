@@ -53,7 +53,7 @@
   const k = $derived(pageScale(avail, n));
   const maxK = PAGE_MAX / SHEET.width;
   const capped = $derived(k >= maxK - 1e-4);
-  const docMax = $derived(Math.ceil(n * LEAF_WIDTH * maxK + (n - 1) * SHEET.gap + 10));
+  const docMax = $derived(Math.ceil(n * LEAF_WIDTH * maxK + (n - 1) * SHEET.gap + 8));
   const viewNames: Record<View, string> = { single: 'Single page', spread: 'Spread', cvletter: 'CV + letter' };
 
   const marks = $derived<Mark[]>(
@@ -176,7 +176,7 @@
     {/each}
   </svg>
 
-  <aside class="src" id="claims" tabindex="-1" aria-label="Suggested additions and checks" bind:this={src} bind:clientWidth={srcWidth}>
+  <aside class="src" id="claims" tabindex="-1" aria-label="Suggested additions and checks" bind:this={src} bind:offsetWidth={srcWidth}>
     {#if zone === 'four'}
       <h2 class="src-h">Suggested additions</h2>
       <div class="pane"><SuggestionsList {store} pageLimit={fit?.limit ?? null} /></div>
