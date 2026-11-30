@@ -274,7 +274,15 @@ test.describe('Stage and count', () => {
     await pick.focus();
     await page.keyboard.press('ArrowDown');
     await expect(pick).toBeFocused();
+    // On Windows and Linux an arrow key changes a closed select at once, which saves. The picker must keep
+    // focus through the save (it once became `disabled` and dropped it). Change it while focused, on every OS.
+    await pick.selectOption('sent');
+    await expect(page.getByTestId('stage-notice')).toBeVisible();
+    await expect(pick).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(pick).toBeFocused();
     await pick.selectOption('in_progress');
+    await expect(pick).toHaveValue('in_progress');
+    await expect(pick).toBeFocused();
   });
 
   test('the Desk leaves out an application marked sent, and the Workspace sets its stage', async ({ page }) => {

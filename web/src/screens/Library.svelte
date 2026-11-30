@@ -325,8 +325,10 @@
                     <td>
                       <span class="st">
                         <Mark shape={stm.shape} tone={stm.tone} />
-                        <select class="stage-pick" aria-label={`Stage of ${row.company}`} value={row.stage} disabled={busy}
-                                onchange={(e) => void setStage([row.job_id], e.currentTarget.value as Stage)}>
+                        <!-- Not `disabled` while busy: an arrow key changes a closed select at once on Windows and
+                             Linux, and disabling it would throw keyboard focus out. A change while busy is undone. -->
+                        <select class="stage-pick" aria-label={`Stage of ${row.company}`} value={row.stage} aria-disabled={busy}
+                                onchange={(e) => { if (busy) { e.currentTarget.value = row.stage ?? 'in_progress'; return; } void setStage([row.job_id], e.currentTarget.value as Stage); }}>
                           {#each STAGES as stage}<option value={stage}>{STAGE_LABEL[stage]}</option>{/each}
                         </select>
                       </span>

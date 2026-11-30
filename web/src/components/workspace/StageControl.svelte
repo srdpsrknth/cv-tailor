@@ -33,7 +33,10 @@
 
 <label class="stage field-inline" for="ws-stage">
   <Mark shape={mark.shape} tone={mark.tone} />Stage
-  <select id="ws-stage" value={stage} disabled={saving} onchange={(e) => void change(e.currentTarget.value as Stage)}>
+  <!-- Never `disabled` while saving: on Windows and Linux an arrow key changes a closed select at once,
+       and disabling it then would throw keyboard focus out of the picker. A change mid-save is undone. -->
+  <select id="ws-stage" value={stage} aria-disabled={saving}
+          onchange={(e) => { if (saving) { e.currentTarget.value = stage; return; } void change(e.currentTarget.value as Stage); }}>
     {#each STAGES as s}<option value={s}>{STAGE_LABEL[s]}</option>{/each}
   </select>
 </label>
