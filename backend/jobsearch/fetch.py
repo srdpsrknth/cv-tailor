@@ -390,6 +390,14 @@ class BoardContext:
     cache_hits: int = 0
     started: bool = False
     _counted_first: bool = field(default=False, repr=False)
+    _pending: list = field(default_factory=list, repr=False)
+
+    def commit_cache(self) -> None:
+        """Store this board's fetched bodies. Called only after the adapter
+        succeeded, so a malformed feed is never served from the cache."""
+        for key, body in self._pending:
+            self.fetcher.cache.put(key, body, self.cache_policy, self.source_id)
+        self._pending.clear()
 
     def _mark_started(self) -> None:
         if not self._counted_first:
@@ -432,7 +440,7 @@ class BoardContext:
             self._mark_started()
             response = fetcher._send(url, headers)
             if response.status == 200:
-                fetcher.cache.put(key, response.body, self.cache_policy, self.source_id)
+                self._pending.append((key, response.body))
                 return response
             if response.status in (429, 503):
                 now = fetcher.clock.wall()

@@ -159,3 +159,32 @@ def test_r1_one_override_cannot_import_multiple_boards(job_store, monkeypatch):
     monkeypatch.setattr("services.job_search.search_jobs", fake)
     assert run_cli(job_store, "search", "--ats", "lever:board\npersonio:second-board") != 0
     fake.assert_not_called()
+
+
+def test_r6_r21_cli_search_prints_results_funnel_and_board_states(job_store, capsys, monkeypatch):
+    """End to end through the real service, with recorded payloads only (R25)."""
+    from jobsearch_support import lever_entry, lever_posting, transport_for
+
+    assert run_cli(job_store, "sources", "add", "lever", "sample-board") == 0
+    assert run_cli(job_store, "sources", "add", "lever", "broken-board") == 0
+    capsys.readouterr()
+    transport = transport_for({
+        lever_entry(): [lever_posting("1", "Data Analyst", description="Advanced SQL."),
+                        lever_posting("2", "Office Manager", description="Office.")],
+        lever_entry("broken-board"): "not json",
+    })
+    monkeypatch.setattr("jobsearch.fetch.CappedUrlLibTransport", lambda **_: transport)
+
+    assert main(["--store", str(job_store), "--profile-id", "sample", "jobs", "search",
+                 "--keywords", "analyst"]) == 0
+    captured = capsys.readouterr()
+    assert "1. Data Analyst" in captured.out and "Office Manager" not in captured.out
+    assert "+ skills: Advanced SQL" in captured.out
+    assert "Hidden: 1 query mismatch." in captured.out
+    assert "lever:broken-board failed" in captured.err
+
+    assert run_cli(job_store, "search", "--keywords", "analyst") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [board["state"] for board in payload["boards"]] == ["cached", "failed"]
+    assert payload["funnel"]["exclusions"]["query_mismatch"] == 1
+    assert len(transport.calls) == 3  # the second run reused the cached good board
