@@ -2,7 +2,8 @@
 
 A generation run records its calls in ``source/generation_result.json``. Two other paid
 actions belong to an application but write no manifest: the AI wording draft for one
-suggested addition, and a portal-answers draft. Each of those appends one JSON line to
+suggested addition, a portal-answers draft, and a cover letter drafted on its own after a
+run kept only the CV (``services.cover_letter_draft``). Each of those appends one JSON line to
 ``source/paid_calls.jsonl`` in that application, so the month's spend can count every
 paid call. Lines are only ever appended; nothing here rewrites or removes one.
 
@@ -27,6 +28,7 @@ LOG_NAME = "paid_calls.jsonl"
 KINDS = {
     "claim_draft": "AI wording draft for a suggested addition",
     "answers_draft": "Portal answers draft",
+    "cover_letter_draft": "Cover letter drafted after the run kept only the CV",
 }
 #: A log larger than this is not read (a damaged or foreign file); its spend is not counted.
 MAX_LOG_BYTES = 5_000_000

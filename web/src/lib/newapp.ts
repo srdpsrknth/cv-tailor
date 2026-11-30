@@ -48,6 +48,8 @@ export interface RunState {
   message: string;
   cvPages: number | null;
   letterPages: number | null;
+  /** Set when the run kept the CV because the cover letter failed its checks. */
+  letterError: string | null;
 }
 
 /** Stages that only appear when needed; they are listed once they have been entered. */
@@ -85,6 +87,7 @@ export function initialRun(vocabulary: ReadonlyArray<readonly [string, string]> 
     message: '',
     cvPages: null,
     letterPages: null,
+    letterError: null,
   };
 }
 
@@ -156,6 +159,7 @@ function applyEvent(prev: RunState, event: RunEvent): RunState {
           ...state, phase: 'done', stages, endedMs: at, jobId: str(data.job_id) || state.jobId,
           cacheHit: typeof data.cache_hit === 'boolean' ? data.cache_hit : state.cacheHit,
           cvPages: num(data.cv_page_count), letterPages: num(data.cover_letter_page_count), message: str(data.message),
+          letterError: str(data.cover_letter_error) || null,
         },
         event,
       );
@@ -230,7 +234,7 @@ export function announce(state: RunState): string {
       if (!row) return 'Draft running.';
       return row.attempt && row.max && row.max > 1 ? `${row.label}, attempt ${row.attempt} of ${row.max}.` : `${row.label}.`;
     }
-    case 'done': return `Draft ready.${state.spendUsd !== null ? ` Spent ${money(state.spendUsd)}.` : ''}`;
+    case 'done': return `${state.letterError ? 'CV ready; the cover letter could not be drafted.' : 'Draft ready.'}${state.spendUsd !== null ? ` Spent ${money(state.spendUsd)}.` : ''}`;
     case 'capped': return 'Run stopped: the cost cap was reached.';
     case 'failed': return 'Run failed. Nothing was added to the library.';
     case 'cancelled': return `Run cancelled.${state.spendUsd !== null ? ` Spent ${money(state.spendUsd)}.` : ''}`;

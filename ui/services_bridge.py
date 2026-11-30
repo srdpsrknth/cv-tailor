@@ -719,6 +719,20 @@ def draft_claim(config, profile_id, job_id, number, notes):
     )
 
 
+def estimate_cover_letter(config, profile_id, job_id) -> dict:
+    """Free: what drafting the missing letter of a CV-only application would cost."""
+    from services.cover_letter_draft import estimate_letter
+
+    return estimate_letter(config, profile_id, job_id)
+
+
+def draft_cover_letter(config, profile_id, job_id) -> dict:
+    """**Paid**: draft, check and save the missing letter of a CV-only application."""
+    from services.cover_letter_draft import draft_letter
+
+    return draft_letter(config, profile_id, job_id)
+
+
 def _application_source(config, profile_id, job_id) -> Path:
     from services.application_review import application_folder
 

@@ -71,7 +71,8 @@ export class WorkspaceStore {
 
   /** An answers-only application has no CV or letter to re-render (WP9), so it has no edit session. */
   get canRerender(): boolean {
-    return !!this.detail && this.detail.status !== 'Answers only';
+    // A CV-only application is re-rendered once its letter exists (services.cover_letter_draft).
+    return !!this.detail && this.detail.status !== 'Answers only' && this.detail.status !== 'CV only';
   }
 
   async load(): Promise<void> {

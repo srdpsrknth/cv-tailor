@@ -179,6 +179,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--render", action="store_true",
         help="Also re-render each application into a temporary folder and report page counts.")
 
+    # --- letter: the missing cover letter of a CV-only application -------------------
+    letter = subparsers.add_parser(
+        "letter", help="Draft the missing cover letter of a CV-only application (paid)."
+    )
+    letter_sub = letter.add_subparsers(dest="letter_action", metavar="<action>")
+    letter_draft = letter_sub.add_parser(
+        "draft",
+        help="Draft, check and save the cover letter a run could not produce. Paid.",
+        description="When a run's cover letter fails its checks, the run keeps the valid CV and "
+                    "saves the application without a letter. This drafts the letter from the "
+                    "saved posting and profile snapshot and saves it beside the CV.",
+    )
+    letter_draft.add_argument("job_id", help="The application's job id (its folder name).")
+    letter_draft.add_argument("--yes", action="store_true", help="Confirm the paid call without prompting.")
+
     # --- jobs (Phase 4) ---------------------------------------------------------------
     jobs =subparsers.add_parser(
         "jobs", help="Discover and rank postings. Free: no API key, no LLM call."
@@ -231,6 +246,9 @@ def _dispatch(args, console: Console, config) -> int:
     if command == "applications":
         from cli.commands import applications
         return applications.run(args, console, config)
+    if command == "letter":
+        from cli.commands import letter
+        return letter.run(args, console, config)
     if command == "jobs":
         from cli.commands import jobs
         return jobs.run(args, console, config)

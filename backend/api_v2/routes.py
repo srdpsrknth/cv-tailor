@@ -374,6 +374,34 @@ def draft_cv(body: s.DraftCvRequest, app: Application = Depends(application)):
     return _start(who, config, inputs["job_description"], kwargs, body.balance_cv_pages, seed)
 
 
+# --- the cover letter of a CV-only application ----------------------------------------------
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/cover-letter/estimate",
+             response_model=s.CoverLetterEstimate, responses=_ERRORS)
+def cover_letter_estimate(app: Application = Depends(application)):
+    """What drafting this application's missing cover letter would cost. Free.
+
+    Only for an application whose run kept the CV when the letter failed its checks.
+    """
+    with translate():
+        return bridge.estimate_cover_letter(app.config, app.profile_id, app.job_id)
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/cover-letter", response_model=s.CoverLetterDraftOut,
+             responses={**_ERRORS, **_PAID})
+def draft_cover_letter(body: s.CoverLetterDraftRequest, app: Application = Depends(application)):
+    """**Paid.** Draft the missing cover letter from the saved posting and profile snapshot.
+
+    Checks it as a run does (up to three calls), renders it as one page beside the CV and
+    saves it. The CV is never changed. Each call is recorded as paid even if the letter
+    still fails. Needs ``confirm_paid: true``.
+    """
+    require_paid(body.confirm_paid)
+    with translate():
+        return bridge.draft_cover_letter(app.config, app.profile_id, app.job_id)
+
+
 @router.get("/profiles/{profile_id}/runs", response_model=List[s.RunStatus], responses=_ERRORS)
 def list_runs(who: Candidate = Depends(candidate)):
     """This process's runs for the profile, newest first (events omitted)."""

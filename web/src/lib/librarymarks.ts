@@ -17,6 +17,7 @@ export function statusMark(status: string): MarkSpec {
     case 'Generated': return { shape: 'circle', tone: 'signal' };
     case 'Failed': return { shape: 'square', tone: 'bad' };
     case 'Answers only': return { shape: 'ring', tone: 'ink' };
+    case 'CV only': return { shape: 'triangle', tone: 'warn' };
     default: return { shape: 'dash', tone: 'muted' };
   }
 }

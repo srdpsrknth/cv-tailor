@@ -68,8 +68,11 @@ class TailorResponse(BaseModel):
     cv_path: str
     cv_upload_docx_path: Optional[str] = None
     cv_upload_text_path: Optional[str] = None
-    cover_letter_path: str
+    #: None when the CV validated but the letter did not; see ``cover_letter_error``.
+    cover_letter_path: Optional[str] = None
     cl_pdf_path: Optional[str] = None
+    #: Why the run has no cover letter. The CV was kept and the letter can be drafted later.
+    cover_letter_error: Optional[str] = None
     cv_page_count: Optional[int] = None
     cover_letter_page_count: Optional[int] = None
     source_path: Optional[str] = None

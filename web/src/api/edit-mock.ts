@@ -101,6 +101,18 @@ export function createEditMock(options: EditMockOptions, wait: () => Promise<voi
       if (body.confirm_paid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid run first.');
       return { run_id: 'b'.repeat(32), profile_id: p, events_url: '', cancel_url: '' };
     },
+    async coverLetterEstimate() {
+      await wait();
+      return {
+        provider: 'openrouter', model: 'mock/model', priced: true, calls: { min: 1, max: 3 },
+        cost_usd: { low: 0.002, high: 0.012 }, label: 'Estimated $0.0020–$0.0120 for the cover letter.', prices: {},
+      };
+    },
+    async draftCoverLetter(_p: string, j: string, body) {
+      await wait();
+      if (body.confirm_paid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid draft first.');
+      return { job_id: j, cover_letter_page_count: 1, cover_letter_words: 300, files: [], cost_usd: 0.004, calls: 1 };
+    },
     async startRun(_p: string, body) {
       await wait();
       if (body.confirm_paid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid run first.');

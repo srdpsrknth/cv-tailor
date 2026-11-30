@@ -28,7 +28,7 @@ from services.prompts import cv_body_words, layout_budget, layout_retry_instruct
 # a re-export on the `services.generation` facade would not intercept the call, because
 # the facade is an alias rather than a lookup path.
 from services import validation
-from services.generation_progress import ProgressReporter
+from services.generation_progress import GenerationCancelled, ProgressReporter
 from services.validation import ProfileRules
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,14 @@ _EXEMPTION = re.compile(
     r"(?:existing|unrestricted|automatic|full) (?:local )?(?:work rights|right to work|work authori[sz]ation))\b",
     re.I,
 )
+
+
+class CoverLetterFailed(Exception):
+    """The CV validated but the letter did not; ``cv`` and ``explanation`` are kept."""
+
+    def __init__(self, cv: TailoredCV, explanation, error: Exception):
+        super().__init__(f"{type(error).__name__}: {error}")
+        self.cv, self.explanation, self.error = cv, explanation, error
 
 
 @dataclass
@@ -192,21 +200,10 @@ class DocumentGenerator:
     ):
         """Re-admit a **stored** CV and cover letter through the same gate.
 
-        Phase 3 item 5 serves an identical generation from the cache instead of
-        paying for it twice. The one thing that must not happen is a stored document
-        reaching the renderer without being validated again: the cache is a file on
-        disk that a person can edit, truncate or hand-craft, so "it was validated
-        when it was stored" is a claim about the past, not about these bytes.
-
-        Re-validating is free -- no API call -- so a cache hit runs exactly the same
-        gate a fresh generation runs, through exactly the same method. A stored
-        document that no longer validates (because the profile changed, or the file
-        was edited) raises here, and the caller turns that into a miss and generates
-        the document instead.
-
-        The question this answers honestly: a cache entry that *fails* the gate
-        cannot be served. It is not deleted -- the read path never writes -- and the
-        next identical request re-generates, overwriting the entry.
+        The cache is a file a person can edit, so a stored document is validated again
+        (free, no API call) by exactly the method a fresh generation uses. One that no
+        longer validates raises here; the caller treats that as a miss and generates
+        anew. The entry is never deleted -- the read path never writes.
         """
         cv = self._build_model(
             {"cv": cv_data}, "cv", work_country, company_name, role_title
@@ -352,21 +349,20 @@ class DocumentGenerator:
         company_name: Optional[str] = None,
         role_title: Optional[str] = None,
     ):
-        """Draft the CV, then generate the letter. Returns (cv, cl, explanation).
+        """Draft the CV (one call), then the letter. Returns (cv, cl, explanation).
 
-        The CV is produced by **one** call. Until Phase 3 increment 2 the draft was
-        followed by a second, whole-CV editorial pass; its requirements now ship inside
-        the draft prompt (:data:`EDITORIAL_REQUIREMENTS`), which removes a call and
-        ~25% of input tokens without lowering the bar -- the returned draft is still the
-        only document that reaches validation, and the ``tailoring_explanation`` now
-        comes from the draft response rather than the review's.
+        The letter is drafted only once the CV has passed validation. If the letter then
+        fails, :class:`CoverLetterFailed` carries the valid CV so the run can keep it.
         """
         self._status("Drafting CV...")
         cv, data = self.generate(cv_prompt, "cv", work_country, company_name, role_title)
         explanation = extract_explanation(data)
-
-        # Generate the letter only once the CV's wording has passed validation.
-        cl, _ = self.generate(cl_prompt, "cover_letter", work_country, company_name, role_title)
+        try:
+            cl, _ = self.generate(cl_prompt, "cover_letter", work_country, company_name, role_title)
+        except GenerationCancelled:
+            raise
+        except Exception as error:  # noqa: BLE001 -- any letter failure keeps the valid CV
+            raise CoverLetterFailed(cv, explanation, error) from error
         return cv, cl, explanation
 
     def shorten_cv(

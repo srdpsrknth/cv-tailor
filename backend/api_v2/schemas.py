@@ -170,6 +170,32 @@ class DraftCvRequest(DraftCvEstimateRequest):
     )
 
 
+class CoverLetterEstimate(_Open):
+    provider: str
+    model: str
+    priced: bool
+    calls: Dict[str, int]
+    cost_usd: Dict[str, float]
+    label: str
+    prices: Dict[str, Any] = Field(default_factory=dict)
+
+
+class CoverLetterDraftRequest(BaseModel):
+    confirm_paid: StrictBool = Field(
+        default=False,
+        description="Must be true: drafting the letter makes paid provider calls. Without it nothing runs.",
+    )
+
+
+class CoverLetterDraftOut(BaseModel):
+    job_id: str
+    cover_letter_page_count: int
+    cover_letter_words: int
+    files: List[str]
+    cost_usd: float
+    calls: int
+
+
 class Estimate(_Open):
     ok: bool
     label: str

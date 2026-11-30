@@ -733,12 +733,14 @@ def test_home_country_cover_letter_rejects_visa_or_sponsorship_wording(
     offline_service([draft] + [json.dumps(bad_letter)] * 3)
     stub_renderers([2])
 
-    with pytest.raises(ValueError, match='home country'):
-        service.tailor_documents(
-            analyst_session.job_description_text, analyst_profile,
-            company_name='Nordwind Analytics GmbH', role_title='Analytical Engineer',
-            work_country='Germany',
-        )
+    # The letter is still rejected; since 2026-11-30 the run keeps the valid CV without it.
+    result = service.tailor_documents(
+        analyst_session.job_description_text, analyst_profile,
+        company_name='Nordwind Analytics GmbH', role_title='Analytical Engineer',
+        work_country='Germany',
+    )
+    assert result.cover_letter_path is None
+    assert 'home country' in result.cover_letter_error
 
 
 # --- retry handling ------------------------------------------------------------------

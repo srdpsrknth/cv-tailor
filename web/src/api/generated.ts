@@ -256,6 +256,31 @@ export interface CountryOption {
   source: string;
 }
 
+export interface CoverLetterDraftOut {
+  job_id: string;
+  cover_letter_page_count: number;
+  cover_letter_words: number;
+  files: string[];
+  cost_usd: number;
+  calls: number;
+}
+
+export interface CoverLetterDraftRequest {
+  /** Must be true: drafting the letter makes paid provider calls. Without it nothing runs. */
+  confirm_paid?: boolean;
+}
+
+export interface CoverLetterEstimate {
+  provider: string;
+  model: string;
+  priced: boolean;
+  calls: Record<string, number>;
+  cost_usd: Record<string, number>;
+  label: string;
+  prices?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 export interface CuratedModelOut {
   id: string;
   tier: string;
@@ -1122,6 +1147,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo";
     request: ClaimUndoRequest;
     response: ClaimUndo;
+  };
+  "draft_cover_letter": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/cover-letter";
+    request: CoverLetterDraftRequest;
+    response: CoverLetterDraftOut;
+  };
+  "cover_letter_estimate": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/cover-letter/estimate";
+    request: never;
+    response: CoverLetterEstimate;
   };
   "draft_cv": {
     method: "POST";

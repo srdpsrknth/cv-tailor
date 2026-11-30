@@ -67,6 +67,17 @@ describe('run state machine', () => {
     expect(s.spendLabel).toBe('$0.0123 reported');
   });
 
+  it('finishes with the CV only when the letter failed, and says so', () => {
+    seq = 0;
+    const s = play([
+      ...begin,
+      ...events(stage('reading_posting', 0), ev('done', 30, { data: { job_id: 'job_cv', cv_page_count: 2, cover_letter_page_count: null, cover_letter_error: 'ValueError: Could not produce a valid cover_letter document after three attempts' } })),
+    ]);
+    expect(s).toMatchObject({ phase: 'done', jobId: 'job_cv', cvPages: 2, letterPages: null });
+    expect(s.letterError).toContain('after three attempts');
+    expect(announce(s)).toMatch(/^CV ready; the cover letter could not be drafted\./);
+  });
+
   it('finishes: done, with page counts, skipped stages and the elapsed time frozen at the last event', () => {
     seq = 0;
     const s = play([

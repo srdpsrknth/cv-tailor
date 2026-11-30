@@ -81,6 +81,8 @@ def validate_content(data: dict, profile, rules=None) -> List[str]:
         return ["content.json has no 'cv' document"]
     except ValueError as error:
         return [f"CV does not match the current schema: {error}"]
+    if "cover_letter" in data and data["cover_letter"] is None:
+        return ['This application has no cover letter yet: its run kept the CV when the letter failed its checks. Draft the letter first (the Letter tab, or `cvtailor letter draft <job_id>`).']
     try:
         cl = TailoredCoverLetter.model_validate(data["cover_letter"])
     except KeyError:

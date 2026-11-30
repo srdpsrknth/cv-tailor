@@ -115,6 +115,8 @@ def parse_documents(data: dict):
     """
     from models.tailored_output import TailoredCV, TailoredCoverLetter
 
+    if "cover_letter" in data and data["cover_letter"] is None and data.get("cv"):
+        raise ValueError('This application has no cover letter yet: its run kept the CV when the letter failed its checks. Draft the letter first (the Letter tab, or `cvtailor letter draft <job_id>`).')
     return TailoredCV.model_validate(data["cv"]), TailoredCoverLetter.model_validate(data["cover_letter"])
 
 
@@ -274,6 +276,8 @@ def _load_base(config, profile_id, job_id, base_revision):
     warnings: list[str] = []
     content = read_json(base, "content.json", warnings)
     snapshot = read_json(base, "profile_snapshot.json", warnings)
+    if content.get("cv") and "cover_letter" in content and content["cover_letter"] is None:
+        raise ValueError('This application has no cover letter yet: its run kept the CV when the letter failed its checks. Draft the letter first (the Letter tab, or `cvtailor letter draft <job_id>`).')
     if warnings or not content.get("cv") or not content.get("cover_letter") or not snapshot:
         raise ValueError("Re-rendering requires saved CV and cover letter text and a profile snapshot.")
     return folder, root, content, snapshot

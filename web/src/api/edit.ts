@@ -5,6 +5,8 @@
  * Nothing here holds a limit or a price: both arrive in the responses.
  */
 import type {
+  CoverLetterDraftOut,
+  CoverLetterEstimate,
   DraftCvRequest,
   Estimate,
   GenerationInput,
@@ -59,6 +61,10 @@ export interface EditApi {
    * application that carries its answers. `body.confirm_paid` must come from an explicit confirm.
    */
   draftCv(profileId: string, jobId: string, body: DraftCvRequest): Promise<RunStarted>;
+  /** Free: what drafting the missing letter of a "CV only" application would cost. */
+  coverLetterEstimate(profileId: string, jobId: string): Promise<CoverLetterEstimate>;
+  /** **Paid.** Draft, check and save the missing letter. `confirm_paid` must come from an explicit confirm. */
+  draftCoverLetter(profileId: string, jobId: string, body: { confirm_paid: boolean }): Promise<CoverLetterDraftOut>;
 }
 
 type Request = <T>(method: string, path: string, body?: unknown) => Promise<T>;
@@ -92,6 +98,10 @@ export function createEditEndpoints(request: Request, base: string) {
       request<Estimate>('POST', `${app(profileId, jobId)}/draft-cv/estimate`, { model }),
     draftCv: (profileId: string, jobId: string, body: DraftCvRequest) =>
       request<RunStarted>('POST', `${app(profileId, jobId)}/draft-cv`, body),
+    coverLetterEstimate: (profileId: string, jobId: string) =>
+      request<CoverLetterEstimate>('POST', `${app(profileId, jobId)}/cover-letter/estimate`),
+    draftCoverLetter: (profileId: string, jobId: string, body: { confirm_paid: boolean }) =>
+      request<CoverLetterDraftOut>('POST', `${app(profileId, jobId)}/cover-letter`, body),
     undoClaimRequest: (profileId: string, jobId: string, number: number, backup: string, force: boolean) =>
       request<ClaimUndo>('POST', `${app(profileId, jobId)}/claims/${number}/undo`, { backup, force }),
   };

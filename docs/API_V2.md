@@ -114,6 +114,8 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | GET | `{a}/artifacts/{name}` | `read_artifact` | Whitelisted; `?inline=true` for a PDF |
 | GET | `{a}/posting` | `saved_posting` | |
 | PUT | `{a}/posting/provenance` | `save_posting_provenance` | The URL must be `http(s)` and dates ISO (400 otherwise); returns what was stored |
+| POST | `{a}/cover-letter/estimate` | `estimate_cover_letter` | Free. What drafting the missing letter of a CV-only application would cost |
+| POST | `{a}/cover-letter` | `draft_cover_letter` | **Paid**. Drafts, checks and saves the missing letter beside the CV; the CV is unchanged |
 | POST | `{a}/draft-cv/estimate` | `answers_only_seed`, `estimate_generation` | Free. What a first CV for an answers-only application would cost, from its saved posting (WP12) |
 | POST | `{a}/draft-cv` | `answers_only_seed`, `run_generation_with_progress` | **Paid**; 202. Drafts a CV and cover letter for an answers-only application into a **new**, linked application. 400 if the application is not answers-only or already has a linked CV; 409 `answer_conflict` if its answer history needs recovery (WP12) |
 | POST | `{a}/upload-cv` | `export_upload_cv` | Returns file names |
@@ -190,6 +192,13 @@ Each `jobs/search` result carries `handoff`: `job_description`, `company`, `role
 - `portal_questions`: the portal's questions as a list of strings. New application splits the pasted text with `/answers/split-questions`. At most the answer sheet's question limit; a 400 otherwise.
 
 Both are validated **before** the run starts. A bad value is a 400, and no run starts. They are written by an `ApplicationStore` creation hook (`services/application_seed.py`) the moment the run creates its application folder: `source/posting_provenance.json` and the first revision of `source/portal_answers/`. A run that fails or is cancelled after that point keeps them. A cancel before the first paid call leaves no folder, so there is nothing to keep them in; the text is still in the form. Neither field reaches the model, the cache key or the profile. A seed never writes over an existing answer history.
+
+### The cover letter of a CV-only application (2026-11-30)
+
+A run drafts the letter only once the CV has validated. If the letter then fails its checks three times, the run keeps the CV, renders it and finishes with `done`: `cover_letter_path` and `cl_pdf_path` are null, and `cover_letter_error` (in the `done` event's `data` and in the manifest) says why. The saved `content.json` has `"cover_letter": null`, the application's `status` is `CV only`, and the run is not stored in the generation cache. Re-rendering is refused until the letter exists.
+
+- `POST {a}/cover-letter/estimate` is free: the range for one to three letter calls (`services.cover_letter_draft.estimate_letter`).
+- `POST {a}/cover-letter` is **paid** (`confirm_paid: true`, else 428). It drafts the letter from the saved posting, company, role, country and profile snapshot, checks it like a run, renders it, and saves it only if it is one page. It returns the page and word counts, file names, cost and number of calls. Each call is appended to `source/paid_calls.jsonl` as `cover_letter_draft`, even if the letter still fails (400, nothing saved). An application that already has a letter gets 400.
 
 ### A first CV for an answers-only application (WP12)
 

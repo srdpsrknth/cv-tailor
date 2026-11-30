@@ -721,6 +721,22 @@ If generation fails before documents exist, raw responses and a failed-run recor
 when the store is writable, and the run's screen says what was spent and kept. Review that
 attempt before paying for another draft.
 
+**If only the cover letter fails.** The letter is drafted after the CV has passed its checks.
+If the letter then fails its checks three times, the run still finishes: it keeps the valid
+CV, renders it, and saves the application without a letter. The run screen says so and why,
+and the Library shows the application as **CV only**. Open it and go to the **Letter** tab:
+**Draft cover letter (paid, about $X)** drafts the letter on its own from the saved posting
+and the profile the CV was made from, checks it, and saves it as one page beside the CV. The
+CV is not changed. If the letter fails again, nothing is saved, but the calls are counted in
+the month's spend. From the command line:
+
+```bash
+python cvtailor.py --profile-id sample-analyst letter draft <job_id>
+```
+
+It shows the estimate and asks before the paid call (`--yes` skips the question). Editing and
+re-rendering a CV-only application become available once it has a letter.
+
 ### The legacy Streamlit UI (one release)
 
 The old Streamlit interface stays available for one release as a fallback:

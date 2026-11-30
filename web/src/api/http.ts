@@ -145,6 +145,8 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     runStatus: edit.runStatus,
     draftCvEstimate: edit.draftCvEstimate,
     draftCv: edit.draftCv,
+    coverLetterEstimate: edit.coverLetterEstimate,
+    draftCoverLetter: edit.draftCoverLetter,
     ...newAppHttp(request),
     ...answersHttp(request),
     ...createProfileSettingsHttp(request), // WP10

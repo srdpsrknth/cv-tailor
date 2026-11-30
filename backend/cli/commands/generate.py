@@ -182,9 +182,17 @@ def run(args, console: Console, config) -> int:
     console.out(
         f"  CV:            {human_pages(result.cv_page_count)}  {result.cv_path}"
     )
-    console.out(
-        f"  Cover letter:  {human_pages(result.cover_letter_page_count)}  {result.cover_letter_path}"
-    )
+    if result.cover_letter_path:
+        console.out(
+            f"  Cover letter:  {human_pages(result.cover_letter_page_count)}  {result.cover_letter_path}"
+        )
+    else:
+        console.out("  Cover letter:  none. It could not be drafted; the CV was kept.")
+        console.out(f"                 {result.cover_letter_error}")
+        console.out(
+            "                 Draft one later: "
+            f"cvtailor --profile-id <id> letter draft {result.job_id}"
+        )
     if result.cl_pdf_path:
         console.out(f"  Cover PDF:     {result.cl_pdf_path}")
     console.out(f"  Editable copy: {result.source_path}")

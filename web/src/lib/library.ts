@@ -8,7 +8,7 @@ export interface LibraryRow {
   country: string;
   created_at: string;
   date_source: string;
-  /** Today's computed status: Generated, Failed, Answers only, Legacy / incomplete. */
+  /** Today's computed status: Generated, CV only (the letter failed), Failed, Answers only, Legacy / incomplete. */
   status: string;
   cv_pages: number | null;
   cv_page_limit: number | null;

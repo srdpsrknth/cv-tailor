@@ -499,6 +499,9 @@ def _application_summary(folder, content, manifest):
     status = {"failed": "Failed", "success": "Generated", "answers_only": "Answers only"}.get(
         text(manifest.get("status")), "Legacy / incomplete"
     )
+    # A run that kept a valid CV when its letter failed (services.cover_letter_draft).
+    if status == "Generated" and isinstance(content.get("cv"), dict) and not content.get("cover_letter"):
+        status = "CV only"
     return {
         "job_id": folder.name,
         "title": title or folder.name.replace("_", " "),

@@ -47,6 +47,7 @@ from services.generation_progress import (
     ProgressReporter,
     bound as bound_progress,
 )
+from services.pipeline import CoverLetterFailed
 from services.pipeline_fingerprint import pipeline_fingerprint
 from services.llm_service import LLMService
 from services.profile_store import (
@@ -657,6 +658,9 @@ def tailor_documents(
             ),
         }
 
+    #: Set when the CV validated but the letter did not: the run keeps the CV and the
+    #: application is saved without a letter, which can be drafted later on its own.
+    letter_error: Optional[str] = None
     if entry is None:
         try:
             cv, cl, explanation = generator.generate_pair(
@@ -666,6 +670,10 @@ def tailor_documents(
                 company_name=company_name,
                 role_title=role_title,
             )
+        except CoverLetterFailed as failed_letter:
+            cv, cl, explanation = failed_letter.cv, None, failed_letter.explanation
+            letter_error = str(failed_letter)
+            logger.warning("Cover letter failed; keeping the valid CV: %s", letter_error)
         except Exception as error:
             # Validation/provider failures can happen before renderable content exists.
             # Preserve raw drafts and received replies without claiming a usable CV.
@@ -707,8 +715,8 @@ def tailor_documents(
             status_callback("Reusing a stored generation for this exact posting.")
 
     job_id = make_job_id(
-        company_name or cl.company_name,
-        role_title or cl.role_title,
+        company_name or (cl.company_name if cl else None) or "application",
+        role_title or (cl.role_title if cl else None) or "cv",
         slugify,
         profile_id=resolved_profile_id,
         timezone_name=config.timezone_name,
@@ -735,7 +743,7 @@ def tailor_documents(
     docx = create_docx_renderer(
         outputs_dir=str(applications.job_folder), timezone_name=config.timezone_name
     )
-    position = role_title or cl.role_title
+    position = role_title or (cl.role_title if cl else None)
     page_count = 0
     history = []
     layout_options = {"balance_cv_pages": True} if balance_cv_pages else {}
@@ -743,11 +751,11 @@ def tailor_documents(
     def save_content() -> None:
         applications.save_content(
             {
-                "company_name": cl.company_name,
+                "company_name": company_name or (cl.company_name if cl else None),
                 "role_title": position,
                 "work_country": work_country,
                 "cv": cv.model_dump(),
-                "cover_letter": cl.model_dump(),
+                "cover_letter": cl.model_dump() if cl else None,
             }
         )
 
@@ -784,17 +792,21 @@ def tailor_documents(
                 role_title,
                 explanation,
             )
-        progress.stage("rendering_cover_letter")
-        cl_path, cl_pdf_path = docx.render_cover_letter(
-            cl, profile, job_position=position
-        )
-        if not cl_pdf_path:
-            raise ValueError("Cover-letter PDF rendering failed.")
-        cl_pages = count_pdf_pages(Path(cl_pdf_path))
-        if cl_pages != 1:
-            raise ValueError(
-                f"Cover-letter PDF is {cl_pages} pages; expected one page."
+        cl_path = cl_pdf_path = cl_pages = None
+        if cl is not None:
+            progress.stage("rendering_cover_letter")
+            cl_path, cl_pdf_path = docx.render_cover_letter(
+                cl, profile, job_position=position
             )
+            if not cl_pdf_path:
+                raise ValueError("Cover-letter PDF rendering failed.")
+            cl_pages = count_pdf_pages(Path(cl_pdf_path))
+            if cl_pages != 1:
+                raise ValueError(
+                    f"Cover-letter PDF is {cl_pages} pages; expected one page."
+                )
+        else:
+            progress.stage("rendering_cover_letter", label="Skipped: there is no valid cover letter")
         from renderers.upload_cv import render_upload_cv
 
         progress.stage("rendering_autofill")
@@ -829,7 +841,9 @@ def tailor_documents(
     # documents are now what this run produced; keeping the original run's token
     # totals would charge this run for calls it did not make. The cost of the run
     # that originally paid for it is preserved as ``original_usage`` in the same file.
-    if entry is None:
+    # A run without a letter is not stored: the cache holds complete generations only,
+    # so the next identical request drafts both documents again.
+    if entry is None and cl is not None:
         _cache_write(
             cache,
             key,
@@ -841,7 +855,7 @@ def tailor_documents(
             config,
             calls=getattr(service, "call_records", None),
         )
-    else:
+    elif entry is not None:
         _cache_write(
             cache,
             key,
@@ -884,8 +898,9 @@ def tailor_documents(
         job_id=job_id,
         cv_path=str(cv_path),
         **upload_paths,
-        cover_letter_path=str(cl_path),
-        cl_pdf_path=str(cl_pdf_path),
+        cover_letter_path=str(cl_path) if cl_path else None,
+        cl_pdf_path=str(cl_pdf_path) if cl_pdf_path else None,
+        cover_letter_error=letter_error,
         token_usage=usage,
         cv_page_count=page_count,
         cover_letter_page_count=cl_pages,
@@ -905,6 +920,10 @@ def tailor_documents(
         message=(
             f"CV checked: {page_count} pages. Cover letter: {cl_pages} page, "
             f"{sum(len(p.split()) for p in cl.paragraphs)} words."
+            if cl is not None
+            else f"CV checked: {page_count} pages. The cover letter could not be drafted, so "
+            "this application has no cover letter yet. Draft one from the application's "
+            f"Letter tab (paid). Reason: {letter_error}"
         ),
     )
     applications.save_drafts(drafts)
@@ -944,6 +963,7 @@ def tailor_documents(
             "cost_source": result.cost_source,
             "cv_page_count": page_count,
             "cover_letter_page_count": cl_pages,
+            "cover_letter_error": letter_error,
             "cv_page_history": list(history),
             "message": result.message,
         },

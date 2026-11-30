@@ -94,6 +94,10 @@
   - **Not yet verified:** a real application end to end (needs a paid run, with the owner's approval) on macOS and Windows, and the Windows shortcut on a real Windows machine. CI checks the PowerShell scripts parse on Windows but does not run them.
   - **CI:** Tests passed on all three OSes, and the PowerShell scripts parse on the Windows job. Web UI failed only on Windows, in an existing answers test that typed before a pasted question was added. The test now waits for the paste to finish.
   - **After one release:** remove Streamlit (`ui/`, `--legacy-ui`, the legacy shortcut and the `streamlit` dependencies).
+- **Cover-letter fixes after a real run (2026-11-30, on `refactor/architecture-v2`).** A run for a real posting failed at the letter: the tense check rejected a true sentence about the candidate's ongoing MS, because an ended role's employer name shares the institute's words.
+  - **Tense check (303b55c):** words of an ended employer's name that also name a current role or ongoing studies no longer count; words unique to it are still caught.
+  - **CV-only fallback:** when the letter fails its checks three times after a valid CV, the run keeps and renders the CV, saves the application as **CV only** (`cover_letter: null`, `cover_letter_error` in the manifest) and does not cache it. The Letter tab offers a paid letter-only draft (`POST {a}/cover-letter`, `cvtailor letter draft <job_id>`), from the saved posting and profile snapshot; its calls are recorded as `cover_letter_draft` in `paid_calls.jsonl`. Re-rendering and `applications check` say the letter is missing.
+  - **Not yet verified:** a real paid run in the GUI after both changes.
 
 ## Verification
 

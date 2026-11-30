@@ -19,7 +19,7 @@
 
   const title = $derived.by(() => {
     switch (run.phase) {
-      case 'done': return run.cacheHit ? `Stored draft ready for ${subject}` : `Draft ready for ${subject}`;
+      case 'done': return run.letterError ? `CV ready for ${subject}, without a cover letter` : run.cacheHit ? `Stored draft ready for ${subject}` : `Draft ready for ${subject}`;
       case 'capped': return 'Stopped at the cost cap';
       case 'failed': return 'The draft could not be finished';
       case 'cancelled': return 'Run cancelled';
@@ -85,6 +85,9 @@
   {#if run.phase === 'done'}
     <div class="na-end ok">
       <p>{doneLine} Review it before you send anything.</p>
+      {#if run.letterError}
+        <p data-letter-error><b>The cover letter could not be drafted</b>, so the valid CV was kept and saved without one. Draft the letter from the workspace's Letter tab (paid). Why: {run.letterError}</p>
+      {/if}
       <div class="acts">
         {#if run.jobId}<a class="btn primary" href={workspaceHref(run.jobId)}>Open workspace</a>{:else}<a class="btn primary" href="#library">Open library</a>{/if}
         <button class="btn quiet" onclick={() => store.startAnother()}>Start another</button>

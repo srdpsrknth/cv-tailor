@@ -483,3 +483,29 @@ def test_streamlit_keeps_the_valid_provenance_fields_when_one_is_bad(store):
     assert saved == {"source": "Example board", "posted_at": "2026-11-20"}
     with pytest.raises(ValueError):
         bridge.save_posting_provenance(Config.from_env(), PROFILE, JOB, {"url": "mailto:x@example.org"}, strict=True)
+
+
+# --- the cover letter of a CV-only application (2026-11-30) ----------------------------------
+
+
+def test_drafting_a_missing_letter_needs_confirmation(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bridge, "draft_cover_letter", lambda *a: calls.append(a) or {})
+    refused = client.post(app_url("/cover-letter"), json={}, headers=WRITE)
+    assert refused.status_code == 428 and code(refused) == "confirm_paid_required"
+    assert calls == []
+
+
+def test_drafting_a_missing_letter_forwards_to_the_service(client, monkeypatch):
+    payload = {"job_id": "x", "cover_letter_page_count": 1, "cover_letter_words": 300,
+               "files": ["a.docx", "a.pdf"], "cost_usd": 0.004, "calls": 1}
+    seen = []
+    monkeypatch.setattr(bridge, "draft_cover_letter", lambda config, profile, job: seen.append((profile, job)) or payload)
+    response = client.post(app_url("/cover-letter"), json={"confirm_paid": True}, headers=WRITE)
+    assert response.status_code == 200 and response.json() == payload
+    assert seen and seen[0][0] == PROFILE
+
+
+def test_an_application_with_a_letter_is_not_offered_another(client, no_provider):
+    estimate = client.post(app_url("/cover-letter/estimate"), json={}, headers=WRITE)
+    assert estimate.status_code == 400 and "already has a cover letter" in estimate.json()["detail"]["message"]

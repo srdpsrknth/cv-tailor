@@ -6,6 +6,7 @@
   import AnswersView from '../components/answers/AnswersView.svelte';
   import Bench from '../components/workspace/Bench.svelte';
   import DraftCv from '../components/workspace/DraftCv.svelte';
+  import DraftLetter from '../components/workspace/DraftLetter.svelte';
   import LetterSheet from '../components/workspace/LetterSheet.svelte';
   import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
@@ -52,6 +53,8 @@
   });
   // A legacy application saved for portal answers only: it has no CV yet (WP12).
   const answersOnly = $derived(detail?.status === 'Answers only');
+  /** The run kept the valid CV when its cover letter failed; the letter can be drafted on its own. */
+  const cvOnly = $derived(detail?.status === 'CV only');
   const source = $derived(detail ? postingSource(detail.posting_provenance) : null);
   const answersFrom = $derived(detail?.links?.answers_from?.job_id ?? null);
   const letter = $derived((detail?.content as { cover_letter?: { paragraphs?: string[] } } | undefined)?.cover_letter);
@@ -137,6 +140,7 @@
       <h1 id="screen-title" tabindex="-1">{title}</h1>
       {#if provenance && !answersOnly}<p class="sub">{provenance}</p>{/if}
       {#if answersOnly}<p class="sub">Saved for portal answers only. It has no CV or cover letter yet.</p>{/if}
+      {#if cvOnly}<p class="sub" data-cv-only>The CV is ready. The cover letter could not be drafted; <button class="linkbtn" onclick={() => { doc = 'letter'; void Promise.resolve().then(() => document.getElementById('doc-tab-letter')?.focus()); }}>draft it from the Letter tab</button>.</p>{/if}
       {#if source}<p class="sub ws-source" data-provenance>{source}</p>{/if}
       {#if answersFrom}<p class="sub">Portal answers copied from <a href={workspaceHref(answersFrom)}>the answers-only application for this posting</a>, which is kept as it was.</p>{/if}
     </div>
@@ -173,6 +177,8 @@
           <p>The cover letter is drafted together with the CV.</p>
           <p><button class="btn" onclick={() => { doc = 'cv'; void Promise.resolve().then(() => document.getElementById('doc-tab-cv')?.focus()); }}>Go to the CV tab</button></p>
         </div>
+      {:else if cvOnly}
+        <DraftLetter {store} shown={doc === 'letter'} />
       {:else if doc === 'letter'}
         <div class="single">
           <aside class="rules">
