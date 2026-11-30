@@ -122,6 +122,15 @@ function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>) {
       await wait();
       return { formats: ['PDF', 'Word', 'Text'], revisions: clone(revisions) };
     },
+    // The mock keeps no Revisions folder: an empty timeline makes the workspace use its in-session view.
+    async revisionTimeline() {
+      await wait();
+      return { folder: 'Revisions', revisions: [] };
+    },
+    async revisionContent() {
+      await wait();
+      throw new ApiError(404, 'revision_not_found', 'The mock keeps no revision content.');
+    },
     async draftClaim(_p: string, _j: string, _n: number, notes: string, confirmPaid: boolean) {
       await wait();
       if (confirmPaid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid draft first.');

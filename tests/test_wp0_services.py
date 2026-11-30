@@ -251,7 +251,10 @@ def test_revision_is_saved_beside_untouched_originals(application):
     after = _snapshot(folder)
     assert {k: v for k, v in after.items() if k in before} == before  # originals byte-identical
     created = {k for k in after if k not in before}
-    assert all(k.startswith(f"source/{render.REVISION_DIR}/{record['id']}/") for k in created)
+    # The revision itself, plus human-friendly copies of its documents in Revisions/.
+    assert all(k.startswith((f"source/{render.REVISION_DIR}/{record['id']}/", "Revisions/")) for k in created)
+    copies = {k for k in created if k.startswith("Revisions/")}
+    assert copies and all("_rev01_edited" in k for k in copies)
     assert record["base_source_id"] == source_id and record["source_id"] != source_id
     assert record["cv_pages"] in (1, 2) and record["artifacts"]
     assert bridge.render_revisions(config, PROFILE, JOB)[0]["id"] == record["id"]

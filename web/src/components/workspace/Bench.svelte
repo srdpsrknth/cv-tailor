@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { fitHeadline, fitNote } from '../../lib/sheetfit';
+  import { fitHeadline, fitNote, type Fit } from '../../lib/sheetfit';
   import { checks, freshness, tailoring } from '../../lib/reviewdata';
   import { tabKeys } from '../../lib/tabs';
   import type { WorkspaceStore } from '../../lib/workspace.svelte';
@@ -19,7 +19,9 @@
     type View,
     type Zone,
   } from '../../lib/zones';
+  import { idOfToken, optionLabel, pagesHeadline, pdfToken } from '../../lib/revisions';
   import LetterSheet from './LetterSheet.svelte';
+  import RevisionBanner from './RevisionBanner.svelte';
   import RenderBar from './RenderBar.svelte';
   import ReviewPanel from './ReviewPanel.svelte';
   import Versions from './Versions.svelte';
@@ -34,7 +36,8 @@
   let side = $state<Side>('additions');
   let show = $state<Show>('sheet');
   let userView = $state<'auto' | View>('auto');
-  let pdfVersion = $state('original');
+  /** The PDF version chosen while the server lists no revisions (an older server, or the mock). */
+  let legacyVersion = $state('original');
   let folioTotal = $state(1);
   let benchWidth = $state(0);
   let bench: HTMLElement;
@@ -63,7 +66,7 @@
         number: c.number,
         anchor: store.anchor(c.number),
         solid: c.phase === 'incv',
-        inserted: store.inserts.some((i) => i.claim === c.number),
+        inserted: store.inserts.some((i) => i.claim === c.number) && (!store.showingRevision || store.blocks.some((b) => b.kind === 'bullet' && b.claim === c.number)),
       })),
   );
 
@@ -80,6 +83,11 @@
     { id: 'profile', label: 'Profile changes' },
   ];
 
+  /** The server lists the revisions: the PDF follows the version the workspace shows (the newest by default). */
+  const listed = $derived(store.timeline.length > 0);
+  const pdfVersion = $derived(listed ? pdfToken(store.shownEntry) : legacyVersion);
+  /** The sheet keeps the original's type sizes for a revision, but the spare-line figures are the original's only. */
+  const sheetFit = $derived<Fit | null>(fit && store.showingRevision ? { ...fit, linesSpare: null, perPage: [] } : fit);
   const pdfSrc = $derived(
     pdfVersion === 'original'
       ? fit ? store.artifactUrl(fit.pdf, true) : null
@@ -94,10 +102,24 @@
 
   /** Preview a saved version in the PDF view; null is the original draft. */
   function previewVersion(id: string | null): void {
-    pdfVersion = id === null ? 'original' : `render:${id}`;
+    pickPdf(id === null ? 'original' : `render:${id}`);
     show = 'pdf';
   }
+  function pickPdf(token: string): void {
+    if (listed) store.select(idOfToken(token) ?? 'original');
+    else legacyVersion = token;
+  }
   const wordFiles = $derived((detail.artifacts ?? []).filter((a) => a.kind === 'docx'));
+  /** The Word files of the version on show, offered before the original draft's. */
+  const revisionWord = $derived.by(() => {
+    const r = store.shownEntry;
+    if (!r) return [] as { name: string; label: string; href: string }[];
+    if (r.kind === 'claim') return [{ name: 'cv.docx', label: 'CV Word', href: store.claimFileUrl(r.id, 'Word') }];
+    const names = store.edit.revisions.find((x) => x.id === r.id)?.artifacts ?? [];
+    return names.filter((n) => n.endsWith('.docx')).map((n) => ({
+      name: n, label: `${/cover_letter/i.test(n) ? 'Cover letter' : 'CV'} Word`, href: store.renderRevisionUrl(r.id, n),
+    }));
+  });
 
   // Pass/fail is announced only when it changes, not on load.
   let fitSpoken = $state('');
@@ -202,7 +224,15 @@
 
   <div class="out">
     <div class="readout">
-      {#if fit}
+      {#if store.showingRevision && store.shownEntry}
+        {@const rev = store.shownEntry}
+        {#if rev.pages != null}
+          <span class="big" class:over={fit?.limit != null && rev.pages > fit.limit} data-fit-headline>{pagesHeadline(rev.pages, fit?.limit ?? null)}</span>
+          <span class="note" data-fit-note>Revision {rev.number}. Spare lines are measured on the original draft only.</span>
+        {:else}
+          <span class="big" data-fit-headline>Not measured</span><span class="note" data-fit-note>Revision {rev.number} has no page count saved.</span>
+        {/if}
+      {:else if fit}
         <span class="big" class:over={fit.pass === false} data-fit-headline>{fitHeadline(fit)}</span>
         <span class="note" data-fit-note>{fitNote(fit)}</span>
       {:else}
@@ -224,12 +254,17 @@
             </select>
           </label>
           <span class="vh" id="view-help">Only layouts that fit this window are offered.</span>
-        {:else if show === 'pdf' && (store.revisions.length || store.edit.revisions.length)}
+        {:else if show === 'pdf' && (listed || store.revisions.length || store.edit.revisions.length)}
           <label class="field-inline">Version
-            <select bind:value={pdfVersion}>
-              <option value="original">Original draft</option>
-              {#each store.edit.revisions as r (r.id)}<option value={`render:${r.id}`}>{store.edit.versionLabel(r)}</option>{/each}
-              {#each store.revisions as r (r.id)}<option value={r.id}>Revision with S{r.claim}</option>{/each}
+            <select value={pdfVersion} onchange={(e) => pickPdf(e.currentTarget.value)} data-pdf-version>
+              {#if listed}
+                {#each store.timeline as r (r.id)}<option value={pdfToken(r)}>{optionLabel(store.timeline, r)}</option>{/each}
+                <option value="original">Original draft</option>
+              {:else}
+                <option value="original">Original draft</option>
+                {#each store.edit.revisions as r (r.id)}<option value={`render:${r.id}`}>{store.edit.versionLabel(r)}</option>{/each}
+                {#each store.revisions as r (r.id)}<option value={r.id}>Revision with S{r.claim}</option>{/each}
+              {/if}
             </select>
           </label>
         {/if}
@@ -237,16 +272,22 @@
     </div>
     <p class="vh" aria-live="polite">{fitSpoken}</p>
 
+    <RevisionBanner {store} />
+
     {#if store.canRerender}
       <RenderBar {store} onpreview={previewVersion} />
       <Versions {store} onpreview={previewVersion} />
     {/if}
 
     {#if show === 'sheet'}
-      <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Select a bullet to edit it. Fit figures are measured on the rendered PDF.</p>
+      {#if store.showingRevision}
+        <p class="note muted">The sheet shows the wording saved in this revision. Fit figures are measured on the rendered PDF.</p>
+      {:else}
+        <p class="note muted">The sheet shows the saved wording with each suggestion's place marked. Select a bullet to edit it. Fit figures are measured on the rendered PDF.</p>
+      {/if}
       <div class="pages" data-view={view} style={`--k:${k}`}>
-        <Sheet blocks={store.blocks} {fit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} edit={store.edit} />
-        {#if view === 'cvletter'}<LetterSheet content={detail.content} snapshot={detail.snapshot} {k} edit={store.edit} />{/if}
+        <Sheet blocks={store.blocks} fit={sheetFit} {marks} {k} maxPages={view === 'single' ? 99 : 2} bind:folioTotal onlaidout={queueLeaders} edit={store.showingRevision ? undefined : store.edit} />
+        {#if view === 'cvletter'}<LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} {k} edit={store.showingRevision ? undefined : store.edit} />{/if}
       </div>
     {:else if show === 'pdf'}
       {#if pdfSrc}
@@ -260,10 +301,19 @@
     {:else}
       <div class="word-view">
         <p>Browsers cannot show Word files. Download one to open it in Word or LibreOffice.</p>
+        {#if store.shownEntry}
+          <p class="muted small" data-word-revision><b>Revision {store.shownEntry.number}{store.shownEntry.id === store.timeline[0]?.id ? ' (latest)' : ''}</b></p>
+          <ul class="files" data-word-revision-files>
+            {#each revisionWord as f (f.name)}<li><a href={f.href} download={f.name}>{f.label}</a></li>{/each}
+          </ul>
+          {#if revisionWord.length === 0}<p class="muted">This revision has no Word file.</p>{/if}
+          <p class="muted small"><b>Original draft</b></p>
+        {/if}
         <ul class="files">
           {#each wordFiles as f (f.name)}<li><a href={store.artifactUrl(f.name)} download>{f.label}</a> <span class="num muted">{f.size_kb} KB</span></li>{/each}
         </ul>
         {#if wordFiles.length === 0}<p class="muted">No Word file is saved with this application.</p>{/if}
+        {#if store.timeline.length > 0}<p class="muted small">Every revision is also copied into the Revisions folder beside this application's documents.</p>{/if}
         <p class="muted small">Word pagination is checked with LibreOffice from Settings; Word and PDF page breaks can differ.</p>
       </div>
     {/if}

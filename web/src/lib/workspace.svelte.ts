@@ -1,10 +1,11 @@
-import type { AnswerSheet, ApplicationDetail, Claim } from '../api/generated';
+import type { AnswerSheet, ApplicationDetail, Claim, RevisionContent, RevisionEntry } from '../api/generated';
 import { ApiError } from '../api/http';
 import type { EditApi } from '../api/edit';
 import type { WorkspaceApi } from '../api/types';
 import { EditSession } from './edits.svelte';
 import { anchorFor, buildSheet, type Block, type RevisionInsert } from './cvsheet';
 import { readFit, type Fit } from './sheetfit';
+import { shownRevision, type VersionChoice } from './revisions';
 import {
   announcement,
   editsFor,
@@ -43,6 +44,13 @@ export class WorkspaceStore {
   revisions = $state<{ id: string; claim: number; pages: number | null }[]>([]);
   /** Wording approved into CV revisions in this session, drawn into the sheet. */
   inserts = $state<RevisionInsert[]>([]);
+  /** Every saved revision (claim and edit), newest first, as the server numbers them. */
+  timeline = $state<RevisionEntry[]>([]);
+  /** Which version the workspace shows: the newest revision until the person picks another or the original. */
+  choice = $state<VersionChoice>('auto');
+  /** Saved text of the revisions fetched so far, by id. */
+  revisionData = $state<Record<string, RevisionContent>>({});
+  revisionError = $state<string | null>(null);
   /** The polite announcement; `liveSeq` makes a repeated message speak again. */
   live = $state('');
   liveSeq = $state(0);
@@ -53,7 +61,8 @@ export class WorkspaceStore {
     readonly profileId: string,
     readonly jobId: string,
   ) {
-    this.edit = new EditSession(api, profileId, jobId, () => this.detail?.content, (message) => this.say(message));
+    this.edit = new EditSession(api, profileId, jobId, () => this.detail?.content, (message) => this.say(message),
+      () => { this.choice = 'auto'; void this.refreshTimeline(); });
   }
 
   /** Manual edits, re-rendering and saved versions (WP7). */
@@ -61,11 +70,31 @@ export class WorkspaceStore {
 
   fit: Fit | null = $derived(this.detail ? readFit(this.detail) : null);
 
+  /** The revision on show, or null for the original draft. */
+  shownEntry: RevisionEntry | null = $derived(shownRevision(this.timeline, this.choice));
+  /** The shown revision's saved text, once it has arrived. */
+  shownData: RevisionContent | null = $derived(this.shownEntry ? this.revisionData[this.shownEntry.id] ?? null : null);
+  /** A revision's text is on show. It is read-only: edits start from the original draft. */
+  showingRevision: boolean = $derived(this.shownData !== null);
+  /** The saved CV and letter the documents show: the shown revision's, else the original's. */
+  viewContent: unknown = $derived(this.shownData?.content ?? this.detail?.content);
+  viewSnapshot: unknown = $derived(this.shownData?.snapshot ?? this.detail?.snapshot);
+
   blocks: Block[] = $derived.by(() => {
     const detail = this.detail;
     if (!detail) return [];
     const pdf = this.fit?.pdf;
     const quality = (pdf ? (detail.document_quality as Record<string, { layout?: { section_order?: string[] } }>)?.[pdf] : undefined) ?? undefined;
+    // A revision's text already holds its approved wording and edits, so nothing is drawn over it.
+    const revised = this.shownData;
+    // Wording approved in this session stays highlighted where it appears in the revision.
+    if (revised) {
+      const sheet = buildSheet(revised.content, revised.snapshot, [], quality?.layout?.section_order, {});
+      return sheet.map((b) => {
+        const mine = b.kind === 'bullet' ? this.inserts.find((i) => i.text === b.text) : undefined;
+        return mine ? { ...b, claim: mine.claim } : b;
+      });
+    }
     return buildSheet(detail.content, detail.snapshot, this.inserts, quality?.layout?.section_order, this.edit.edits);
   });
 
@@ -92,6 +121,8 @@ export class WorkspaceStore {
         pages: typeof r.pages === 'number' ? r.pages : null,
       }));
       this.cards = claims.map((claim) => initialCard(claim, this.revisions.find((r) => r.claim === claim.number)?.id ?? null));
+      // Know the newest revision before the sheet draws, so it never flashes the original draft first.
+      await this.refreshTimeline();
       if (this.canRerender) void this.edit.load();
       void this.api.getAnswers(this.profileId, this.jobId).then(
         (sheet) => { this.answers = sheet; },
@@ -102,6 +133,41 @@ export class WorkspaceStore {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** Read the revision list again (a revision was just saved) and fetch the text of the one to show. */
+  async refreshTimeline(): Promise<void> {
+    try {
+      this.timeline = (await this.api.revisionTimeline(this.profileId, this.jobId)).revisions;
+    } catch {
+      // An older or unreachable server: the workspace keeps its original-draft view and version lists.
+      this.timeline = [];
+    }
+    await this.ensureContent();
+  }
+
+  /** Fetch the saved text of the shown revision. A failure is shown, and the original draft stays on screen. */
+  async ensureContent(): Promise<void> {
+    const entry = this.shownEntry;
+    this.revisionError = null;
+    if (!entry || this.revisionData[entry.id]) return;
+    try {
+      const data = await this.api.revisionContent(this.profileId, this.jobId, entry.id);
+      this.revisionData = { ...this.revisionData, [entry.id]: data };
+    } catch (error) {
+      this.revisionError = `Revision ${entry.number} could not be opened: ${messageOf(error)}`;
+    }
+  }
+
+  /** Show a revision by id, or `'original'`. */
+  select(choice: VersionChoice): void {
+    this.choice = choice;
+    void this.ensureContent();
+  }
+
+  /** The Word, text or PDF file of a claim revision. */
+  claimFileUrl(revision: string, label: string): string {
+    return this.api.revisionArtifactUrl(this.profileId, this.jobId, revision, label, false);
   }
 
   claim(number: number): Claim {
@@ -228,6 +294,9 @@ export class WorkspaceStore {
           void this.api.claimRevisions(p, j).then((r) => {
             this.revisions = r.revisions.map((x) => ({ id: String(x.id), claim: Number(x.claim), pages: typeof x.pages === 'number' ? x.pages : null }));
           }, () => undefined);
+          // The new revision is now the newest: show it (and, with the server, copy it into Revisions/).
+          this.choice = 'auto';
+          void this.refreshTimeline();
           this.dispatch(number, { type: 'approve-ok', revision });
           break;
         }

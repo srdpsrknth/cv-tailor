@@ -50,6 +50,8 @@ import type {
   ClaimCvOptions,
   ClaimCvRevisions,
   ClaimDraftOut,
+  RevisionContent,
+  RevisionTimeline,
   JobSearchDefaults,
   LayoutPreview,
   JobsSearchRequest,
@@ -82,6 +84,10 @@ export interface WorkspaceApi {
   /** Approve wording and save a new CV revision. Returns the revision id. */
   saveClaimCvRevision(profileId: string, jobId: string, number: number, body: { wording: string; replace_at: number | null; source_id: string }): Promise<string>;
   claimRevisions(profileId: string, jobId: string): Promise<ClaimCvRevisions>;
+  /** Every saved revision, claim and edit together, newest first (also fills the application's Revisions folder). */
+  revisionTimeline(profileId: string, jobId: string): Promise<RevisionTimeline>;
+  /** The CV and letter text a revision was rendered from, to show it in the sheet. */
+  revisionContent(profileId: string, jobId: string, revision: string): Promise<RevisionContent>;
   /**
    * **Paid.** AI wording for one suggestion from the person's confirmed notes: a preview only,
    * nothing is saved. `confirmPaid` must come from an explicit confirm (WP12, parity with Streamlit).

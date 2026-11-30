@@ -928,8 +928,12 @@ def claim_cv_filename(label: str) -> str:
 
 def claim_cv_revisions(config, profile_id, job_id) -> List[dict]:
     from services.claim_cv_revision import list_claim_cv_revisions
+    from services.revision_files import sync_revision_files
 
-    return list_claim_cv_revisions(config, profile_id, job_id)
+    rows = list_claim_cv_revisions(config, profile_id, job_id)
+    if rows:
+        sync_revision_files(config, profile_id, job_id)  # backfill the Revisions folder
+    return rows
 
 
 def claim_cv_artifact(config, profile_id, job_id, revision, label) -> bytes:
@@ -982,8 +986,26 @@ def render_limits() -> dict:
 
 def render_revisions(config, profile_id, job_id) -> List[dict]:
     from services.application_render import list_render_revisions
+    from services.revision_files import sync_revision_files
 
-    return list_render_revisions(config, profile_id, job_id)
+    rows = list_render_revisions(config, profile_id, job_id)
+    if rows:
+        sync_revision_files(config, profile_id, job_id)  # backfill the Revisions folder
+    return rows
+
+
+def revision_timeline(config, profile_id, job_id) -> List[dict]:
+    """Every saved revision (claim and render), newest first, with its number, label and Revisions-folder files."""
+    from services.revision_files import list_revisions
+
+    return list_revisions(config, profile_id, job_id)
+
+
+def revision_content(config, profile_id, job_id, revision) -> dict:
+    """``{"content", "snapshot"}`` a saved revision was rendered from."""
+    from services.revision_files import read_revision_content
+
+    return read_revision_content(config, profile_id, job_id, revision)
 
 
 def render_revision_artifact(config, profile_id, job_id, revision, name) -> bytes:

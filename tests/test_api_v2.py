@@ -185,6 +185,8 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/source-id"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions"),
+    ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions"),
+    ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content"),
     ("GET", "/api/v2/profiles/{profile_id}/applications/{job_id}/render/revisions/{revision}/artifacts/{name}"),
     ("POST", "/api/v2/diff"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/layout-preview"),
@@ -832,6 +834,32 @@ def test_render_revisions_list_and_artifact(client, store):
     assert ok.status_code == 200 and ok.content.startswith(b"%PDF")
     assert client.get(app_url(f"/render/revisions/{revision}/artifacts/unlisted.pdf")).status_code == 400
     assert client.get(app_url(f"/render/revisions/{revision}/artifacts/..%2Fcontent.json")).status_code in (400, 404)
+
+
+def test_revision_timeline_and_content_cover_both_kinds_and_fill_the_revisions_folder(client, store):
+    folder = store / "outputs" / PROFILE / JOB
+    claim, render = "1764374400000000000-0123456789", "1764374500000000000-abcdef0123"
+    for kind, revision, record in (("cv_revisions", claim, {"claim": 1, "pages": 2}),
+                                   ("render_revisions", render, {"source_id": "c" * 64, "artifacts": ["cv.pdf"]})):
+        root = folder / "source" / kind / revision
+        (root / "source").mkdir(parents=True)
+        (root / "revision.json").write_text(json.dumps({"id": revision, **record}), encoding="utf-8")
+        make_blank_pdf(root / "cv.pdf", 2)
+        (root / "source" / "content.json").write_text(json.dumps({"cv": {"title": kind}}), encoding="utf-8")
+        (root / "source" / "profile_snapshot.json").write_text("{}", encoding="utf-8")
+    listed = client.get(app_url("/revisions")).json()
+    assert listed["folder"] == "Revisions"
+    assert [(r["number"], r["kind"], r["label"], r["claim"]) for r in listed["revisions"]] == [
+        (2, "render", "edited", None), (1, "claim", "with-S1", 1)]
+    assert listed["revisions"][0]["files"] == ["cv_rev02_edited.pdf"]
+    assert (folder / "Revisions" / "Analyst_CV_rev01_with-S1.pdf").is_file()
+    # The copies are not the application's own documents.
+    assert not any("rev0" in a["name"] for a in client.get(app_url("/artifacts")).json())
+    assert client.get(app_url("/artifacts/Analyst_CV_rev01_with-S1.pdf")).status_code in (400, 404)
+    body = client.get(app_url(f"/revisions/{render}/content")).json()
+    assert body["content"] == {"cv": {"title": "render_revisions"}} and body["snapshot"] == {}
+    assert client.get(app_url("/revisions/123/content")).status_code == 400
+    assert client.get(app_url(f"/revisions/{'0' * 19}-{'a' * 10}/content")).status_code == 400
 
 
 # --- diff and layout preview ------------------------------------------------------------------
