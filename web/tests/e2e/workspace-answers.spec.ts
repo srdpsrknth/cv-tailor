@@ -28,6 +28,10 @@ const answer = (page: Page) => page.getByLabel(/^Answer to question/);
 async function paste(page: Page, text: string): Promise<void> {
   await page.getByLabel('Paste questions from the portal').fill(text);
   await page.getByRole('button', { name: 'Add pasted questions' }).click();
+  // Adding waits on the server to split the text, then selects the first new question and
+  // clears this box. Until then an earlier question's answer box is on screen, and text typed
+  // into it is not in the new question (seen on the slower Windows runner).
+  await expect(page.getByLabel('Paste questions from the portal')).toHaveValue('');
 }
 
 test('an answers-only application opens on the portal answers', async ({ page, request }) => {

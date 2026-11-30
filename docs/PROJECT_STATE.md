@@ -86,12 +86,13 @@
   - **Open:** tool names (pdflatex, the provider) still appear in plain view.
   - **Re-verified on the merged branch (macOS):** full suite 2,120 passed, 3 skipped; web checks as above (254 unit, 143 Playwright, dist and types current).
   - **Then:** WP13 (switching the default UI). It needs the owner's approval and a real end-to-end check on macOS and Windows.
-- **WP13 (switch the default UI) is done on `ui/redesign`** (2026-11-30, owner-approved start; not yet committed).
+- **WP13 (switch the default UI) is done on `ui/redesign`** (2026-11-30, owner-approved; commit a55401a, pushed).
   - `scripts/start.py` starts only the backend, which serves the web UI at `/app/`, and prints the App address first. `/` redirects to `/app/`. `--legacy-ui` also starts Streamlit on `UI_PORT`, for one release. A missing `web/dist` stops startup with the ways to recover.
   - The Windows shortcut opens the web UI (`windows_gui.ps1`, health check `/health`). `-LegacyUi` and a Start-menu **CV Tailor (legacy UI)** shortcut start Streamlit. **Stop CV Tailor** stops either.
   - Docs updated: HOW_TO_GENERATE (the web interface section is rewritten for the new screens; the Streamlit text is kept under "legacy UI"), README, DEVELOPMENT, MAC_SETUP, `.env.example` and the application skill.
   - **Checked on macOS** with the real store: default start, `/` redirect, the Desk with the real profile and no console errors, `--status`, `--stop`, and `--legacy-ui` with both services. No paid call was made.
   - **Not yet verified:** a real application end to end (needs a paid run, with the owner's approval) on macOS and Windows, and the Windows shortcut on a real Windows machine. CI checks the PowerShell scripts parse on Windows but does not run them.
+  - **CI:** Tests passed on all three OSes, and the PowerShell scripts parse on the Windows job. Web UI failed only on Windows, in an existing answers test that typed before a pasted question was added. The test now waits for the paste to finish.
   - **After one release:** remove Streamlit (`ui/`, `--legacy-ui`, the legacy shortcut and the `streamlit` dependencies).
 
 ## Verification
