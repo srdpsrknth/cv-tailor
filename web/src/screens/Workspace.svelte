@@ -208,7 +208,7 @@
               <Versions {store} />
             {/if}
             {#if letter}
-              <div class="pages"><LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} k={pageScale(letterWidth, 1)} edit={store.showingRevision ? undefined : store.edit} /></div>
+              <div class="pages"><LetterSheet content={store.viewContent} snapshot={store.viewSnapshot} k={pageScale(letterWidth, 1)} edit={store.editable ? store.edit : undefined} /></div>
             {:else}
               <p class="muted">No cover letter is saved with this application.</p>
             {/if}

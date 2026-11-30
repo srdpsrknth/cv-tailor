@@ -397,10 +397,13 @@ Everything lands in your private store, **not** in this repository:
         generation_result.json<- what was produced and whether it passed
 ```
 
-**Revisions.** Each time you use a suggestion in the CV ("with-S1") or re-render after editing
-("edited"), the new documents (PDF, Word, text, and the cover letter files after an edit) are
-also copied into the `Revisions/` folder, named after the original files and numbered by time
-(`rev01` is the oldest, across both kinds). The copies the workspace itself uses stay inside
+**Revisions.** Each time you use a suggestion in the CV ("with-S1"), re-render after editing
+("edited") or restore an older version ("restored"), the new documents (PDF, Word, text, and the
+cover letter files after an edit) are also copied into the `Revisions/` folder, named after the
+original files and numbered in the order they were made (`rev01` is the oldest, across all kinds).
+Every new version is built on the newest one, so it carries all earlier changes. In the web
+workspace, **Open the Revisions folder** (under **Saved versions**) shows the folder in Finder or
+Explorer. The copies the workspace itself uses stay inside
 `source/` as the audit trail and are not changed. CV Tailor only adds files to `Revisions/`: it
 never overwrites or deletes one, so you can rename or move a copy. Opening an older application
 copies any revision that has no copy yet.
@@ -717,14 +720,20 @@ the window is wide enough, with these tabs beside them:
 - **Cost and model**: what this application cost, which models were requested and which
   replied. Missing historical values are marked **Not recorded**.
 
-The workspace opens on the **newest saved revision**. A line above the document says which one
-("Showing revision 2 (latest, with S1), saved 30 Nov 14:03. The original draft is kept.") and
-offers **Show the original draft**. The PDF view's **Version** select starts on the newest
-revision, the Word view lists its files first, and the Cover letter tab shows a revised letter
-the same way. A revision is read-only: to edit wording, show the original draft, click text on
-a page to edit it, then re-render: free, no model call. An edit starts from the original draft,
-not from a revision, so it does not include wording added by an earlier "with-S" revision.
-**Saved versions** lists earlier renders. **Regenerate** and **Draft CV and cover letter** (for an older
+The workspace opens on the **latest saved version**, and you edit that one. A line above the
+document says which version it is and what it was built on ("You are on version 2 (the latest,
+with S1), saved 30 Nov 14:03, built on version 1.") and offers **Show the original draft**. The
+PDF view's **Version** select starts on the latest version, the Word view lists its files first,
+and the Cover letter tab shows a revised letter the same way. Click text on a page to edit it,
+then re-render: free, no model call. The new version is built on the version you are on, so it
+keeps every earlier change, whether it came from a suggestion or an edit.
+
+An older version, and the original draft, are read-only. The line above the document offers two
+actions for them. **Restore** saves a copy as the new latest version and removes nothing. **Start
+a revision from this version** makes it the one you edit; saving then builds a new version on it
+and that becomes the latest (the history forks). Unsaved edits are not dropped without asking.
+**Saved versions** lists every version, newest first, with what it changed and which version it
+was built on. **Regenerate** and **Draft CV and cover letter** (for an older
 answers-only application) are paid, and each asks you to confirm first. The PDF, Word and
 plain-text files download from the workspace. **Portal answers** lets you draft (paid),
 edit, copy and save answers to the application's questions; unsaved text survives a reload.

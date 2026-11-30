@@ -25,7 +25,7 @@ Read this first to resume the UI redesign on any device or with any coding assis
   - the 90% zoom layout fix
   - faster tests (`python scripts/test.py`)
 
-  Details are in [PROJECT_STATE](PROJECT_STATE.md#current-work). Deferred work, such as cumulative revisions, is in the [roadmap](ROADMAP.md#deferred-work).
+  Details are in [PROJECT_STATE](PROJECT_STATE.md#current-work). Cumulative revisions are done (see [PROJECT_STATE](PROJECT_STATE.md#current-work) and [ADR 0032](DECISIONS/0032-cumulative-revisions.md)). Deferred work is in the [roadmap](ROADMAP.md#deferred-work).
 - **Still to verify:** the Windows check below, including a real paid application end to end. It was checked on macOS on 2026-11-30.
 
 ## Read in this order

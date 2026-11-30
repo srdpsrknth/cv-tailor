@@ -56,8 +56,12 @@ export class EditSession {
     readonly jobId: string,
     private content: () => unknown,
     private say: (message: string) => void,
-    /** A new version was saved: the workspace shows it from now on. */
-    private onSaved?: () => void,
+    /** A new version was saved: the workspace shows it from now on. Resolves once it has loaded. */
+    private onSaved?: () => void | Promise<void>,
+    /** The version a render is built on: null is the latest, `'original'` the original draft, else a revision id. */
+    private base: () => string | null = () => null,
+    /** The server's number for a saved version, when the workspace has the chain. */
+    private numberOf: (id: string) => number | null = () => null,
   ) {}
 
   edits = $derived(this.state.edits);
@@ -83,16 +87,38 @@ export class EditSession {
     const [limits, revisions, sourceId] = await Promise.all([
       this.api.renderLimits(p, j).catch(() => null),
       this.api.renderRevisions(p, j).catch(() => [] as RenderRevision[]),
-      this.api.renderSourceId(p, j).catch(() => null),
+      this.api.renderSourceId(p, j, this.base()).catch(() => null),
     ]);
     this.limits = limits;
     this.revisions = revisions;
     this.sourceId = sourceId;
   }
 
-  /** Versions oldest first for numbering; `revisions` itself is newest first, as the server lists it. */
+  /** Read the saved versions and the id of the content an edit starts from again (after a restore, or a new base). */
+  refresh(): Promise<void> {
+    this.syncing = (async () => {
+      const [revisions, sourceId] = await Promise.all([
+        this.api.renderRevisions(this.profileId, this.jobId).catch(() => this.revisions),
+        this.api.renderSourceId(this.profileId, this.jobId, this.base()).catch(() => null),
+      ]);
+      this.revisions = revisions;
+      this.sourceId = sourceId;
+    })();
+    return this.syncing;
+  }
+
+  /** The refresh in flight, so a render started at once still sends the new base's id. */
+  private syncing: Promise<void> | null = null;
+
+  /** The version the edits start from changed, or a new version now holds them: nothing is unsaved. */
+  rebase(): void {
+    this.state = discardEdits();
+    this.renderedSignature = this.signature;
+  }
+
+  /** The server's number for a version (creation order across every kind), else the order among edit re-renders. */
   versionNumber(id: string): number {
-    return this.revisions.length - this.revisions.findIndex((r) => r.id === id);
+    return this.numberOf(id) ?? this.revisions.length - this.revisions.findIndex((r) => r.id === id);
   }
 
   versionLabel(revision: RenderRevision): string {
@@ -156,11 +182,13 @@ export class EditSession {
   /** Free. Saves the edits and density as a new version; the original is never touched. */
   async render(): Promise<void> {
     if (this.rendering) return;
+    await this.syncing;
     const content = this.content();
     const edits = liveEdits(content, this.state.edits);
     const body = {
       edits: payloadFor(content, edits),
       layout_preset: this.preset,
+      base_revision: this.base(),
       expected_source_id: this.sourceId,
       enforce_limits: false,
     };
@@ -173,10 +201,16 @@ export class EditSession {
       if (mine !== this.seq) return;
       this.revisions = [revision, ...this.revisions.filter((r) => r.id !== revision.id)];
       this.renderedSignature = this.signature;
-      this.onSaved?.();
+      // The workspace loads the new latest version (and moves the edits into it) before this is announced.
+      try {
+        await this.onSaved?.();
+      } catch {
+        // The version is saved; a reload shows it.
+      }
+      if (mine !== this.seq) return;
       const warnings = revision.warnings ?? [];
       this.outcome = { kind: 'saved', revision, warnings };
-      this.say(`Saved as ${this.versionLabel(revision)}. The original is unchanged.${warnings.length ? ` ${warnings.length} ${warnings.length === 1 ? 'check' : 'checks'} to read.` : ''}`);
+      this.say(`Saved as ${this.versionLabel(revision)}. Earlier versions and the original draft are unchanged.${warnings.length ? ` ${warnings.length} ${warnings.length === 1 ? 'check' : 'checks'} to read.` : ''}`);
     } catch (error) {
       if (mine !== this.seq) return;
       if (error instanceof ApiError && error.code === 'render_invalid') {

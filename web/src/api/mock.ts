@@ -131,6 +131,14 @@ function createWorkspaceMock(options: MockOptions, wait: () => Promise<void>, st
       await wait();
       throw new ApiError(404, 'revision_not_found', 'The mock keeps no revision content.');
     },
+    async restoreRevision() {
+      await wait();
+      throw new ApiError(404, 'revision_not_found', 'The mock keeps no revisions to restore.');
+    },
+    async openRevisionsFolder() {
+      await wait();
+      throw new ApiError(400, 'invalid_request', 'This application has no Revisions folder yet. Save a revision first.');
+    },
     async draftClaim(_p: string, _j: string, _n: number, notes: string, confirmPaid: boolean) {
       await wait();
       if (confirmPaid !== true) throw new ApiError(428, 'confirm_paid_required', 'Confirm the paid draft first.');

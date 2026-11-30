@@ -256,6 +256,20 @@ def _apply_edits(content: dict, edits: dict) -> dict:
     return edited
 
 
+def _edit_summary(edits: dict, layout_preset: str) -> str:
+    """A short plain-English line for the versions list: what this revision changed."""
+    parts = []
+    if edits.get("cv"):
+        parts.append("CV wording")
+    if edits.get("cover_letter"):
+        parts.append("cover letter")
+    if edits.get("role_title") is not None:
+        parts.append("job title")
+    if layout_preset != "auto":
+        parts.append(f"{layout_preset} density")
+    return f"Edited {', '.join(parts)}" if parts else "Re-rendered with no changes"
+
+
 def _source_id(content, snapshot) -> str:
     from hashlib import sha256
 
@@ -264,28 +278,32 @@ def _source_id(content, snapshot) -> str:
 
 
 def _load_base(config, profile_id, job_id, base_revision):
+    """The saved text a render starts from, and the version it came from.
+
+    ``base_revision`` is ``None`` for the newest version (the original draft until a revision
+    exists), ``"original"`` for the original draft, or any revision's id. Returns
+    ``(folder, root, content, snapshot, base)`` where ``base`` is that revision's id, or ``None``
+    for the original draft.
+    """
+    from services.revision_files import base_folder, resolve_base
+
     folder = application_folder(config, profile_id, job_id)
     root = _revision_root(folder)
-    if base_revision is None:
-        base = folder
-    elif _REVISION.fullmatch(base_revision) and any(
-            row["id"] == base_revision for row in list_render_revisions(config, profile_id, job_id)):
-        base = root / base_revision
-    else:
-        raise ValueError("The base revision is unavailable.")
+    row = resolve_base(config, profile_id, job_id, base_revision)
+    base_dir = base_folder(folder, row)
     warnings: list[str] = []
-    content = read_json(base, "content.json", warnings)
-    snapshot = read_json(base, "profile_snapshot.json", warnings)
+    content = read_json(base_dir, "content.json", warnings)
+    snapshot = read_json(base_dir, "profile_snapshot.json", warnings)
     if content.get("cv") and "cover_letter" in content and content["cover_letter"] is None:
         raise ValueError('This application has no cover letter yet: its run kept the CV when the letter failed its checks. Draft the letter first (the Letter tab, or `cvtailor letter draft <job_id>`).')
     if warnings or not content.get("cv") or not content.get("cover_letter") or not snapshot:
         raise ValueError("Re-rendering requires saved CV and cover letter text and a profile snapshot.")
-    return folder, root, content, snapshot
+    return folder, root, content, snapshot, (row["id"] if row else None)
 
 
 def render_source_id(config, profile_id, job_id, base_revision: str | None = None) -> str:
     """Identifier of the content a render would start from (pass it as ``expected_source_id``)."""
-    _, _, content, snapshot = _load_base(config, profile_id, job_id, base_revision)
+    _, _, content, snapshot, _ = _load_base(config, profile_id, job_id, base_revision)
     return _source_id(content, snapshot)
 
 
@@ -299,13 +317,18 @@ def save_render_revision(
     base_revision: str | None = None,
     expected_source_id: str | None = None,
     enforce_limits: bool = False,
+    _kind: str = "render",
+    _summary: str | None = None,
 ) -> dict:
     """Apply ``edits``, validate, re-render and save the result as a new revision.
 
     ``edits`` may hold ``cv`` and ``cover_letter`` (fields to replace; a list field is
-    replaced whole) and ``role_title``. ``base_revision`` starts from an earlier render
-    revision instead of the original; ``expected_source_id`` (the ``source_id`` of the
-    content you edited, from a previous result) rejects the save if that base changed.
+    replaced whole) and ``role_title``. The edits are applied to ``base_revision``: ``None`` (the
+    default) is the newest version, so the new revision carries every earlier change;
+    ``"original"`` is the original draft; a revision's id starts from that older version and
+    forks the history. The record's ``parent`` is the version it was built on.
+    ``expected_source_id`` (the ``source_id`` of the content you edited, from a previous result)
+    rejects the save if that base changed.
 
     Validation failures raise :class:`RenderValidationError` and write nothing. Page and
     word limits are returned in ``warnings`` unless ``enforce_limits`` makes them errors.
@@ -318,7 +341,7 @@ def save_render_revision(
     from renderers import LaTeXRendererError
     from services.candidate_guidance import load_candidate_acronyms
 
-    folder, root, content, snapshot = _load_base(config, profile_id, job_id, base_revision)
+    folder, root, content, snapshot, parent = _load_base(config, profile_id, job_id, base_revision)
     source_id = _source_id(content, snapshot)
     if expected_source_id is not None and expected_source_id != source_id:
         raise ValueError("The saved content changed. Review your edit against the latest version.")
@@ -357,8 +380,10 @@ def save_render_revision(
         write_json(stage / "source" / "profile_snapshot.json", snapshot)
         artifacts = sorted(p.name for p in stage.iterdir() if p.is_file())
         record = {
-            "id": revision, "source_id": _source_id(edited, snapshot),
-            "base_source_id": source_id, "base_revision": base_revision,
+            "id": revision, "kind": _kind, "parent": parent,
+            "summary": _summary or _edit_summary(edits or {}, layout_preset),
+            "source_id": _source_id(edited, snapshot),
+            "base_source_id": source_id, "base_revision": parent,
             "layout_preset": layout_preset, "cv_pages": cv_step.pages,
             "cover_letter_pages": cl_step.cover_letter_pdf_pages,
             "cover_letter_words": cl_step.cover_letter_words,

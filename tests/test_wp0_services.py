@@ -262,10 +262,13 @@ def test_revision_is_saved_beside_untouched_originals(application):
     assert bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], name).startswith(b"%PDF")
     with pytest.raises(ValueError):
         bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], "../../content.json")
-    # a second edit can chain from the first revision
-    chained = bridge.render_revision(config, PROFILE, JOB, base_revision=record["id"],
-                                     expected_source_id=record["source_id"], edits={})
-    assert chained["base_revision"] == record["id"]
+    # the next edit is built on the newest version by default, and names it as its parent
+    chained = bridge.render_revision(config, PROFILE, JOB, expected_source_id=record["source_id"], edits={})
+    assert chained["base_revision"] == chained["parent"] == record["id"]
+    # naming an older version forks the history from it
+    forked = bridge.render_revision(config, PROFILE, JOB, base_revision=record["id"], edits={})
+    assert forked["parent"] == record["id"]
+    assert bridge.revision_timeline(config, PROFILE, JOB)[0]["id"] == forked["id"]
 
 
 # --- no UI framework in the new modules ----------------------------------------------------

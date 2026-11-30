@@ -61,6 +61,8 @@ _PAID = {428: {"model": s.ErrorResponse, "description": "Paid operation without 
 JOB_ID = re.compile(r"^[A-Za-z0-9_][\w.-]*$")
 #: Revision folder names (CAPABILITIES §5, invariant 14).
 REVISION_ID = re.compile(r"^\d{19}-[0-9a-f]{10}$")
+#: Names the original draft where a revision id is expected (a base to build on, a version to restore).
+ORIGINAL_VERSION = "original"
 PREVIEW_ID = re.compile(r"^[0-9a-f]{32}$")
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 
@@ -122,7 +124,10 @@ def require_paid(confirm_paid: bool) -> None:
         )
 
 
-def _check_revision(revision: str) -> str:
+def _check_revision(revision: str, *, original: bool = False) -> str:
+    """A well-formed revision id; ``original`` also lets through ``"original"`` (the original draft)."""
+    if original and revision == ORIGINAL_VERSION:
+        return revision
     if not REVISION_ID.match(revision):
         raise api_error(400, "invalid_revision", "Invalid revision identifier.")
     return revision
@@ -616,23 +621,29 @@ def draft_claim(number: int, body: s.ClaimDraftRequest, app: Application = Depen
 
 @router.get("/profiles/{profile_id}/applications/{job_id}/claims/{number}/cv-options",
             response_model=s.ClaimCvOptions, responses=_ERRORS)
-def claim_cv_options(number: int, app: Application = Depends(application)):
+def claim_cv_options(number: int, app: Application = Depends(application), base_revision: Optional[str] = None):
+    """The CV entries an addition can replace, in the version it would be built on (default: the latest)."""
+    if base_revision is not None:
+        _check_revision(base_revision, original=True)
     with translate():
-        source_id, entries = bridge.claim_cv_options(app.config, app.profile_id, app.job_id, number)
+        source_id, entries = bridge.claim_cv_options(app.config, app.profile_id, app.job_id, number, base_revision)
         return {"source_id": source_id, "entries": list(entries)}
 
 
 @router.post("/profiles/{profile_id}/applications/{job_id}/claims/{number}/cv-revisions",
              response_model=s.RevisionId, status_code=201, responses=_ERRORS)
 def save_claim_cv_revision(number: int, body: s.ClaimCvRevisionRequest, app: Application = Depends(application)):
-    """Approve wording and save a new CV revision. The original documents are kept."""
+    """Approve wording and save a new CV revision, built on the latest version unless ``base_revision``
+    names another (which forks the history). The original documents are kept."""
+    if body.base_revision is not None:
+        _check_revision(body.base_revision, original=True)
     with translate():
-        current, _ = bridge.claim_cv_options(app.config, app.profile_id, app.job_id, number)
+        current, _ = bridge.claim_cv_options(app.config, app.profile_id, app.job_id, number, body.base_revision)
     if current != body.source_id:
         raise api_error(409, "stale_source", "The saved CV changed. Review your edit against the latest revision.")
     with translate():
         revision = bridge.save_claim_cv_revision(app.config, app.profile_id, app.job_id, number,
-                                                 body.wording, body.replace_at, body.source_id)
+                                                 body.wording, body.replace_at, body.source_id, body.base_revision)
     return {"revision": revision}
 
 
@@ -665,7 +676,7 @@ def claim_revision_artifact(revision: str, label: str, app: Application = Depend
             responses=_ERRORS)
 def render_source_id(app: Application = Depends(application), base_revision: Optional[str] = None):
     if base_revision is not None:
-        _check_revision(base_revision)
+        _check_revision(base_revision, original=True)
     with translate():
         return {"source_id": bridge.render_source_id(app.config, app.profile_id, app.job_id, base_revision)}
 
@@ -675,7 +686,7 @@ def render_source_id(app: Application = Depends(application), base_revision: Opt
 def render_revision(body: s.RenderRequest, app: Application = Depends(application)):
     """Apply edits, run the validators, re-render with a preset and save a new revision. Free."""
     if body.base_revision is not None:
-        _check_revision(body.base_revision)
+        _check_revision(body.base_revision, original=True)
     if body.expected_source_id is not None:
         with translate():
             current = bridge.render_source_id(app.config, app.profile_id, app.job_id, body.base_revision)
@@ -716,6 +727,25 @@ def revision_timeline(app: Application = Depends(application)):
     missing from the application's human-friendly ``Revisions`` folder."""
     with translate():
         return {"folder": "Revisions", "revisions": bridge.revision_timeline(app.config, app.profile_id, app.job_id)}
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/revisions/open-folder", response_model=s.FolderOpened,
+             responses=_ERRORS)
+def open_revisions_folder(app: Application = Depends(application)):
+    """Show the application's ``Revisions`` folder in Finder or Explorer. Local only: it opens the
+    folder this server resolves, never a path from the request."""
+    with translate():
+        return {"folder": bridge.open_revisions_folder(app.config, app.profile_id, app.job_id)}
+
+
+@router.post("/profiles/{profile_id}/applications/{job_id}/revisions/{version}/restore",
+             response_model=s.RevisionId, status_code=201, responses=_ERRORS)
+def restore_revision(version: str, app: Application = Depends(application)):
+    """Save a new revision that copies ``version`` (a revision id, or ``original``). It becomes the
+    latest version; nothing is changed or deleted. Free: no model is called."""
+    _check_revision(version, original=True)
+    with translate():
+        return {"revision": bridge.restore_revision(app.config, app.profile_id, app.job_id, version)["id"]}
 
 
 @router.get("/profiles/{profile_id}/applications/{job_id}/revisions/{revision}/content",

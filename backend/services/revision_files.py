@@ -1,18 +1,26 @@
-"""A human-friendly ``Revisions`` folder beside an application's own documents.
+"""The revision chain, and a human-friendly ``Revisions`` folder beside an application's documents.
 
-Every saved revision (a claim CV revision or a render revision) lives deep inside
-``<application>/source/``, which is the audit trail the API serves from. This module also
-**copies** its user-facing files (PDF, Word, text) into ``<application>/Revisions/``, flat,
-named after the application's own files so they sort in order::
+**The chain (ADR 0032).** An application has one list of versions: the original draft and every
+saved revision, whatever its kind (``claim`` for a suggested addition used in the CV, ``render``
+for an edit and re-render, ``restore`` for a restored copy). Each revision records the version it
+was built from (``parent``: a revision id, or ``None`` for the original draft). By default a new
+revision is built on the newest version, so it carries every earlier change. It can also be built
+on any older version, which forks the history into a tree. The newest version by creation time is
+the "latest". Records written before the chain existed have no ``parent``; it is derived when they
+are read (see :func:`_parent_of`) and their files are never rewritten.
+
+Every saved revision lives deep inside ``<application>/source/``, which is the audit trail the API
+serves from. This module also **copies** its user-facing files (PDF, Word, text) into
+``<application>/Revisions/``, flat, named after the application's own files so they sort in order::
 
     2026_CV_alex_sample_analytical_engineer_rev01_with-S1.pdf
     2026_CV_alex_sample_analytical_engineer_rev02_edited.pdf
 
-The number is the revision's place in time across both kinds (oldest is ``rev01``). The
-internal copies are never touched. Copies are only ever added: an existing file is never
-overwritten and nothing is deleted, so :func:`sync_revision_files` can run at any time.
-``Revisions/`` is a folder, so the file-only listings of an application's artifacts, its
-health checks and its mirror do not see it.
+The number is the revision's place in creation order (oldest is ``rev01``), which is also the
+chain order. The internal copies are never touched. Copies are only ever added: an existing file
+is never overwritten and nothing is deleted, so :func:`sync_revision_files` can run at any time.
+``Revisions/`` is a folder, so the file-only listings of an application's artifacts, its health
+checks and its mirror do not see it.
 """
 from __future__ import annotations
 
@@ -20,8 +28,13 @@ import json
 import logging
 import os
 import shutil
+import subprocess
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from services.application_review import application_folder
 
@@ -29,27 +42,92 @@ logger = logging.getLogger(__name__)
 
 FOLDER_NAME = "Revisions"
 DOCUMENT_SUFFIXES = (".pdf", ".docx", ".txt")
+#: ``base_revision`` value that names the original draft (``None`` means "the newest version").
+ORIGINAL = "original"
+_KINDS = ("claim", "render", "restore")
 #: Claim revisions hold ``cv.pdf``, ``cv.docx`` and ``cv.txt``; the Word and text files are
 #: the autofill-friendly "upload" versions, so they take the originals' ``_upload`` names.
 _CLAIM_FILES = (("cv.pdf", ".pdf", ""), ("cv.docx", ".docx", "_upload"), ("cv.txt", ".txt", "_upload"))
 
 
+def _parent_of(row: dict, earlier: list[dict], known: set[str]) -> str | None:
+    """The id of the version ``row`` was built on, or ``None`` for the original draft.
+
+    New records say so in ``parent``. A record from before the chain existed does not, so it is
+    read from what that record already holds: a render revision names its ``base_revision``, and a
+    claim revision was always built on the newest earlier claim revision. An id that no longer
+    exists reads as the original draft.
+    """
+    if "parent" in row:
+        parent = row["parent"]
+    elif row["store"] == "render":
+        parent = row.get("base_revision")
+    else:
+        parent = next((r["id"] for r in reversed(earlier) if r["store"] == "claim"), None)
+    return parent if isinstance(parent, str) and parent in known else None
+
+
+def _summary_of(row: dict, numbers: dict) -> str:
+    saved = row.get("summary")
+    if isinstance(saved, str) and saved.strip():
+        return saved.strip()
+    if row["kind"] == "claim":
+        return f"Added suggested addition S{row['claim']} to the CV"
+    if row["kind"] == "restore":
+        source = numbers.get(row.get("restored_from"))
+        return f"Restored version {source}" if source else "Restored the original draft"
+    return "Edited and re-rendered"
+
+
 def _timeline(config, profile_id, job_id) -> list[dict]:
-    """Every revision of both kinds, oldest first, with its number and label."""
+    """Every revision, oldest first, with its number, label, parent and summary.
+
+    ``store`` is the folder a revision is kept in (``claim`` is ``source/cv_revisions``, ``render``
+    is ``source/render_revisions``); ``kind`` is what it is. Numbers follow creation order, which is
+    the order of the ids (a fixed-width nanosecond timestamp comes first).
+    """
     from services.application_render import list_render_revisions
     from services.claim_cv_revision import list_claim_cv_revisions
 
-    rows = [{**row, "kind": "claim"} for row in list_claim_cv_revisions(config, profile_id, job_id)]
-    rows += [{**row, "kind": "render"} for row in list_render_revisions(config, profile_id, job_id)]
-    rows.sort(key=lambda row: row["id"])  # ids start with a fixed-width nanosecond timestamp
+    rows = [{**row, "store": "claim", "kind": "claim"} for row in list_claim_cv_revisions(config, profile_id, job_id)]
+    for row in list_render_revisions(config, profile_id, job_id):
+        rows.append({**row, "store": "render", "kind": "restore" if row.get("kind") == "restore" else "render"})
+    rows.sort(key=lambda row: row["id"])
+    known = {row["id"] for row in rows}
+    numbers = {row["id"]: number for number, row in enumerate(rows, start=1)}
     for number, row in enumerate(rows, start=1):
         row["number"] = number
-        row["label"] = f"with-S{row['claim']}" if row["kind"] == "claim" else "edited"
+        row["parent"] = _parent_of(row, rows[:number - 1], known)
+        row["parent_number"] = numbers.get(row["parent"])
+        row["label"] = {"claim": f"with-S{row.get('claim')}", "restore": "restored"}.get(row["kind"], "edited")
+        row["summary"] = _summary_of(row, numbers)
     return rows
 
 
+def resolve_base(config, profile_id, job_id, base_revision: str | None) -> dict | None:
+    """The version a new revision is built on: its timeline row, or ``None`` for the original draft.
+
+    ``None`` means the newest version (the original draft while there are no revisions),
+    ``"original"`` the original draft, and a revision id that version. Anything else is refused.
+    """
+    rows = _timeline(config, profile_id, job_id)
+    if base_revision in (None, ""):
+        return rows[-1] if rows else None
+    if base_revision == ORIGINAL:
+        return None
+    row = next((r for r in rows if r["id"] == base_revision), None)
+    if row is None:
+        raise ValueError("The base revision is unavailable.")
+    return row
+
+
+def base_folder(folder: Path, row: dict | None) -> Path:
+    """The folder whose ``source/content.json`` a version was rendered from."""
+    return folder if row is None else _revision_dir(folder, row)
+
+
 def _revision_dir(folder: Path, row: dict) -> Path:
-    return folder / "source" / ("cv_revisions" if row["kind"] == "claim" else "render_revisions") / row["id"]
+    return folder / "source" / ("cv_revisions" if row["store"] == "claim" else "render_revisions") / row["id"]
 
 
 def _original_stem(folder: Path) -> str:
@@ -72,7 +150,7 @@ def _files(folder: Path, row: dict) -> list[tuple[Path, str]]:
     """``(source file, name before the revision tag)`` for each document a revision holds."""
     source = _revision_dir(folder, row)
     out = []
-    if row["kind"] == "claim":
+    if row["store"] == "claim":
         stem = _original_stem(folder)
         for name, suffix, tag in _CLAIM_FILES:
             out.append((source / name, f"{stem}{tag}{suffix}"))
@@ -136,7 +214,11 @@ def sync_revision_files(config, profile_id, job_id) -> int:
 
 
 def list_revisions(config, profile_id, job_id) -> list[dict]:
-    """All revisions, newest first, as the workspace shows them. Backfills missing copies first."""
+    """All revisions, newest first, as the workspace shows them. Backfills missing copies first.
+
+    Each row says which version it was built on (``parent`` is that revision's id, ``parent_number``
+    its number; both ``None`` for the original draft). Only a read: no record is rewritten.
+    """
     sync_revision_files(config, profile_id, job_id)
     folder = application_folder(config, profile_id, job_id)
     rows = []
@@ -144,8 +226,10 @@ def list_revisions(config, profile_id, job_id) -> list[dict]:
         saved = datetime.fromtimestamp(int(row["id"][:19]) / 1e9, tz=timezone.utc)
         rows.append({
             "id": row["id"], "kind": row["kind"], "number": row["number"], "label": row["label"],
-            "claim": row.get("claim") if row["kind"] == "claim" else None,
-            "pages": row.get("pages" if row["kind"] == "claim" else "cv_pages"),
+            "claim": row.get("claim") if row["store"] == "claim" else None,
+            "pages": row.get("pages" if row["store"] == "claim" else "cv_pages"),
+            "parent": row["parent"], "parent_number": row["parent_number"], "summary": row["summary"],
+            "layout_preset": row.get("layout_preset"),
             "saved_at": saved.isoformat(),
             "files": [n for n in revision_file_names(folder, row) if (folder / FOLDER_NAME / n).is_file()],
         })
@@ -166,3 +250,90 @@ def read_revision_content(config, profile_id, job_id, revision_id: str) -> dict:
             raise ValueError("The revision's saved text could not be found.")
         out[key] = json.loads(path.read_text(encoding="utf-8-sig"))
     return out
+
+
+# --- restore: a new revision that copies an older one ------------------------------------------
+
+
+def restore_revision(config, profile_id, job_id, version: str) -> dict:
+    """Save a new revision that is a copy of ``version`` (a revision id, or ``"original"``).
+
+    Never destructive: the copied version, the original draft and every other revision stay as they
+    are, and the copy becomes the latest version. It is built on the version it copies. A revision's
+    documents are copied byte for byte; the original draft is re-rendered from its saved text
+    (free, no model call). Returns the new revision's record.
+    """
+    from services.application_render import _source_id, _revision_root, save_render_revision
+
+    if version == ORIGINAL:
+        return save_render_revision(
+            config, profile_id, job_id, base_revision=ORIGINAL,
+            _kind="restore", _summary="Restored the original draft")
+    folder = application_folder(config, profile_id, job_id)
+    rows = _timeline(config, profile_id, job_id)
+    row = next((r for r in rows if r["id"] == version), None)
+    if row is None:
+        raise ValueError("The version to restore could not be found.")
+    source = _revision_dir(folder, row)
+    saved = read_revision_content(config, profile_id, job_id, version)
+    files = _files(folder, row)
+    if not files:
+        raise ValueError("That version has no saved documents to restore.")
+    root = _revision_root(folder)
+    root.mkdir(parents=True, exist_ok=True)
+    revision = f"{time.time_ns()}-{uuid4().hex[:10]}"
+    names = sorted({name for _, name in files})
+    with TemporaryDirectory(prefix=".draft-", dir=root) as scratch:
+        stage = Path(scratch) / "revision"
+        (stage / "source").mkdir(parents=True)
+        for path, name in files:
+            shutil.copy2(path, stage / name)
+        for name in ("content.json", "profile_snapshot.json"):
+            shutil.copy2(source / "source" / name, stage / "source" / name)
+        record = {
+            "id": revision, "kind": "restore", "restored_from": version, "parent": version,
+            "base_revision": version, "source_id": _source_id(saved["content"], saved["snapshot"]),
+            "layout_preset": row.get("layout_preset") or "auto",
+            "cv_pages": row.get("cv_pages", row.get("pages")),
+            "cover_letter_pages": row.get("cover_letter_pages"),
+            "cover_letter_words": row.get("cover_letter_words"),
+            "warnings": [w for w in row.get("warnings") or () if isinstance(w, str)],
+            "artifacts": names, "summary": f"Restored version {row['number']}",
+        }
+        (stage / "revision.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+        stage.rename(root / revision)
+    publish_revision_quietly(config, profile_id, job_id, revision)
+    return record
+
+
+# --- open the Revisions folder in the file manager --------------------------------------------
+
+
+def _launch_file_manager(folder: Path) -> None:
+    """Show ``folder`` in Finder, Explorer or the desktop's file manager. Never blocks."""
+    if sys.platform == "win32":
+        os.startfile(str(folder))  # type: ignore[attr-defined]  # noqa: S606 - a folder this module resolved
+    else:
+        command = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([command, str(folder)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,  # noqa: S603
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def open_revisions_folder(config, profile_id, job_id) -> str:
+    """Open this application's ``Revisions`` folder in the computer's file manager.
+
+    Local only: the folder is the one this module resolves, never a path from the caller, and the
+    API refuses requests that do not come from this machine. Copies any missing revision into the
+    folder first. Raises ``ValueError`` (a sentence for the person) when there is nothing to open or
+    the file manager cannot be started. Returns the folder's name.
+    """
+    sync_revision_files(config, profile_id, job_id)
+    folder = application_folder(config, profile_id, job_id) / FOLDER_NAME
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("This application has no Revisions folder yet. Save a revision first.")
+    try:
+        _launch_file_manager(folder)
+    except (OSError, AttributeError) as error:
+        logger.warning("Could not open %s: %s", folder, error)
+        raise ValueError("The Revisions folder could not be opened on this computer.") from error
+    return FOLDER_NAME
