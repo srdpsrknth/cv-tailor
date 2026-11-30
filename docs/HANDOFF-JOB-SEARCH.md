@@ -44,7 +44,9 @@ Don't reopen these without the user.
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-- *(none yet; WP1 will add the ADR's open questions here)*
+1. **R8, R11–R15. Defaults for existing profiles.** Should the first search include uncertain locations, unconfirmed eligibility and mixed/unknown posting languages with labels, with English-only as an explicit saved-search option? Should inferred CEFR levels be offered for individual confirmation when the profile is edited, with migration optional?
+2. **R2. Jooble.** Should WP4 prepare a disabled DE/IE adapter gated on terms that cover personal desktop use, attribution, caching and shortlist retention, then run a live check only with owner-provided regional keys and permission? The alternative is to leave Jooble as a manual link until those terms and keys are available.
+3. **R2. OpenRouter discovery.** Should paid web discovery stay deferred, or may WP1 run a one-time pilot with up to four generic DE/IE searches and a USD 0.02 spending limit to measure verified jobs added beyond deterministic feeds? The estimate is USD 0.006 at the example rates. This question does not change the separate confirm-first R24 enrichment decision.
 
 ## Work packages
 
