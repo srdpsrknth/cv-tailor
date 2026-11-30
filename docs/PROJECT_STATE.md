@@ -6,6 +6,7 @@
 
 ## Current work
 
+- **Job-search redesign (branch `arundhathi/job-search-redesign`, 2026-11-30).** Replaces the ADR 0018 implementation per [ADR 0030](DECISIONS/0030-job-search-redesign.md). Design in [ADR 0032](DECISIONS/0032-job-search-design.md) (draft), requirements and work packages in the [plan](JOB_SEARCH_REDESIGN_PLAN.md). Resume from the [handoff](HANDOFF-JOB-SEARCH.md). No code changed yet; next is WP1 (research and ADR).
 - PR #1 is merged. ADRs 0026-0029 are approved. The release's Windows document verification is complete. See the [verification record](HANDOFF-PR1-VERIFY.md).
 - The integration branch includes shorter-bullet guidance, an overflow retry budget based on visible editable prose, a PDF warning for bullets spanning three or more lines, and one combined Technologies list per role across PDF, Word and text.
 - Editable suggested claims and same-application CV revisions are in the Windows working tree. Claim confirmation is local. Optional paid drafting previews wording for review. Saving a confirmed claim to the profile and approving a CV revision are separate actions.
