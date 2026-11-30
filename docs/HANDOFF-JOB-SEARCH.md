@@ -6,8 +6,8 @@ Read this first to resume the job-search redesign on any device, with any coding
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
-- **Phase (cont.):** WP3 (engine) is in review on `arundhathi/job-search-redesign--wp3`: `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it. It waits for the owner's OK to merge into the integration branch.
-- **Next step:** owner reviews and approves merging `--wp3` into `arundhathi/job-search-redesign`. WP4 (connectors) can start now against the published contract; WP5 and WP6 start after the merge.
+- **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
+- **Next step:** claim WP4 (connectors, against the contract in `jobsearch/contract.py`), WP5 (state) or WP6 (hand-off). They can run in parallel on separate `--wpN` branches.
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`.
 
 ## Connector→engine contract (WP3, published for WP4)
@@ -78,7 +78,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done (de64d5d) | `arundhathi/job-search-redesign` | `de64d5d` |
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
-| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | in review | `arundhathi/job-search-redesign--wp3` | `5d31d30` |
+| WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
@@ -142,7 +142,7 @@ Newest first. Use this format:
 - Changed: published the connector→engine contract (`contract.py`, `Job.family`, `description_kind`, `attribution`). Built the engine in `backend/jobsearch/`: concurrent fetch with per-board isolation, per-host pacing, a run budget with fair scheduling, 429/Retry-After handling, a 5 MiB cap, cancellation and a ten-minute private feed cache (memory-only for Arbeitnow); the query language and single matcher; eligibility from home, permit and override countries with sponsorship stance; CEFR language checks; the seniority lexicon; explainable ranking; one global page with a cursor; and a funnel with exclusions by reason. Wired the CLI `jobs search` to `jobsearch.service` with every saved filter. Updated `HOW_TO_GENERATE.md`.
 - Tests: new `test_jobsearch_fetch.py`, `test_jobsearch_engine.py`, `test_jobsearch_match.py` and CLI cases cover D1–D7, D14 and D15 offline. `python scripts/test.py full` → 2,342 passed, 5 skipped at `5d31d30` (baseline 2,259 + 83 new tests). No web files changed.
 - Commits: `85776e5` claim takeover, `86439e0` contract, `f56f511` fetch, `82899dc` CLI wiring, `55b3a46` engine tests, `d608301` docs, `5d31d30` CLI defaults test port, plus WIP `wip(job-search)` and this handoff commit.
-- Next: owner review of `--wp3`, then merge into the integration branch (ask first). WP4 replaces `jobsearch/adapters.py` with `jobsearch/sources/` and the registry.
+- Next: merged into the integration branch with the owner's OK (fast-forward). WP4 replaces `jobsearch/adapters.py` with `jobsearch/sources/` and the registry.
 - Blockers or questions: Q1 (credential, D17/R26). The API, bridge and web UI still use the old engine until WP7.
 
 ### 2026-11-30, Claude Code (Opus 5.5), WP3 claim takeover
