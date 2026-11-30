@@ -3,17 +3,27 @@ name: Web UI
 # Frontend checks (ADR 0031). Python-only users never need Node: web/dist is committed.
 # Runs on Ubuntu, macOS and Windows (WP12): types, unit tests, the API types check, the
 # dist-current check and the Playwright end-to-end tests over a synthetic store.
+# Triggers: every push to any branch that touches these paths, plus pull requests from forks. A pull request
+# from a branch of this repository is already tested by that branch's push, on the same commit, so the job
+# skips itself for it. Newer pushes to a branch cancel its older runs.
 on:
   push:
     paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
-            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt', '.github/workflows/web.yml']
+            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
+            '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
   pull_request:
     paths: ['web/**', 'backend/**', 'ui/services_bridge.py', 'scripts/generate_api_types.py', 'templates/**',
-            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt', '.github/workflows/web.yml']
+            'cover_letter_latex_template/**', 'docs/design/tokens.css', 'requirements.lock.txt',
+            '.github/workflows/web.yml', '.github/scripts/install-tex.sh']
+
+concurrency:
+  group: web-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   web:
     name: web (${{ matrix.os }})
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -49,49 +59,48 @@ jobs:
       - run: python -m pip install -r ../requirements.lock.txt
       # The generated TypeScript types must match the API's OpenAPI schema.
       - run: python ../scripts/generate_api_types.py --check
-      - name: Install TeX Live (Ubuntu)
+      # TeX and Chromium are independent downloads, so one step runs them side by side.
+      # .github/scripts/install-tex.sh holds the per-OS TeX recipe (third-party setup actions are blocked
+      # for this repository: "Repository access blocked" at "Set up job"). On Linux the TeX Live tree is
+      # restored from the cache below, and the script installs it only on a miss.
+      - name: Restore TeX Live (Ubuntu)
         if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/texlive
+          key: texlive-${{ runner.os }}-${{ hashFiles('.github/scripts/install-tex.sh') }}
+      # Chromium is keyed on the Playwright version, so a dependency bump that leaves it alone keeps the cache.
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install TeX and Chromium
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra
-      # macOS and Windows install TeX through their own package managers: third-party setup
-      # actions are blocked for this repository ("Repository access blocked" at "Set up job").
-      # The packages are the ones templates/cv/main.tex.jinja2 loads (carlito needs fontaxes
-      # and mweights).
-      - name: Install BasicTeX (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install --cask basictex
-          echo "/Library/TeX/texbin" >> "$GITHUB_PATH"
-          export PATH="/Library/TeX/texbin:$PATH"
-          sudo tlmgr update --self
-          sudo tlmgr install carlito fontaxes mweights lato microtype geometry xcolor enumitem \
-            needspace hyperref refcount amsfonts
-      - name: Install MiKTeX (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          choco install miktex --no-progress -y
-          bin="/c/Program Files/MiKTeX/miktex/bin/x64"
-          echo "C:\Program Files\MiKTeX\miktex\bin\x64" >> "$GITHUB_PATH"
-          export PATH="$bin:$PATH"
-          # Packages a document asks for are fetched while it compiles; the rest up front.
-          initexmf --admin --set-config-value='[MPM]AutoInstall=1'
-          miktex --admin packages update-package-database
-          miktex --admin packages update
-          # "packages install" fails on a package the basic set already has, so one at a time.
-          for package in carlito fontaxes mweights lato microtype geometry xcolor enumitem \
-              needspace hyperref refcount amsfonts; do
-            miktex --admin packages install "$package" || echo "$package: already installed"
-          done
-          initexmf --admin --update-fndb
+          bash ../.github/scripts/install-tex.sh > "$RUNNER_TEMP/tex.log" 2>&1 &
+          tex_pid=$!
+          status=0
+          # The browser is skipped when the cache restored it; Linux still needs its system libraries.
+          if [ "$RUNNER_OS" = Linux ]; then npx playwright install-deps chromium || status=$?; fi
+          npx playwright install chromium || status=$?
+          wait "$tex_pid" || status=$?
+          echo "::group::TeX install log"
+          cat "$RUNNER_TEMP/tex.log"
+          echo "::endgroup::"
+          exit "$status"
+      # The script writes to GITHUB_PATH from a background process; the next step sees it.
       - run: pdflatex --version
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
           CI: 'true'
           CVTAILOR_PYTHON: python
-          # Windows and macOS runners are slower to build five copies of the UI and start five servers.
+          # Windows and macOS runners are slower to build the UI and start five servers.
           CVTAILOR_E2E_SERVER_TIMEOUT_MS: '300000'
       - uses: actions/upload-artifact@v4
         if: failure()

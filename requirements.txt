@@ -27,3 +27,4 @@ tzdata>=2025.1
 
 # Development Tools
 pytest>=7.4.4
+pytest-xdist>=3.5.0

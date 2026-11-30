@@ -5,3 +5,4 @@ playwright-report/
 !dist/
 # The repository-wide Python "lib/" rule would otherwise hide the UI's source modules.
 !src/lib/
+.e2e-dist/

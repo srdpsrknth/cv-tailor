@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
@@ -25,6 +26,16 @@ const python = process.env.CVTAILOR_PYTHON ?? venv ?? (process.platform === 'win
 // macOS and Windows runners.
 const SERVER_TIMEOUT = Number(env.CVTAILOR_E2E_SERVER_TIMEOUT_MS ?? 180_000);
 
+// One build serves every project: the five servers differ in their store, never in the UI they serve.
+// Building here, once, replaces five builds that ran at the same time and fought over the CPU. The flag
+// keeps the Playwright workers, which load this file again, from building a second time.
+// Outside test-results/, which Playwright empties at the start of a run.
+const DIST = '.e2e-dist';
+if (!env.CVTAILOR_E2E_DIST_BUILT && !env.CVTAILOR_E2E_SKIP_BUILD) {
+  execSync(`npx vite build --outDir ${DIST} --emptyOutDir --logLevel error`, { cwd: import.meta.dirname, stdio: 'inherit' });
+  env.CVTAILOR_E2E_DIST_BUILT = '1';
+}
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
@@ -38,20 +49,16 @@ export default defineConfig({
     // The shell against the fixture mock, served by `vite preview`.
     { name: 'shell', testMatch: /[\\/](behaviour|layout)\.spec\.ts$/, use: { baseURL: `http://localhost:${PORT}/app/` } },
     // The workspace against the real /api/v2. Tests share one store and change it (one switches the
-    // server-remembered candidate), so they run in order, one file at a time.
+    // server-remembered candidate; workspace-revise.spec.ts, WP7, edits the profile and the claims), so they
+    // run in order, one file at a time. Files run alphabetically, so workspace-revise.spec.ts goes last,
+    // after the read-mostly specs. It used to be a second project that depended on this one; Playwright
+    // starts a dependent project only after every independent project has finished, which kept the
+    // 23 seconds of revise tests from overlapping the (longer) newapp project.
     {
       name: 'workspace',
-      testMatch: /workspace-(?!revise|answers).*\.spec\.ts/,
+      testMatch: /workspace-(?!answers).*\.spec\.ts/,
       fullyParallel: false,
       workers: 1,
-      use: { baseURL: `http://localhost:${API_PORT}/app/` },
-    },
-    // WP7 changes the profile and the claims, so it runs alone, after the read-mostly workspace specs.
-    {
-      name: 'workspace-edit',
-      testMatch: /workspace-revise\.spec\.ts/,
-      dependencies: ['workspace'],
-      fullyParallel: false,
       use: { baseURL: `http://localhost:${API_PORT}/app/` },
     },
     // New application (WP6): its own server and store, with country rules and a stub for the paid run.
@@ -79,31 +86,31 @@ export default defineConfig({
   // Tests run against fresh builds in scratch folders, so they never depend on a stale web/dist.
   webServer: [
     {
-      command: `npx vite build --outDir test-results/dist --emptyOutDir && npx vite preview --outDir test-results/dist --port ${PORT} --strictPort`,
+      command: `npx vite preview --outDir ${DIST} --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}/app/`,
       reuseExistingServer: false,
       timeout: Math.max(120_000, SERVER_TIMEOUT),
     },
     {
-      command: `npx vite build --outDir test-results/dist-api --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-api --port ${API_PORT}`,
+      command: `"${python}" tests/e2e/server/serve.py --dist ${DIST} --port ${API_PORT}`,
       url: `http://localhost:${API_PORT}/app/`,
       reuseExistingServer: false,
       timeout: SERVER_TIMEOUT,
     },
     {
-      command: `npx vite build --outDir test-results/dist-newapp --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --newapp --dist test-results/dist-newapp --port ${NEWAPP_PORT}`,
+      command: `"${python}" tests/e2e/server/serve.py --newapp --dist ${DIST} --port ${NEWAPP_PORT}`,
       url: `http://localhost:${NEWAPP_PORT}/app/`,
       reuseExistingServer: false,
       timeout: SERVER_TIMEOUT,
     },
     {
-      command: `npx vite build --outDir test-results/dist-profile --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --dist test-results/dist-profile --port ${PROFILE_PORT} --stub-key-check`,
+      command: `"${python}" tests/e2e/server/serve.py --dist ${DIST} --port ${PROFILE_PORT} --stub-key-check`,
       url: `http://localhost:${PROFILE_PORT}/app/`,
       reuseExistingServer: false,
       timeout: SERVER_TIMEOUT,
     },
     {
-      command: `npx vite build --outDir test-results/dist-answers --emptyOutDir --logLevel error && "${python}" tests/e2e/server/serve.py --answers --dist test-results/dist-answers --port ${ANSWERS_PORT}`,
+      command: `"${python}" tests/e2e/server/serve.py --answers --dist ${DIST} --port ${ANSWERS_PORT}`,
       url: `http://localhost:${ANSWERS_PORT}/app/`,
       reuseExistingServer: false,
       timeout: SERVER_TIMEOUT,
