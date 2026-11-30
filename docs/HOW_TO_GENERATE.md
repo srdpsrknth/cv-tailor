@@ -679,9 +679,15 @@ python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boa
 python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boards.txt" --apply
 ```
 
-The current CLI fetches configured softgarden, German Personio, Greenhouse, global
-Lever and Arbeitnow sources. It reports other selected entries as unavailable.
-The redesigned search engine and remaining connectors are planned for WP3 and WP4.
+The CLI search runs on the redesigned engine. It reads configured softgarden,
+Personio, Greenhouse, Lever and Arbeitnow boards concurrently, at most one request
+at a time per host, within a request budget (`--max-requests`, default 30). One
+failing board never hides the others: each board reports its own state, such as
+`ok`, `cached`, `partial`, `failed`, `rate_limited` or `budget_skipped`. Feeds are
+cached privately for ten minutes, so repeating a search with other filters makes no
+new requests; `--refresh` bypasses the cache. Ashby is on hold under the source
+policy, and the remaining families report `unsupported` until their connectors
+land (WP4).
 Workday link entries use `jobs sources add workday_link SLUG --company NAME --careers-url URL`.
 A listing entry uses `jobs sources add workday_cxs TENANT --instance INSTANCE --site SITE --opt-in`.
 The opt-in records your preference. Listing access also requires approval for the
@@ -706,12 +712,26 @@ python cvtailor.py --profile-id sample-analyst jobs saved remove data-engineerin
 ```
 
 Explicit search flags override saved values, which otherwise inherit the profile's
-defaults. For now, saved searches can run with keywords, country, city, remote mode
-and limit. Posting-language, seniority and eligibility visibility options can be
-stored for the redesigned engine. Running a saved search that explicitly sets
-these newer filters returns an error. The current matcher reports matching reasons
-and eligibility checks. Global pagination and the redesigned matching logic are
-planned for WP3. Put `--json` before `jobs` for machine-readable output.
+defaults. Every saved filter applies, including English-only postings, seniority
+and the uncertainty and ineligible switches.
+
+`--keywords` takes a small query language: words must all match, `OR` (upper case)
+separates alternatives, `"quoted phrases"` match in order, `-word` excludes, and
+`title:word` or `--title-only` matches titles only. `c++`, `c#` and `.net` are kept
+as written. Malformed queries are refused before anything is fetched.
+
+Each result lists the named signals that ranked it and any eligibility findings.
+Eligibility uses the profile's home countries, permit countries and country
+overrides; a country that needs employer support or its own permit is shown as
+CHECK, not hidden. A posting that rules out sponsorship where you need it, or asks
+for a confirmed language level above yours, is ineligible and hidden unless you
+pass `--show-ineligible`. An unconfirmed CEFR level can't prove a requirement met
+or missed, so it shows as CHECK. Postings with an unknown country stay in the
+results with their location marked, unless you pass
+`--no-include-uncertain-locations`. The summary counts every hidden posting by
+reason. `--limit` sets the page size for the whole search; use the printed
+`--cursor` value to see the next page. Put `--json` before `jobs` for
+machine-readable output.
 
 For a one-off search, `jobs search --profile FILE` reads a standalone profile
 without using the profile's stored sources or saved searches. Supply the board
