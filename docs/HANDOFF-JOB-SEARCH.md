@@ -53,7 +53,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP | Title | Status | Branch | Last commit |
 |---|---|---|---|---|
 | WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done | `arundhathi/job-search-redesign` | (this commit) |
-| WP1 | Research and ADR 0033 draft | todo | | |
+| WP1 | Research and ADR 0033 draft | claimed: Codex (GPT-6), 2026-11-30 | `arundhathi/job-search-redesign` | |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | todo | | |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | todo | | |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
