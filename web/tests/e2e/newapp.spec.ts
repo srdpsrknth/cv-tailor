@@ -99,7 +99,10 @@ test('paste, estimate, confirm with the keyboard, follow the stages, and open th
   await page.keyboard.press('Enter');
   expect(await focusInfo(page)).toMatchObject({ group: true });
 
-  // Tab from the group reaches the start button, which is a separate, explicit step.
+  // Tab from the group reaches the start button, which is a separate, explicit step. The button is
+  // disabled (and skipped by Tab) while an estimate refresh runs, so wait as a person would: on the
+  // slower Windows runner Tab otherwise landed on Cancel.
+  await expect(group.locator('[data-act="start"]')).toBeEnabled();
   await page.keyboard.press('Tab');
   expect(await focusInfo(page)).toMatchObject({ act: 'start' });
   const request = page.waitForRequest((r) => r.url().endsWith('/runs') && r.method() === 'POST');
