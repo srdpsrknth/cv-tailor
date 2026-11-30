@@ -140,3 +140,45 @@ def test_cache_readmission_goes_through_the_same_gate(analyst_profile, analyst_s
     cv.summary = ["Experience in data, but no direct experience in monitoring."]
     with pytest.raises(ValueError):
         validation.validate_cv(cv, analyst_profile, ProfileRules())
+
+
+def _studying_where_they_worked(profile):
+    """Synthetic: ended roles whose names share words with an ongoing degree's institute."""
+    from models.profile import Education
+
+    ended_affiliate = profile.experience[0].model_copy(update={
+        "company": "Northgate Institute of Data Science at Riverside Hospital; Harbor School of Medicine",
+        "end_date": "2026-03",
+    })
+    ended_same_institute = profile.experience[0].model_copy(update={
+        "company": "Northgate-Institute", "end_date": "2025-06",
+    })
+    studies = Education(
+        degree="MS in Data Science", institution="Northgate Institute", start_year=2025, end_year=2027, ongoing=True,
+    )
+    return profile.model_copy(update={
+        "experience": [ended_affiliate, ended_same_institute, *profile.experience],
+        "education": [studies, *profile.education],
+    })
+
+
+def test_current_studies_at_an_institute_named_like_an_ended_role_are_allowed(analyst_profile):
+    """Regression: a true sentence about an ongoing MS was rejected three times because
+    the ended affiliate role's name shares the institute's and the degree's words."""
+    profile = _studying_where_they_worked(analyst_profile)
+    validation._validate_letter_tense(
+        ["I'm currently pursuing an MS in Data Science at Northgate Institute, with earlier "
+         "training in statistics."],
+        profile,
+    )
+    validation._validate_letter_tense(["I am currently studying at the Northgate-Institute."], profile)
+
+
+def test_words_unique_to_the_ended_role_are_still_caught(analyst_profile):
+    profile = _studying_where_they_worked(analyst_profile)
+    with pytest.raises(ValueError, match="Riverside Hospital"):
+        validation._validate_letter_tense(
+            ["At Riverside Hospital I am currently building cohort pipelines."], profile
+        )
+    with pytest.raises(ValueError, match="Contoso"):
+        validation._validate_letter_tense(["In my current role at Contoso I built reports."], profile)
