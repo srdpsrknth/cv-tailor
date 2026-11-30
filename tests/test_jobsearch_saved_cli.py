@@ -98,6 +98,7 @@ def test_r15_r21_saved_search_cli_applies_defaults_and_explicit_overrides(job_st
                    "--all-sources", "--country", "") == 0
     assert load_saved_searches("sample", store=job_store).config.get("sample-search").filters.country == ""
     assert run_cli(job_store, "search", "--limit", "0") != 0
+    assert run_cli(job_store, "search", "--max-requests", "0") != 0
     assert fake.call_count == 2
 
 

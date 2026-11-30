@@ -62,7 +62,7 @@ def _source_selection(args, entries, *, standalone=False):
             raise CliError(
                 f"No known source matches {', '.join(sorted(only - known))}.",
                 EXIT_USAGE,
-                hint="Run `cvtailor jobs sources list` to see configured IDs.",
+                hint="Use a family name such as lever or personio. Run `cvtailor jobs sources list` to see the configuration.",
             )
         entries = [entry for entry in entries if entry.family in only
                    or ("ats" in only and entry.family in families)]
@@ -76,10 +76,12 @@ def _legacy_sources(entries, args):
     from services.job_connectors import ArbeitnowSource, AtsBoard, AtsSource, PersonioSource, SoftgardenSource
     from services.job_http import JobHttpClient
 
-    client = JobHttpClient(
-        request_budget=getattr(args, "max_requests", None) or 60,
-        min_interval=0.5,
-    )
+    request_budget = getattr(args, "max_requests", None)
+    if request_budget is None:
+        request_budget = 60
+    if request_budget < 1:
+        raise CliError("--max-requests must be at least 1.", EXIT_USAGE)
+    client = JobHttpClient(request_budget=request_budget, min_interval=0.5)
     tenants = {"softgarden": [], "personio": []}
     boards = []
     sources = []
