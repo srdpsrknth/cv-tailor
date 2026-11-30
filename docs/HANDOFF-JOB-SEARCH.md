@@ -5,8 +5,8 @@ Read this first to resume the job-search redesign on any device, with any coding
 ## Where things stand
 
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
-- **Phase:** WP1 research and the Proposed ADR 0033 are in review. See the [dated source evidence](analysis/job-sources-research.md#wp1-revalidation-2026-11-30). No application code changed.
-- **Next step:** Complete the WP1 owner check-in below and record the answers in Decisions. If the owner authorizes paid discovery, record the bounded pilot result before closing WP1. WP2 starts after the check-in gate.
+- **Phase:** WP1 is complete. ADR 0033 is Proposed and the owner check-in is complete. See the [dated source evidence](analysis/job-sources-research.md#wp1-revalidation-2026-11-30). No application code changed.
+- **Next step:** Claim WP2 for source configuration, profile additions, saved searches and CLI `jobs sources` (R1, R12, R14, R15, R21).
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,182 passed, 5 skipped, 12 Google GenAI deprecation warnings. WP1's final run matched the baseline.
 
 ## Read in this order
@@ -42,6 +42,7 @@ Don't reopen these without the user.
 | 2026-11-30 | user | **Existing profile defaults (R8, R11–R15):** label and include uncertain locations, eligibility marked “check” and mixed or unknown posting languages in the first search. English-only is explicit. Offer individual confirmation of inferred CEFR levels when editing a profile, with migration optional. |
 | 2026-11-30 | user | **Jooble (R2):** defer building the adapter until terms covering the personal desktop workflow and the regional keys are available. |
 | 2026-11-30 | user | **OpenRouter discovery research (R2):** authorize a one-time WP1 pilot of up to four generic DE/IE searches, with a USD 0.02 spend limit. The R24 confirm-first enrichment rules still apply. |
+| 2026-11-30 | Codex, WP1 | **Paid discovery verdict (R2):** defer an adapter. The four-query pilot found four open matches beyond the sample for USD 0.007266. Three required a separate employer-site lookup. Revisit when current, canonical posting links can be obtained reliably under the source policy. |
 
 ## Open questions for the user
 
@@ -56,7 +57,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP | Title | Status | Branch | Last commit |
 |---|---|---|---|---|
 | WP0 | Bootstrap: branch, handoff, plan, ADR skeleton | done | `arundhathi/job-search-redesign` | (this commit) |
-| WP1 | Research and ADR 0033 draft | claimed: Codex (GPT-6), 2026-11-30 | `arundhathi/job-search-redesign` | |
+| WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | todo | | |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | todo | | |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
@@ -117,6 +118,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-11-30, Codex (GPT-6), WP1
+- Changed: verified public ATS sources and country coverage samples, documented exact policy gates for aggregators and Workday, and drafted ADR 0033 through R27. Recorded all owner answers. The authorized OpenRouter pilot found four open matches beyond the sampled boards at USD 0.007266 across four searches. Deferred paid discovery.
+- Tests: `python scripts/test.py changed` → exit 0, no tests selected for docs-only edits. Baseline and final `python scripts/test.py full` → 2,182 passed, 5 skipped, 12 Google GenAI deprecation warnings. No web files changed.
+- Commits: `d313b9a` claim, `6df3bbb` ADR, `bd5f86f` Workday and aggregator research, `1081d4f` owner decisions, `941a821` ATS evidence, `8e3c0e8` discovery verdict and project state.
+- Next: claim WP2 and fix the source configuration, profile and saved-search contracts before WP3 and WP4.
+- Blockers or questions: no open owner questions. Workday CXS remains inactive without verified tenant permission. Jooble is deferred pending applicable terms and regional keys. No authenticated aggregator or Workday CXS payload was probed.
 
 ### 2026-11-30, Claude Code (Opus), WP0
 - Changed: created the branch from `refactor/architecture-v2` (`f819ada`). Added this handoff, `JOB_SEARCH_REDESIGN_PLAN.md` and the ADR 0033 skeleton. Linked them from the ADR index, ROADMAP, PROJECT_STATE and ADR 0030. User decisions recorded above. Later the same day: merged `refactor/architecture-v2` at `5e363ad` (PR #3) into this branch and renumbered the design ADR from 0032 to 0033, because PR #3 used 0032 for cumulative revisions. Paths updated for the bridge move and the Streamlit removal.
