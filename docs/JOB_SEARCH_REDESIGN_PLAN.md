@@ -1,6 +1,6 @@
 # Job-search redesign plan
 
-**Status:** Working plan, 2026-11-30. The design is decided in [ADR 0033](DECISIONS/0033-job-search-design.md) (draft) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
+**Status:** Working plan, 2026-11-30. The design is decided in [ADR 0033](DECISIONS/0033-job-search-design.md) (Proposed) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
 
 This plan replaces the job-search implementation described in [ADR 0018](DECISIONS/0018-job-discovery.md). It meets the requirements in [ADR 0030](DECISIONS/0030-job-search-redesign.md) and the scope the user set on 2026-11-30 (recorded in the handoff's Decisions table).
 
