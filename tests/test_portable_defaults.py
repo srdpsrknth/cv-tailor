@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from cli.commands import doctor
 from cli.main import main
@@ -7,7 +8,7 @@ from config import Config
 from models.profile import JobSearchDefaults, Profile
 from models.tailored_output import TailoredCV
 from renderers.upload_cv import render_upload_cv
-from services import job_search
+from jobsearch import service as jobsearch_service
 from services.application_store import make_job_id
 from services.cache_store import serialize_profile_bytes
 from services.validation import profile_facts_json
@@ -28,19 +29,20 @@ def test_cli_job_defaults_follow_selected_profile_and_explicit_options(tmp_path,
         ))
     queries = []
 
-    def search(sources, profile, query, **kwargs):
-        queries.append(query)
-        return job_search.SearchOutcome(query=query)
+    def search(request, **kwargs):
+        queries.append(request)
+        return SimpleNamespace(as_dict=lambda: {})
 
-    monkeypatch.setattr(job_search, "search_jobs", search)
+    monkeypatch.setattr(jobsearch_service, "search", search)
     for candidate, overrides in (
         ("one", []), ("two", []), ("three", []),
         ("one", ["--country", "IN", "--city", "", "--no-remote"]),
     ):
-        assert main(["--store", str(tmp_path), "--profile-id", candidate, "jobs", "search", *overrides]) == 0
-    assert [(q.country, q.city, q.remote, q.keywords) for q in queries] == [
-        ("CA", "Toronto", True, "sql"), ("AU", "Perth", None, None),
-        (None, None, None, None), ("IN", None, None, "sql"),
+        assert main(["--store", str(tmp_path), "--profile-id", candidate, "--json",
+                     "jobs", "search", *overrides]) == 0
+    assert [(q.country, q.city, q.remote_only, q.query) for q in queries] == [
+        ("CA", "Toronto", True, "sql"), ("AU", "Perth", False, ""),
+        ("", "", False, ""), ("IN", "", False, "sql"),
     ]
     assert main(["--store", str(tmp_path), "--profile-id", "one", "jobs", "search", "--country", "invalid"]) == 2
     assert len(queries) == 4
