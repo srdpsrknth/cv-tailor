@@ -1,0 +1,136 @@
+"""R1, R15 and R21 CLI and saved-search regressions. All tests are offline (R25)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from cli.main import main
+from jobsearch.saved import SavedSearch, SavedSearches, load_saved_searches, save_saved_searches
+from jobsearch.storage import RevisionConflict
+from services.profile_store import ProfileStore
+
+PROFILE_FIXTURE = Path(__file__).parent / "fixtures" / "profiles" / "synthetic_analyst.yaml"
+
+
+@pytest.fixture
+def job_store(tmp_path):
+    for profile_id in ("sample", "other"):
+        path = tmp_path / "profiles" / profile_id / "profile.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(PROFILE_FIXTURE.read_bytes())
+    return tmp_path
+
+
+def run_cli(job_store, *args):
+    return main(["--store", str(job_store), "--profile-id", "sample", "--json", "jobs", *args])
+
+
+def test_r15_searches_round_trip_private_and_atomic(job_store):
+    store = ProfileStore.at(job_store)
+    empty = load_saved_searches("sample", store=store)
+    search = SavedSearch(id="analytics", name="Analytics", query="title:analytics",
+                         source_ids=("lever:sample-board",), filters={"country": "Germany"})
+    config = SavedSearches(searches=[search])
+    saved = save_saved_searches("sample", config, expected_revision=empty.revision, store=store)
+    assert saved.backup_path is None
+    assert load_saved_searches("sample", store=store) == saved
+    assert saved.config.get("analytics").filters.country == "DE"
+    assert not load_saved_searches("other", store=store).config.searches
+
+    updated = save_saved_searches("sample", SavedSearches(), expected_revision=saved.revision, store=store)
+    assert updated.backup_path and updated.backup_path.is_file()
+    with pytest.raises(RevisionConflict):
+        save_saved_searches("sample", config, expected_revision=saved.revision, store=store)
+    assert not load_saved_searches("sample", store=store).config.searches
+
+
+def test_r1_r21_source_commands_preview_then_import_and_remove(job_store, capsys):
+    legacy = job_store / "board-list.txt"
+    legacy.write_text("# synthetic\nats:greenhouse:sample-board:Example Company\npersonio:sample-team\n",
+                      encoding="utf-8")
+    assert run_cli(job_store, "sources", "import", str(legacy)) == 0
+    assert json.loads(capsys.readouterr().out)["preview"] is True
+    assert not (job_store / "profiles" / "sample" / "job_sources.yaml").exists()
+    assert run_cli(job_store, "sources", "import", str(legacy), "--apply") == 0
+    assert json.loads(capsys.readouterr().out)["preview"] is False
+    assert run_cli(job_store, "sources", "validate") == 0
+    output = json.loads(capsys.readouterr().out)
+    assert {row["id"] for row in output["sources"]} == {"greenhouse:sample-board", "personio:sample-team"}
+
+    assert run_cli(job_store, "sources", "add", "lever", "unsafe/path") != 0
+    capsys.readouterr()
+    assert run_cli(job_store, "sources", "remove", "greenhouse:sample-board") == 0
+    assert [row["id"] for row in json.loads(capsys.readouterr().out)["sources"]] == ["personio:sample-team"]
+
+
+def test_r15_r21_saved_search_cli_applies_defaults_and_explicit_overrides(job_store, capsys, monkeypatch):
+    assert run_cli(job_store, "sources", "add", "lever", "sample-board") == 0
+    assert run_cli(job_store, "saved", "add", "Analytics", "--id", "sample-search",
+                   "--source", "lever:sample-board", "--keywords", "analytics",
+                   "--country", "Germany", "--city", "Berlin", "--remote", "--limit", "3") == 0
+    assert run_cli(job_store, "saved", "update", "sample-search", "--limit", "5") == 0
+    capsys.readouterr()
+
+    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
+    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    assert run_cli(job_store, "search", "--saved-search", "sample-search",
+                   "--city", "", "--no-remote") == 0
+    sources, _, query = fake.call_args.args
+    assert [source.name for source in sources] == ["ats"]
+    assert fake.call_args.kwargs["store_root"] is None
+    assert (query.keywords, query.country, query.city, query.remote, query.limit) == (
+        "analytics", "DE", None, None, 5,
+    )
+
+    assert run_cli(job_store, "sources", "remove", "lever:sample-board") == 0
+    capsys.readouterr()
+    assert run_cli(job_store, "saved", "list") == 0
+    assert json.loads(capsys.readouterr().out)["searches"][0]["missing_source_ids"] == ["lever:sample-board"]
+    assert run_cli(job_store, "search", "--saved-search", "sample-search") != 0
+    assert run_cli(job_store, "search", "--saved-search", "sample-search",
+                   "--ats", "greenhouse:replacement-board") == 0
+    assert fake.call_count == 2
+    assert run_cli(job_store, "saved", "update", "sample-search",
+                   "--all-sources", "--country", "") == 0
+    assert load_saved_searches("sample", store=job_store).config.get("sample-search").filters.country == ""
+    assert run_cli(job_store, "search", "--limit", "0") != 0
+    assert fake.call_count == 2
+
+
+def test_r21_profile_file_search_uses_local_yaml_without_store_state(job_store, monkeypatch):
+    standalone = job_store / "standalone.yaml"
+    standalone.write_bytes(PROFILE_FIXTURE.read_bytes())
+    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
+    monkeypatch.setattr("services.job_search.search_jobs", fake)
+
+    assert run_cli(job_store, "search", "--profile", str(standalone), "--ats", "lever:sample-board") == 0
+    assert fake.call_args.kwargs["profile_id"] is None
+    assert fake.call_args.kwargs["store_root"] is None
+    assert [source.name for source in fake.call_args.args[0]] == ["ats"]
+    assert not (job_store / "profiles" / "sample" / "job_sources.yaml").exists()
+
+
+def test_r1_empty_config_does_not_inject_sample_boards(job_store, monkeypatch):
+    fake = Mock(return_value=SimpleNamespace(as_dict=lambda: {}))
+    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    assert run_cli(job_store, "search") == 0
+    assert fake.call_args.args[0] == []
+
+
+@pytest.mark.parametrize("document", ["searches: []\n", "version: true\nsearches: []\n", "version: 1\n"])
+def test_r15_saved_search_document_requires_exact_version_and_searches(job_store, document):
+    path = job_store / "profiles" / "sample" / "saved_searches.yaml"
+    path.write_text(document, encoding="utf-8")
+    with pytest.raises(ValueError, match="integer version and a searches list"):
+        load_saved_searches("sample", store=job_store)
+
+
+def test_r1_one_override_cannot_import_multiple_boards(job_store, monkeypatch):
+    fake = Mock()
+    monkeypatch.setattr("services.job_search.search_jobs", fake)
+    assert run_cli(job_store, "search", "--ats", "lever:board\npersonio:second-board") != 0
+    fake.assert_not_called()

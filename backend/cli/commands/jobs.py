@@ -1,103 +1,115 @@
-"""``cvtailor jobs`` -- discover and rank postings (Phase 4).
-
-The command is a thin adapter over :mod:`services.job_search`, matching the house
-rule that interfaces do not duplicate business rules (the same rule Phase 6's UI
-will rely on).
-
-It is **free**: every approved source is a public endpoint requiring no
-credentials, and no LLM call is made. Searching therefore does not need the
-spend authorisation that a generation run does.
-"""
+"""Discover postings and manage profile-scoped job-search settings."""
 from __future__ import annotations
+
+import re
 
 from cli.context import CliError, Console, EXIT_FAILED, EXIT_OK, EXIT_USAGE
 from services.profile_store import resolve_profile_id
 
-ACTIONS = ("search", "sources")
+ACTIONS = ("search", "sources", "saved")
 
 
 def run(args, console: Console, config) -> int:
     """Dispatch a ``jobs`` subcommand."""
     action = getattr(args, "jobs_action", None) or "search"
     if action == "sources":
+        from cli.commands.job_search_config import sources
+        if getattr(args, "job_sources_action", None):
+            return sources(args, console, config)
         return list_sources(args, console, config)
+    if action == "saved":
+        from cli.commands.job_search_config import saved
+        return saved(args, console, config)
     if action == "search":
         return search(args, console, config)
     raise CliError(f"Unknown jobs action: {action}", EXIT_USAGE,
                    hint=f"Try one of: {', '.join(ACTIONS)}.")
 
 
-def _apply_overrides(args, config):
-    """Resolve which sources and employers to use, honouring CLI overrides.
+def _source_selection(args, entries, *, standalone=False):
+    """Apply validated, temporary CLI overrides to the configured entries."""
+    from jobsearch.config import SourceConfig, parse_source_spec, preview_legacy_sources
 
-    ``--ats`` and ``--softgarden-tenant`` _replace_ the built-in sample list rather
-    than adding to it, because the samples are placeholders and a caller naming
-    their own employers means those.
-    """
-    from services.job_connectors import (
-        ArbeitnowSource,
-        AtsBoard,
-        AtsSource,
-        PersonioSource,
-        SoftgardenSource,
-        SAMPLE_ATS_BOARDS,
-        SAMPLE_PERSONIO_TENANTS,
-        SAMPLE_SOFTGARDEN_TENANTS,
+    families = {"lever", "greenhouse", "ashby"}
+    overrides = (
+        (families, [f"ats:{spec}" for spec in (getattr(args, "ats", None) or [])]),
+        ({"softgarden"}, [f"softgarden:{tenant}" for tenant in
+                          (getattr(args, "softgarden_tenant", None) or [])]),
+        ({"personio"}, [f"personio:{tenant}" for tenant in
+                        (getattr(args, "personio_tenant", None) or [])]),
     )
+    entries = [entry for entry in entries if entry.enabled]
+    for replaced, lines in overrides:
+        if not lines:
+            continue
+        if any(re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", line) for line in lines):
+            raise CliError("Each source override must fit on a single line.", EXIT_USAGE)
+        preview = preview_legacy_sources("\n".join(lines))
+        if preview.issues:
+            flag = "ATS board" if replaced == families else f"{lines[0].partition(':')[0]} tenant"
+            raise CliError(
+                f"Invalid {flag} override. {preview.issues[0].message}",
+                EXIT_USAGE,
+                hint="Use --ats platform:token[:Company] for ATS boards.",
+            )
+        entries = [entry for entry in entries if entry.family not in replaced]
+        entries.extend(preview.config.sources)
+
+    only = {item.strip().lower() for item in (getattr(args, "only_source", None) or [])}
+    if only:
+        known = families | {"ats", "personio", "softgarden", "arbeitnow"} | {e.family for e in entries}
+        if not only <= known:
+            raise CliError(
+                f"No known source matches {', '.join(sorted(only - known))}.",
+                EXIT_USAGE,
+                hint="Run `cvtailor jobs sources list` to see configured IDs.",
+            )
+        entries = [entry for entry in entries if entry.family in only
+                   or ("ats" in only and entry.family in families)]
+        if standalone and "arbeitnow" in only:
+            entries.append(parse_source_spec("arbeitnow"))
+    return SourceConfig(sources=entries).sources
+
+
+def _legacy_sources(entries, args):
+    """Adapt compatible configured sources while WP3/WP4 replace this engine."""
+    from services.job_connectors import ArbeitnowSource, AtsBoard, AtsSource, PersonioSource, SoftgardenSource
     from services.job_http import JobHttpClient
 
     client = JobHttpClient(
         request_budget=getattr(args, "max_requests", None) or 60,
         min_interval=0.5,
     )
-
-    ats_specs = getattr(args, "ats", None)
-    boards = SAMPLE_ATS_BOARDS
-    if ats_specs:
-        boards = []
-        for spec in ats_specs:
-            # "platform:token" or "platform:token:Company Name"
-            parts = str(spec).split(":", 2)
-            if len(parts) < 2 or not parts[0] or not parts[1]:
-                raise CliError(
-                    f"--ats expects platform:token[:Company], got {spec!r}",
-                    EXIT_USAGE,
-                    hint="For example: --ats lever:mycompany:My Company",
-                )
-            boards.append(AtsBoard(platform=parts[0].lower(), token=parts[1],
-                                   company=parts[2] if len(parts) > 2 else ""))
-
-    tenants = getattr(args, "softgarden_tenant", None) or list(SAMPLE_SOFTGARDEN_TENANTS)
-    personio = getattr(args, "personio_tenant", None) or list(SAMPLE_PERSONIO_TENANTS)
-
-    sources = [
-        SoftgardenSource(tenants, client=client),
-        PersonioSource(
-            personio, client=client,
-            tenant_url_builder=lambda tenant, pid: (
-                f"https://{tenant}.jobs.personio.de/job/{pid}"
-            ),
-        ),
-        AtsSource(boards, client=client),
-        ArbeitnowSource(client=client),
-    ]
-
-    only = getattr(args, "only_source", None)
-    if only:
-        wanted = {name.strip().lower() for name in only}
-        sources = [source for source in sources if source.name.lower() in wanted]
-        if not sources:
-            raise CliError(
-                f"No known source matches {', '.join(sorted(wanted))}.",
-                EXIT_USAGE,
-                hint="Run `cvtailor jobs sources` to see the available names.",
-            )
-    return sources
+    tenants = {"softgarden": [], "personio": []}
+    boards = []
+    sources = []
+    unavailable = []
+    for entry in entries:
+        if entry.family == "arbeitnow":
+            sources.append(ArbeitnowSource(client=client))
+        elif entry.family == "softgarden" or (entry.family == "personio" and entry.region == "de"):
+            tenants[entry.family].append(entry.tenant)
+        elif entry.family == "greenhouse" or (entry.family == "lever" and entry.region == "global"):
+            boards.append(AtsBoard(platform=entry.family, token=entry.token, company=entry.company or ""))
+        else:
+            unavailable.append(entry.source_id)
+    if tenants["softgarden"]:
+        sources.append(SoftgardenSource(tenants["softgarden"], client=client))
+    if tenants["personio"]:
+        sources.append(PersonioSource(
+            tenants["personio"], client=client,
+            tenant_url_builder=lambda tenant, pid: f"https://{tenant}.jobs.personio.de/job/{pid}",
+        ))
+    if boards:
+        sources.append(AtsSource(boards, client=client))
+    return sources, unavailable
 
 
 def list_sources(args, console: Console, config) -> int:
     """Show which sources are available and what each can do."""
-    sources = _apply_overrides(args, config)
+    from services.job_connectors import ArbeitnowSource, AtsSource, PersonioSource, SoftgardenSource
+
+    sources = [SoftgardenSource([]), PersonioSource([]), AtsSource([]), ArbeitnowSource()]
     rows = []
     for source in sources:
         caps = source.capabilities
@@ -141,25 +153,64 @@ def search(args, console: Console, config) -> int:
     from services.job_match import MatchPreferences
     from services.job_search import search_jobs, summarise
 
-    profile_id = resolve_profile_id(config, getattr(args, "profile_id", None))
+    from jobsearch.config import load_sources
+    from jobsearch.saved import load_saved_searches
+
+    standalone = bool(getattr(args, "profile_path", None))
+    saved_id = getattr(args, "saved_search", None)
+    explicit_sources = any(getattr(args, field, None) for field in
+                           ("only_source", "ats", "personio_tenant", "softgarden_tenant"))
+    if standalone and saved_id:
+        raise CliError("A saved search requires --profile-id.", EXIT_USAGE)
+    profile_id = None if standalone else resolve_profile_id(config, getattr(args, "profile_id", None))
     try:
-        profile = config.store.load(profile_id)
+        if standalone:
+            profile = config.load_profile()
+            entries = ()
+        else:
+            profile = config.store.load(profile_id)
+            source_config = load_sources(profile_id, store=config.store).config
+            entries = source_config.sources
+            if saved_id:
+                definition = load_saved_searches(profile_id, store=config.store).config.get(saved_id)
+                if definition.source_ids is not None and not explicit_sources:
+                    missing = definition.missing_source_ids(source_config)
+                    if missing:
+                        raise ValueError(f"Saved search has missing source IDs: {', '.join(missing)}.")
+                    entries = tuple(entry for entry in entries if entry.source_id in definition.source_ids)
     except Exception as error:
         raise CliError(str(error), EXIT_FAILED,
-                       hint="Run `cvtailor profile list` to see the available ids.")
+                       hint="Check the profile, sources and saved searches.") from error
 
     defaults = profile.job_search or JobSearchDefaults()
+    search_defaults = defaults.model_dump()
+    if saved_id:
+        filters = definition.filters.model_dump(exclude_none=True)
+        unsupported = filters.keys() - {"country", "city", "remote_only", "limit"}
+        if unsupported:
+            raise CliError(
+                f"The current search engine cannot apply these saved filters: {', '.join(sorted(unsupported))}.",
+                EXIT_USAGE,
+            )
+        search_defaults.update(filters)
+        if definition.query is not None:
+            search_defaults["keywords"] = definition.query
     fields = {
-        name: getattr(args, name) if getattr(args, name, None) is not None else getattr(defaults, name)
+        name: getattr(args, name) if getattr(args, name, None) is not None else search_defaults[name]
         for name in ("keywords", "country", "city")
     }
     remote = getattr(args, "remote", None)
     if remote is None:
-        remote = defaults.remote_only
+        remote = search_defaults["remote_only"]
+    limit = getattr(args, "limit", None)
+    if limit is None:
+        limit = search_defaults.get("limit", 10)
+    if limit < 1:
+        raise CliError("--limit must be at least 1.", EXIT_USAGE)
     query = SearchQuery(
         **{name: value.strip() or None for name, value in fields.items()},
         remote=True if remote else None,
-        limit=getattr(args, "limit", None) or 10,
+        limit=limit,
     )
     if fields["country"].strip() and query.country is None:
         raise CliError("Unknown search country. Supply a supported country name or code.", EXIT_USAGE)
@@ -167,22 +218,31 @@ def search(args, console: Console, config) -> int:
     preferences = MatchPreferences.from_profile(
         profile, keywords=tuple((query.keywords or "").split()),
     )
-    sources = _apply_overrides(args, config)
+    selected = _source_selection(args, entries, standalone=standalone)
+    sources, unavailable = _legacy_sources(selected, args)
 
     if not console.as_json:
-        console.out(f"Searching for {profile_id}: {query.describe()}")
+        console.out(f"Searching for {profile_id or 'standalone profile'}: {query.describe()}")
+        if unavailable:
+            console.warn(f"Unavailable in the current search engine: {', '.join(unavailable)}.")
+        if not sources:
+            console.out("No enabled job sources for this search. Use jobs sources list to check the configuration.")
         console.out(f"Sources: {', '.join(source.name for source in sources)}")
         console.out("")
 
     outcome = search_jobs(
         sources, profile, query,
         preferences=preferences,
-        store_root=config.profile_store_dir,
+        # WP5 replaces the legacy family-level sweep before scoped searches write expiry.
+        store_root=None,
         profile_id=profile_id,
     )
 
     if console.as_json:
-        console.json(outcome.as_dict())
+        payload = outcome.as_dict()
+        if unavailable:
+            payload["unavailable_source_ids"] = unavailable
+        console.json(payload)
         return EXIT_OK
 
     for note in outcome.notes:

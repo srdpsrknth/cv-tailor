@@ -194,20 +194,28 @@ def build_parser() -> argparse.ArgumentParser:
     letter_draft.add_argument("job_id", help="The application's job id (its folder name).")
     letter_draft.add_argument("--yes", action="store_true", help="Confirm the paid call without prompting.")
 
-    # --- jobs (Phase 4) ---------------------------------------------------------------
-    jobs =subparsers.add_parser(
-        "jobs", help="Discover and rank postings. Free: no API key, no LLM call."
+    # --- jobs -------------------------------------------------------------------------
+    from cli.commands.job_search_config import register_saved_actions, register_source_actions
+
+    jobs = subparsers.add_parser(
+        "jobs", help="Discover and rank postings without a paid generation call."
     )
     jobs_sub = jobs.add_subparsers(dest="jobs_action", metavar="<action>")
-    jobs_sub.add_parser("sources", help="List the job sources and what they can do.")
+    sources = jobs_sub.add_parser("sources", help="List and manage job sources.")
+    register_source_actions(sources)
+    saved = jobs_sub.add_parser("saved", help="Manage saved searches for a profile.")
+    register_saved_actions(saved)
 
     job_search = jobs_sub.add_parser("search", help="Search, deduplicate and rank jobs.")
+    job_search.add_argument("--profile", dest="profile_path", default=argparse.SUPPRESS,
+                            help="Use a standalone profile YAML for this search.")
+    job_search.add_argument("--saved-search", metavar="ID", help="Use a stored search.")
     job_search.add_argument("--keywords", help="Words to look for in title and description.")
     job_search.add_argument("--country", help="Country code or name, e.g. DE or Germany.")
     job_search.add_argument("--city", help="City to prefer and filter on.")
     job_search.add_argument("--remote", action=argparse.BooleanOptionalAction,
                             help="Use --remote for remote only or --no-remote for any work mode.")
-    job_search.add_argument("--limit", type=int, default=10,
+    job_search.add_argument("--limit", type=int,
                             help="Maximum jobs to show (default 10).")
     job_search.add_argument("--max-requests", type=int, default=60,
                             help="Network request ceiling for this run (default 60).")
