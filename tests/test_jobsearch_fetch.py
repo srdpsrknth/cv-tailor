@@ -175,8 +175,8 @@ def test_r4_transport_failures_and_policy_holds_get_their_own_states():
 
     outcomes, fetcher = run([unreachable, ashby, recruitee, card], Down())
     assert states(outcomes) == [BoardState.FAILED, BoardState.POLICY_BLOCKED,
-                                BoardState.UNSUPPORTED, BoardState.LINK_ONLY]
-    assert fetcher.requests_made == 1
+                                BoardState.FAILED, BoardState.LINK_ONLY]
+    assert fetcher.requests_made == 2
 
 
 def test_r4_cancellation_stops_boards_before_they_fetch():

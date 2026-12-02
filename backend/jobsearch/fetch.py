@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -29,8 +30,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Optional
-from urllib.parse import urlsplit
+from typing import Callable, Optional
+from urllib.parse import urljoin, urlsplit
 
 from jobsearch.contract import (
     BudgetExhausted,
@@ -38,6 +39,7 @@ from jobsearch.contract import (
     FetchTimeout,
     HttpStatusError,
     MalformedPayload,
+    PolicyBlocked,
     RateLimited,
     TooLarge,
     TransportFailure,
@@ -72,6 +74,127 @@ class FetchPolicy:
             raise ValueError("The request budget must be at least 1.")
         if self.max_in_flight < 1:
             raise ValueError("At least one request must be allowed in flight.")
+
+
+@dataclass(frozen=True)
+class _RobotsRules:
+    groups: dict
+    crawl_delays: dict
+
+    @classmethod
+    def parse(cls, body: bytes) -> "_RobotsRules":
+        """Parse user-agent groups and merge all groups matching our product token."""
+        groups: dict[str, list] = {}
+        delays: dict[str, list] = {}
+        current_agents: list[str] = []
+        current_rules: list[tuple[str, str]] = []
+        current_delays: list[float] = []
+        saw_directive = False
+
+        def finish() -> None:
+            if not current_agents:
+                return
+            for agent in current_agents:
+                groups.setdefault(agent, []).extend(current_rules)
+                delays.setdefault(agent, []).extend(current_delays)
+
+        for raw_line in body.decode("utf-8", "replace").splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line or ":" not in line:
+                continue
+            name, value = (part.strip() for part in line.split(":", 1))
+            name = name.lower()
+            if name == "user-agent":
+                if saw_directive:
+                    finish()
+                    current_agents, current_rules, current_delays = [], [], []
+                    saw_directive = False
+                token = value.casefold()
+                if token == "*" or re.fullmatch(r"[a-z0-9_-]+", token):
+                    current_agents.append(token)
+            elif current_agents:
+                if name in ("allow", "disallow"):
+                    saw_directive = True
+                    if value:
+                        current_rules.append((name, value))
+                elif name == "crawl-delay":
+                    saw_directive = True
+                    try:
+                        current_delays.append(float(value))
+                    except ValueError:
+                        pass
+        finish()
+        return cls({key: tuple(value) for key, value in groups.items()},
+                   {key: tuple(value) for key, value in delays.items()})
+
+    def _matching_agents(self, product_token: str) -> tuple[str, ...]:
+        matching = [agent for agent in self.groups
+                    if agent != "*" and agent in product_token]
+        if matching:
+            best = max(len(agent) for agent in matching)
+            return tuple(agent for agent in matching if len(agent) == best)
+        return ("*",) if "*" in self.groups else ()
+
+    def crawl_delay(self, product_token: str) -> Optional[float]:
+        values = [delay for agent in self._matching_agents(product_token)
+                  for delay in self.crawl_delays.get(agent, ())]
+        return max(values) if values else None
+
+    def can_fetch(self, product_token: str, url: str) -> bool:
+        parts = urlsplit(url)
+        target = parts.path or "/"
+        if parts.query:
+            target += "?" + parts.query
+        target = _normalize_robots_path(target)
+        matches = self._matching_agents(product_token.casefold())
+        rules = [rule for agent in matches for rule in self.groups.get(agent, ())]
+        best_length, best_allow = -1, True
+        for kind, pattern in rules:
+            anchored = pattern.endswith("$")
+            expression = _normalize_robots_path(pattern[:-1] if anchored else pattern)
+            if not _robots_glob_match(expression, target, anchored=anchored):
+                continue
+            specificity = len(expression.replace("*", "").encode("utf-8"))
+            allowed = kind == "allow"
+            if specificity > best_length or (specificity == best_length and allowed):
+                best_length, best_allow = specificity, allowed
+        return best_allow
+
+
+def _normalize_robots_path(value: str) -> str:
+    """Normalize percent-escaped unreserved octets per RFC 9309 matching."""
+    unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+
+    def replace(match) -> str:
+        char = chr(int(match.group(1), 16))
+        return char if char in unreserved else "%" + match.group(1).upper()
+
+    return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+
+def _robots_glob_match(pattern: str, value: str, *, anchored: bool) -> bool:
+    """Linear wildcard matcher; unanchored robots rules match a path prefix."""
+    if not anchored:
+        pattern += "*"
+    p = v = 0
+    star = -1
+    retry = 0
+    while v < len(value):
+        if p < len(pattern) and (pattern[p] == value[v] or pattern[p] == "*"):
+            if pattern[p] == "*":
+                star, retry, p = p, v, p + 1
+            else:
+                p += 1
+                v += 1
+        elif star >= 0:
+            p = star + 1
+            retry += 1
+            v = retry
+        else:
+            return False
+    while p < len(pattern) and pattern[p] == "*":
+        p += 1
+    return p == len(pattern)
 
 
 class SystemClock:
@@ -225,7 +348,8 @@ class CappedUrlLibTransport(Transport):
             request.add_header(name, value)
         deadline = time.monotonic() + self.timeout
         try:
-            response = urllib.request.urlopen(request, timeout=self.timeout)
+            opener = urllib.request.build_opener(_NoRedirectHandler())
+            response = opener.open(request, timeout=self.timeout)
         except urllib.error.HTTPError as error:
             return HttpResponse(status=error.code, body=b"", headers=dict(error.headers or {}))
         except urllib.error.URLError as error:
@@ -253,6 +377,13 @@ class CappedUrlLibTransport(Transport):
                 chunks.append(chunk)
             return HttpResponse(status=response.status, body=b"".join(chunks),
                                 headers=dict(response.headers))
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Leave redirects visible to the run fetcher so it can recheck policy."""
+
+    def redirect_request(self, req, fp, code, msg, headers, new_url):
+        return None
 
 
 # --- the run-wide fetcher ------------------------------------------------------------------------
@@ -290,7 +421,8 @@ class RunFetcher:
     def __init__(self, transport: Optional[Transport] = None, *,
                  policy: Optional[FetchPolicy] = None, cache: Optional[FeedCache] = None,
                  clock=None, cancel: Optional[threading.Event] = None,
-                 refresh: bool = False):
+                 refresh: bool = False,
+                 allows: Optional[Callable[[str, str], bool]] = None):
         self.policy = policy or FetchPolicy()
         self.transport = transport or CappedUrlLibTransport(
             timeout=self.policy.request_timeout, max_body_bytes=self.policy.max_body_bytes)
@@ -299,10 +431,15 @@ class RunFetcher:
                                                                clock=self.clock)
         self.cancel = cancel or threading.Event()
         self.refresh = refresh
+        self.allows = allows
         self.requests_made = 0
         self._lock = threading.Lock()
         self._host_locks: dict = {}
         self._host_next: dict = {}
+        self._host_delays: dict = {}
+        self._robots: dict = {}
+        self._robots_lock = threading.Lock()
+        self._robots_locks: dict = {}
         self._waiting_first = 0
         self._started_at = self.clock.monotonic()
 
@@ -355,6 +492,8 @@ class RunFetcher:
 
     def _send(self, url: str, headers: Optional[dict]) -> HttpResponse:
         host = urlsplit(url).hostname or ""
+        request_headers = dict(headers or {})
+        request_headers["User-Agent"] = build_user_agent()
         with self._host_lock(host):
             self._check_cancel()
             if self._remaining_time() <= 0:
@@ -364,7 +503,7 @@ class RunFetcher:
             if next_allowed is not None:
                 self._wait(next_allowed - self.clock.monotonic())
             try:
-                response = self.transport.get(url, headers=headers)
+                response = self.transport.get(url, headers=request_headers)
             except (FetchTimeout, TooLarge, TransportFailure, Cancelled):
                 raise
             except JobSourceError as error:
@@ -373,7 +512,9 @@ class RunFetcher:
                 raise TransportFailure(f"could not reach {host}") from None
             finally:
                 with self._lock:
-                    self._host_next[host] = self.clock.monotonic() + self.policy.min_interval
+                    interval = max(self.policy.min_interval,
+                                   self._host_delays.get(host, 0.0))
+                    self._host_next[host] = self.clock.monotonic() + interval
         if len(response.body or b"") > self.policy.max_body_bytes:
             raise TooLarge(f"the response exceeded {self.policy.max_body_bytes} bytes")
         return response
@@ -387,6 +528,7 @@ class BoardContext:
     source_id: str
     cache_policy: str = "disk"
     requests: int = 0
+    payload_requests: int = 0
     cache_hits: int = 0
     started: bool = False
     _counted_first: bool = field(default=False, repr=False)
@@ -413,7 +555,7 @@ class BoardContext:
 
     @property
     def served_from_cache(self) -> bool:
-        return self.cache_hits > 0 and self.requests == 0
+        return self.cache_hits > 0 and self.payload_requests == 0
 
     def may_fetch_more(self) -> bool:
         if self.fetcher.cancel.is_set():
@@ -425,6 +567,9 @@ class BoardContext:
     def get(self, url: str, *, headers: Optional[dict] = None) -> HttpResponse:
         fetcher = self.fetcher
         fetcher._check_cancel()
+        if fetcher.allows is not None:
+            self._require_allowed(url)
+            self._require_robots_allowed(url, headers)
         key = FeedCache.key(url, headers)
         if not fetcher.refresh:
             body = fetcher.cache.get(key, self.cache_policy)
@@ -435,12 +580,10 @@ class BoardContext:
 
         retried = False
         while True:
-            fetcher._reserve(board_started=self.started)
-            self.requests += 1
-            self._mark_started()
-            response = fetcher._send(url, headers)
+            response, redirected = self._send_with_redirects(url, headers)
             if response.status == 200:
-                self._pending.append((key, response.body))
+                if not redirected:
+                    self._pending.append((key, response.body))
                 return response
             if response.status in (429, 503):
                 now = fetcher.clock.wall()
@@ -465,6 +608,98 @@ class BoardContext:
                 continue
             raise HttpStatusError(f"the provider returned HTTP {response.status}",
                                   response.status)
+
+    def _require_allowed(self, url: str) -> None:
+        """Apply the registry's exact-template decision without leaking URLs."""
+        parts = urlsplit(url)
+        if (parts.scheme != "https" or not parts.hostname or parts.username or
+                parts.password or parts.fragment):
+            raise PolicyBlocked("source policy requires an approved HTTPS URL")
+        try:
+            approved = bool(self.fetcher.allows(self.source_id, url))
+        except Exception:  # noqa: BLE001 - policy failures fail closed
+            approved = False
+        if not approved:
+            raise PolicyBlocked("source policy does not approve this request URL")
+
+    def _network_send(self, url: str, headers: Optional[dict], *,
+                      payload_request: bool) -> HttpResponse:
+        self.fetcher._reserve(board_started=self.started)
+        self.requests += 1
+        if payload_request:
+            self.payload_requests += 1
+        self._mark_started()
+        return self.fetcher._send(url, headers)
+
+    def _send_with_redirects(self, url: str, headers: Optional[dict], *,
+                             check_robots: bool = True,
+                             payload_request: bool = True) -> tuple[HttpResponse, bool]:
+        current = url
+        redirected = False
+        for redirect_count in range(4):
+            response = self._network_send(current, headers,
+                                          payload_request=payload_request)
+            if response.status not in (301, 302, 303, 307, 308):
+                return response, redirected
+            location = _header(response.headers, "Location")
+            if not location or redirect_count == 3:
+                raise PolicyBlocked("source returned an unsupported redirect")
+            target = urljoin(current, str(location))
+            if self.fetcher.allows is not None:
+                self._require_allowed(target)
+                if check_robots:
+                    self._require_robots_allowed(target, headers)
+            current = target
+            redirected = True
+        raise PolicyBlocked("source returned too many redirects")
+
+    def _require_robots_allowed(self, url: str, headers: Optional[dict]) -> None:
+        """Fetch and enforce robots.txt before cache lookup or provider payload."""
+        parts = urlsplit(url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        host = parts.hostname or ""
+        with self.fetcher._robots_lock:
+            origin_lock = self.fetcher._robots_locks.setdefault(
+                origin, threading.Lock())
+        with origin_lock:
+            cached = self.fetcher._robots.get(origin)
+            if cached is None:
+                robots_url = f"{origin}/robots.txt"
+                try:
+                    response, _ = self._send_with_redirects(
+                        robots_url, None, check_robots=False,
+                        payload_request=False)
+                except (BudgetExhausted, Cancelled):
+                    raise
+                except Exception:  # noqa: BLE001 - fail closed, never expose transport detail
+                    self.fetcher._robots[origin] = False
+                    raise PolicyBlocked("robots.txt could not be checked") from None
+                if response.status != 200:
+                    self.fetcher._robots[origin] = False
+                    raise PolicyBlocked("robots.txt is unavailable")
+                content_type = str(_header(response.headers, "Content-Type") or "").lower()
+                preview = response.body.lstrip()[:256].lower()
+                if ("text/html" in content_type or preview.startswith(b"<!doctype html") or
+                        preview.startswith(b"<html") or b"<html" in preview):
+                    self.fetcher._robots[origin] = False
+                    raise PolicyBlocked("robots.txt returned an HTML challenge")
+                parser = _RobotsRules.parse(response.body)
+                agent = build_user_agent().split("/", 1)[0]
+                delay = parser.crawl_delay(agent)
+                if delay is not None:
+                    with self.fetcher._lock:
+                        self.fetcher._host_delays[host] = max(
+                            float(delay), self.fetcher._host_delays.get(host, 0.0))
+                        allowed_at = self.fetcher.clock.monotonic() + max(
+                            self.fetcher.policy.min_interval, float(delay))
+                        self.fetcher._host_next[host] = max(
+                            allowed_at, self.fetcher._host_next.get(host, 0.0))
+                cached = parser
+                self.fetcher._robots[origin] = parser
+            if cached is False:
+                raise PolicyBlocked("robots.txt is unavailable")
+            if not cached.can_fetch(build_user_agent().split("/", 1)[0], url):
+                raise PolicyBlocked("robots.txt disallows this request")
 
     def get_text(self, url: str, *, headers: Optional[dict] = None) -> str:
         return self.get(url, headers=headers).body.decode("utf-8", "replace")

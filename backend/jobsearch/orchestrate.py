@@ -50,7 +50,7 @@ def _run_board(entry, adapter: BoardAdapter, fetcher: RunFetcher,
             raise TypeError("adapter did not return a BoardFetch")
         jobs = tuple(result.jobs)
         ctx.commit_cache()
-        if ctx.served_from_cache:
+        if ctx.cache_hits:
             state, complete = BoardState.CACHED, False
         elif result.complete and adapter.capabilities.full_inventory:
             state, complete = BoardState.OK, True
