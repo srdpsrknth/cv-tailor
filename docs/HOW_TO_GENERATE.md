@@ -669,6 +669,13 @@ To remove that example later, run
 `python cvtailor.py --profile-id sample-analyst jobs sources remove greenhouse:example-board`.
 
 Keep the source list in the private store under `profiles/<id>/job_sources.yaml`.
+Use `jobs sources` without an action for the source registry and its dated policy
+verdicts. `jobs sources validate` checks the saved configuration offline. To check
+whether an enabled board can be fetched, use `jobs search`, which checks the exact
+listing route against the source policy and robots rules. A failed or disallowed
+policy check reports `policy_blocked`. For new source research, verify the
+applicable terms and exact robots rules before requesting listings.
+
 To bring over a private legacy board list, use one entry per line in the existing
 formats `ats:lever:token:Company`, `ats:greenhouse:token`, `ats:ashby:token`,
 `personio:tenant` or `softgarden:tenant`. Blank lines and lines beginning with `#`
@@ -679,19 +686,29 @@ python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boa
 python cvtailor.py --profile-id sample-analyst jobs sources import "/path/to/boards.txt" --apply
 ```
 
-The CLI search runs on the redesigned engine. It reads configured softgarden,
-Personio, Greenhouse, Lever and Arbeitnow boards concurrently, at most one request
-at a time per host, within a request budget (`--max-requests`, default 30). One
-failing board never hides the others: each board reports its own state, such as
-`ok`, `cached`, `partial`, `failed`, `rate_limited` or `budget_skipped`. Feeds are
-cached privately for ten minutes, so repeating a search with other filters makes no
-new requests; `--refresh` bypasses the cache. Ashby is on hold under the source
-policy, and the remaining families report `unsupported` until their connectors
-land (WP4).
-Workday link entries use `jobs sources add workday_link SLUG --company NAME --careers-url URL`.
-A listing entry uses `jobs sources add workday_cxs TENANT --instance INSTANCE --site SITE --opt-in`.
-The opt-in records your preference. Listing access also requires approval for the
-specific tenant and site, and the current engine makes no Workday requests.
+The CLI can read enabled softgarden, Personio, Lever, Greenhouse, Recruitee,
+Teamtailor, Workable and d.vinci boards. It also supports Arbeitnow for transient,
+personal, noncommercial viewing with attribution. Keep that use local and open
+the attributed provider link for the original posting.
+
+Ashby is on hold pending robots verification. Jooble is deferred until the
+applicable terms and regional keys are available. Adzuna is on hold and
+SmartRecruiters is excluded under their API robots rules. JOIN is deferred
+pending an authorized employer integration and usable robots rules. [Source policy and evidence](DECISIONS/0033-job-search-design.md#1-sources-and-compliance-r2-r3)
+
+To print an employer's Workday careers link alongside search results, configure it
+with `jobs sources add workday_link SLUG --company NAME --careers-url URL`.
+Open the printed link in your browser. Workday listing requests are disabled
+because no tenant and site have verified permission. The optional
+`jobs sources add workday_cxs TENANT --instance INSTANCE --site SITE --opt-in`
+records a preference only.
+
+Search sends at most one in-flight request per host within the run budget
+(`--max-requests`, default 30). Policy checks use that budget too. Each board
+reports its own outcome, such as `ok`, `cached`, `partial`, `failed`,
+`rate_limited` or `budget_skipped`. Eligible feeds can use a ten-minute private
+cache, which `--refresh` bypasses. Arbeitnow uses memory only. Recruitee and
+d.vinci raw feeds bypass the CV Tailor feed cache on each fetch.
 
 ### Search and save a search
 
