@@ -219,6 +219,10 @@ def _print_result(result, console: Console) -> None:
         console.out(f"{item.rank:2}. {job.title}{suffix}")
         console.out(f"    {job.company or '(company not stated)'}{'  --  ' + place if place else ''}")
         console.out(f"    {job.source}  {job.url or '(no public link)'}")
+        for variant in item.variants:
+            location = f" ({variant.location_raw})" if variant.location_raw else ""
+            console.out(f"      Also listed: {variant.source}:{variant.source_id}{location}"
+                        f"  {variant.url or '(no public link)'}")
         for signal in item.signals:
             console.out(f"      + {signal.name.replace('_', ' ')}: {signal.detail}")
         for finding in item.assessment.findings:

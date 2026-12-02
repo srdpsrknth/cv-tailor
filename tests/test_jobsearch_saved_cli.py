@@ -172,7 +172,7 @@ def test_r6_r21_cli_search_prints_results_funnel_and_board_states(job_store, cap
         lever_entry(): [lever_posting("1", "Data Analyst", description="Advanced SQL."),
                         lever_posting("2", "Office Manager", description="Office.")],
         lever_entry("broken-board"): "not json",
-    })
+    }, robots=True)
     monkeypatch.setattr("jobsearch.fetch.CappedUrlLibTransport", lambda **_: transport)
 
     assert main(["--store", str(job_store), "--profile-id", "sample", "jobs", "search",
@@ -187,4 +187,4 @@ def test_r6_r21_cli_search_prints_results_funnel_and_board_states(job_store, cap
     payload = json.loads(capsys.readouterr().out)
     assert [board["state"] for board in payload["boards"]] == ["cached", "failed"]
     assert payload["funnel"]["exclusions"]["query_mismatch"] == 1
-    assert len(transport.calls) == 3  # the second run reused the cached good board
+    assert len(transport.calls) == 5  # two policy checks; the second run reused the cached good board

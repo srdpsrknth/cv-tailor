@@ -24,18 +24,23 @@ def _normalise_each(records: Iterable, convert: Callable) -> tuple:
         raw += 1
         try:
             for job in convert(record):
-                if _public_posting_url(job.url):
-                    jobs.append(job)
+                if not _public_posting_url(job.url):
+                    job.url = ""
+                jobs.append(job)
         except (ValueError, TypeError, AttributeError):
             continue
     return tuple(jobs), raw
 
 
 def _public_posting_url(value: str) -> bool:
-    url = urlsplit(value)
-    return (url.scheme == "https" and bool(url.hostname) and url.username is None
-            and url.password is None and url.port in (None, 443)
-            and not any(ord(character) < 33 for character in value))
+    try:
+        url = urlsplit(value)
+        return (url.scheme == "https" and bool(url.hostname) and url.username is None
+                and url.password is None and url.port in (None, 443)
+                and not any(character.isspace() or ord(character) < 32 or ord(character) == 127
+                            for character in value))
+    except ValueError:
+        return False
 
 
 class _Adapter:
@@ -87,17 +92,17 @@ class PersonioAdapter(_Adapter):
             jobs = list(legacy.iter_personio(ElementTree.tostring(wrapper, encoding="unicode"),
                                              entry.source_id))
             for job in jobs:
-                if re.fullmatch(r"[0-9]{1,20}", job.source_id):
-                    job.url = f"https://{entry.tenant}.{host}/job/{job.source_id}"
-                    job.company = job.company or entry.company or ""
+                if not re.fullmatch(r"[0-9]{1,20}", job.source_id):
+                    continue
+                job.url = f"https://{entry.tenant}.{host}/job/{job.source_id}"
+                job.company = job.company or entry.company or ""
                 offsets = position.findall("./additionalOffices/office")
                 offices = [job.location_raw, *(office.text for office in offsets)]
-                job.location_raw = "; ".join(dict.fromkeys(
-                    office.strip() for office in offices if office and office.strip()
-                )) or None
-                if len({office.strip() for office in offices if office and office.strip()}) > 1:
+                locations = tuple(dict.fromkeys(office.strip() for office in offices if office and office.strip()))
+                job.location_raw = "; ".join(locations) or None
+                if len(locations) > 1:
                     job.city = JobField.absent()
-            return jobs
+                yield job
 
         jobs, raw = _normalise_each(positions, convert)
         return BoardFetch(jobs=jobs, raw_records=raw, complete=raw == len(jobs))
