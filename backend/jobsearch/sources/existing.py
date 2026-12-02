@@ -142,6 +142,18 @@ class GreenhouseAdapter(_Adapter):
             for job in jobs:
                 if text:
                     job.description, job.description_kind = text, "full"
+                display = job.location_raw or ""
+                locations = re.split(r";|\s+[|/]\s+", display)
+                if len(locations) > 1:
+                    country_codes = tuple(sorted({
+                        code for label in locations if (code := legacy.country_from_display_location(label))
+                    }))
+                    job.location_countries = country_codes
+                    job.country = JobField.parsed(country_codes[0], note="published office labels") if (
+                        len(country_codes) == 1
+                        and all(legacy.country_from_display_location(label) == country_codes[0] for label in locations)
+                    ) else JobField.absent()
+                    job.city = JobField.absent()
                 reference = record.get("internal_job_id")
                 if type(reference) is int and reference > 0:
                     job.requisition_id = str(reference)

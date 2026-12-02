@@ -241,5 +241,6 @@ def test_r5_mixed_cached_and_live_pages_are_never_marked_fresh_complete():
                         allows=lambda source, requested: True)
     outcome = fetch_boards([entry], {"lever": PagedAdapter()}, engine)[0]
 
-    assert outcome.status.state == BoardState.CACHED
+    assert outcome.status.state == BoardState.PARTIAL
+    assert "Some pages came from the feed cache." in outcome.status.notes
     assert outcome.status.complete is False

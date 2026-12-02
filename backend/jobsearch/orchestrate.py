@@ -50,15 +50,19 @@ def _run_board(entry, adapter: BoardAdapter, fetcher: RunFetcher,
             raise TypeError("adapter did not return a BoardFetch")
         jobs = tuple(result.jobs)
         ctx.commit_cache()
-        if ctx.cache_hits:
+        notes = tuple(result.notes)
+        if ctx.served_from_cache:
             state, complete = BoardState.CACHED, False
+        elif ctx.cache_hits:
+            state, complete = BoardState.PARTIAL, False
+            notes += ("Some pages came from the feed cache.",)
         elif result.complete and adapter.capabilities.full_inventory:
             state, complete = BoardState.OK, True
         else:
             state, complete = BoardState.PARTIAL, False
         return BoardOutcome(entry, _status(
             entry, state, jobs=len(jobs), raw_records=result.raw_records,
-            requests=ctx.requests, complete=complete, notes=tuple(result.notes),
+            requests=ctx.requests, complete=complete, notes=notes,
         ), jobs)
     except FetchError as error:
         return BoardOutcome(entry, _status(
