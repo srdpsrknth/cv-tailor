@@ -80,7 +80,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
-| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | todo | | |
+| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | claimed: Codex (GPT-6), 2026-12-02 | `arundhathi/job-search-redesign--wp4` | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | API v2, Svelte Jobs screen, progress and cancel, legacy removal | todo | | |
