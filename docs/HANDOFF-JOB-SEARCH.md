@@ -7,8 +7,8 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
 - **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
-- **WP4:** Connector implementation and offline verification are complete on `arundhathi/job-search-redesign--wp4`. Review the branch in [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
-- **Next step:** Integrate WP4 after owner approval. WP5 (state) and WP6 (hand-off) can start separately from the already integrated WP3 contract on their own `--wpN` branches.
+- **WP4:** The owner approved integration and the redesign branch fast-forwarded to `f1def50`. See [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
+- **Next step:** Claim WP5 (state) or WP6 (hand-off). They can run in parallel on separate `--wpN` branches.
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02).
 
 ## Connector→engine contract (WP3, published for WP4)
@@ -81,7 +81,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
-| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | in review | `arundhathi/job-search-redesign--wp4` | `5081aba` |
+| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | done (f1def50) | `arundhathi/job-search-redesign` (via `--wp4`) | `f1def50` |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | API v2, Svelte Jobs screen, progress and cancel, legacy removal | todo | | |
@@ -139,6 +139,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-12-02, Codex (GPT-6), WP4 integration
+- Changed: fast-forwarded the integration branch to the reviewed WP4 commit with the owner’s approval.
+- Tests: fast-forward applied the previously verified WP4 tree. The full offline suite passed with 2,448 passed and 5 skipped before integration. `git diff --check` passed.
+- Commits: `f1def50` integrated, followed by this handoff update.
+- Next: claim WP5 or WP6 on its own worktree.
+- Blockers or questions: no open integration questions. Existing source policy holds still apply.
 
 ### 2026-12-02, Codex (GPT-6), WP4
 - Changed: resumed from the integrated WP3 contract and registered Recruitee XML, Teamtailor RSS, Workable public widget and d.vinci public portal. Added exact-route and robots checks, visible policy holds, Workday careers links, and fixes for Lever hybrid/company, Greenhouse full descriptions and requisition variants, and Personio links/descriptions. Added scoped country inference, posting language and explicit language-requirement evidence. Kept historical API behavior until WP7.
