@@ -7,8 +7,9 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Branch:** `arundhathi/job-search-redesign`, cut from `refactor/architecture-v2` at `f819ada` (2026-11-30), and brought up to date with it at `5e363ad` (PR #3: Streamlit removed, the bridge moved to `backend/services/app_bridge.py`, ADR 0032 taken by cumulative revisions, so this design is **ADR 0033**). Work merges into `refactor/architecture-v2` by PR. Keep this branch after a merge; work continues on it. `master` is untouched.
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
 - **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
-- **Next step:** claim WP4 (connectors, against the contract in `jobsearch/contract.py`), WP5 (state) or WP6 (hand-off). They can run in parallel on separate `--wpN` branches.
-- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`.
+- **WP4:** Connector implementation and offline verification are complete on `arundhathi/job-search-redesign--wp4`. Review the branch in [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
+- **Next step:** Integrate WP4 after owner approval. WP5 (state) and WP6 (hand-off) can start separately from the already integrated WP3 contract on their own `--wpN` branches.
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02).
 
 ## Connector→engine contract (WP3, published for WP4)
 
@@ -80,7 +81,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP1 | Research and ADR 0033 draft | done (8e3c0e8) | `arundhathi/job-search-redesign` | `8e3c0e8` |
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
-| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | claimed: Codex (GPT-6), 2026-12-02 | `arundhathi/job-search-redesign--wp4` | |
+| WP4 | Connectors: fixes, country inference, language detection, new families, Workday | in review | `arundhathi/job-search-redesign--wp4` | `5081aba` |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | API v2, Svelte Jobs screen, progress and cancel, legacy removal | todo | | |
@@ -138,6 +139,13 @@ Newest first. Use this format:
 - Next: <one concrete step>
 - Blockers or questions: …
 ```
+
+### 2026-12-02, Codex (GPT-6), WP4
+- Changed: resumed from the integrated WP3 contract and registered Recruitee XML, Teamtailor RSS, Workable public widget and d.vinci public portal. Added exact-route and robots checks, visible policy holds, Workday careers links, and fixes for Lever hybrid/company, Greenhouse full descriptions and requisition variants, and Personio links/descriptions. Added scoped country inference, posting language and explicit language-requirement evidence. Kept historical API behavior until WP7.
+- Tests: baseline full → 2,342 passed, 5 skipped. During development `python scripts/test.py changed` found one stale robots fixture and the first full suite found two compatibility failures, all corrected. Final `python scripts/test.py full` at `5081aba` → 2,448 passed, 5 skipped, 12 Google GenAI deprecation warnings. No web files changed. No live or paid calls.
+- Commits: `826f5a0` claim, `e9de0f5` public ATS adapters, `8b7beed` normalization, `cd7646d` registry/variants, `88acef9` outbound policy, `2d7ead7` links/CLI fixtures, `892e512` mixed-feed status, `f658fba` compatibility fixes, `5081aba` docs.
+- Next: integrate the reviewed WP4 branch after owner approval. WP5 and WP6 can use the integrated WP3 contract in separate worktrees.
+- Blockers or questions: no open design questions. Workday CXS stays inactive with no verified tenant permission. Ashby and Adzuna remain held and Jooble remains deferred per the recorded verdicts. For multi-market postings without explicit city-country pairs, the CLI labels the pairing uncertain. The earlier unmerged WP3 draft remains local in its original worktree.
 
 ### 2026-11-30, Claude Code (Opus 5.5), WP3
 - Changed: published the connector→engine contract (`contract.py`, `Job.family`, `description_kind`, `attribution`). Built the engine in `backend/jobsearch/`: concurrent fetch with per-board isolation, per-host pacing, a run budget with fair scheduling, 429/Retry-After handling, a 5 MiB cap, cancellation and a ten-minute private feed cache (memory-only for Arbeitnow); the query language and single matcher; eligibility from home, permit and override countries with sponsorship stance; CEFR language checks; the seniority lexicon; explainable ranking; one global page with a cursor; and a funnel with exclusions by reason. Wired the CLI `jobs search` to `jobsearch.service` with every saved filter. Updated `HOW_TO_GENERATE.md`.
