@@ -349,7 +349,8 @@ class CappedUrlLibTransport(Transport):
         deadline = time.monotonic() + self.timeout
         try:
             opener = urllib.request.build_opener(_NoRedirectHandler())
-            response = opener.open(request, timeout=self.timeout)
+            open_http = opener.open
+            response = open_http(request, timeout=self.timeout)
         except urllib.error.HTTPError as error:
             return HttpResponse(status=error.code, body=b"", headers=dict(error.headers or {}))
         except urllib.error.URLError as error:

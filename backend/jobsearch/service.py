@@ -366,7 +366,7 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
     funnel.normalized = len(jobs)
     funnel.parse_errors = max(0, funnel.raw_records - funnel.normalized)
 
-    groups = deduplicate(jobs)
+    groups = deduplicate(jobs, require_location_proof=True)
     funnel.deduplicated = len(groups)
     funnel.duplicates_merged = funnel.normalized - funnel.deduplicated
 

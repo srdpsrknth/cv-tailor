@@ -139,7 +139,7 @@ def _include(group: DuplicateGroup, job: Job, reason: MergeReason) -> None:
         group.merged.append(job)
 
 
-def deduplicate(jobs: Iterable[Job]) -> list[DuplicateGroup]:
+def deduplicate(jobs: Iterable[Job], *, require_location_proof: bool = False) -> list[DuplicateGroup]:
     """Group exact board IDs, explicit board-local requisitions, and proven copies.
 
     Cross-board content can match only one requisition from each board, after
@@ -167,8 +167,9 @@ def deduplicate(jobs: Iterable[Job]) -> list[DuplicateGroup]:
     by_fingerprint: dict[str, list[DuplicateGroup]] = {}
     for group in groups:
         job = group.primary
-        if job.company and job.city.value and job.country.is_verified:
-            by_fingerprint.setdefault(job.content_fingerprint(), []).append(group)
+        if require_location_proof and not (job.company and job.city.value and job.country.is_verified):
+            continue
+        by_fingerprint.setdefault(job.content_fingerprint(), []).append(group)
 
     absorbed = set()
     for candidates in by_fingerprint.values():
