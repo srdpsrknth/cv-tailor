@@ -36,7 +36,7 @@ from jobsearch.rank import (
     request_fingerprint,
     utcnow,
 )
-from models.job import FieldSource, Remote, normalise_country
+from models.job import FieldSource, JobField, Remote, normalise_country
 from services.job_dedupe import deduplicate
 
 DEFAULT_PAGE_SIZE = 10
@@ -153,6 +153,7 @@ class ResultItem:
     seniority: tuple
     location_confidence: str
     variants: tuple = ()
+    assessed_locations: tuple = ()
 
     def as_dict(self) -> dict:
         return {
@@ -173,7 +174,12 @@ class ResultItem:
             "location_confidence": self.location_confidence,
             "job": self.job.as_dict(),
             "variants": [{"source": v.source, "source_id": v.source_id, "url": v.url,
-                          "title": v.title} for v in self.variants],
+                          "title": v.title, "location": v.location_raw,
+                          "country": v.country.as_dict(), "requisition_id": v.requisition_id}
+                         for v in self.variants],
+            "assessed_locations": [{"country": country, "eligibility": assessment.eligibility.value,
+                                    "authorization": assessment.authorization}
+                                   for country, assessment in self.assessed_locations],
         }
 
 
@@ -191,6 +197,18 @@ class SearchResult:
     def boards(self) -> tuple:
         return tuple(outcome.status for outcome in self.snapshot.boards)
 
+    @property
+    def link_cards(self) -> tuple:
+        from jobsearch.registry import workday_link
+
+        cards = []
+        for outcome in self.snapshot.boards:
+            entry = outcome.entry
+            url = workday_link(entry)
+            if url is not None:
+                cards.append({"source_id": entry.source_id, "label": entry.label, "url": url})
+        return tuple(cards)
+
     def as_dict(self) -> dict:
         return {
             "request": self.request.as_dict(),
@@ -198,6 +216,7 @@ class SearchResult:
             "snapshot_id": self.snapshot.id,
             "fetched_at": self.snapshot.fetched_at.isoformat(),
             "boards": [status.as_dict() for status in self.boards],
+            "link_cards": list(self.link_cards),
             "funnel": self.funnel.as_dict(),
             "results": [item.as_dict() for item in self.items],
             "next_cursor": self.next_cursor,
@@ -287,6 +306,48 @@ def _signals(job, match, haystack: Haystack, assessment: Assessment, seniority: 
     return tuple(signals)
 
 
+_ELIGIBILITY_ORDER = {Eligibility.ELIGIBLE: 0, Eligibility.UNCERTAIN: 1, Eligibility.INELIGIBLE: 2}
+
+
+def _assess_locations(job, annotations: Annotations, candidate: Candidate, request: SearchRequest):
+    codes = job.location_countries
+    if not codes:
+        return job, assess(job, annotations, candidate), ()
+    locations = []
+    for code in codes:
+        location = job if job.country.is_verified and job.country.value == code else replace(
+            job, country=JobField.structured(code, note="one of the provider's published locations"),
+        )
+        locations.append((location, assess(location, annotations, candidate)))
+    assessed = tuple((location.country.value, result) for location, result in locations)
+    if request.country and request.country not in codes:
+        return job, assess(job, annotations, candidate), assessed
+    selected = min(locations, key=lambda item: (
+        bool(request.country and item[0].country.value != request.country),
+        _ELIGIBILITY_ORDER[item[1].eligibility],
+        item[0].country.value,
+    ))
+    return (*selected, assessed)
+
+
+def _visible_location(job, request: SearchRequest):
+    if request.country and request.country in job.location_countries:
+        return replace(job, country=JobField.structured(
+            request.country, note="one of the provider's published locations",
+        ))
+    if not request.country and job.location_countries and not job.country.is_verified:
+        # Keep an explicit list visible with strict confidence; assess every
+        # published market independently after the location filter.
+        return replace(job, country=JobField.structured(
+            job.location_countries[0], note="one of the provider's published locations",
+        ))
+    return job
+
+
+def _uncertain_location_pair(job, request: SearchRequest) -> bool:
+    return bool(request.city and request.country and job.location_countries and not job.country.is_verified)
+
+
 def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: Candidate,
                   *, now: Optional[datetime] = None) -> SearchResult:
     """Run the local pipeline over fetched boards. Makes no request."""
@@ -300,7 +361,7 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
         funnel.raw_records += outcome.status.raw_records
         for job in outcome.jobs:
             job, annotations = annotate(job, entries.get(job.source))
-            annotated[job.key] = annotations
+            annotated[id(job)] = annotations
             jobs.append(job)
     funnel.normalized = len(jobs)
     funnel.parse_errors = max(0, funnel.raw_records - funnel.normalized)
@@ -312,20 +373,42 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
     skill_terms = _skill_terms(candidate.skills)
     ranked = []
     for group in groups:
-        job = group.primary
-        annotations = annotated[job.key]
-        haystack = Haystack.of(job.title, job.description)
-        match = match_query(query, haystack)
-        if not match.matched:
+        variants = (group.primary, *group.merged)
+        candidates = []
+        visible_reason = None
+        any_match = False
+        for variant in variants:
+            annotations = annotated[id(variant)]
+            haystack = Haystack.of(variant.title, variant.description)
+            match = match_query(query, haystack)
+            if not match.matched:
+                continue
+            any_match = True
+            seniority, _ = detect_seniority(variant.title)
+            reason = _visible(_visible_location(variant, request), annotations, seniority, request)
+            if (reason is None and _uncertain_location_pair(variant, request)
+                    and not request.include_uncertain_locations):
+                reason = "location_unknown"
+            if reason:
+                visible_reason = visible_reason or reason
+                continue
+            job, assessment, locations = _assess_locations(variant, annotations, candidate, request)
+            signals = _signals(job, match, haystack, assessment, seniority, candidate,
+                               skill_terms, request, now)
+            candidates.append((variant, job, signals, assessment, annotations, seniority, locations))
+        if not any_match:
             funnel.exclude("query_mismatch")
             continue
         funnel.matched += 1
-        seniority, _ = detect_seniority(job.title)
-        reason = _visible(job, annotations, seniority, request)
-        if reason:
-            funnel.exclude(reason)
+        if not candidates:
+            funnel.exclude(visible_reason)
             continue
-        assessment = assess(job, annotations, candidate)
+        variant, job, signals, assessment, annotations, seniority, locations = min(
+            candidates, key=lambda row: (
+                _ELIGIBILITY_ORDER[row[3].eligibility],
+                order_key(len(row[2]), row[1].posted_at, row[1].key),
+            ),
+        )
         if assessment.eligibility is Eligibility.ELIGIBLE:
             funnel.eligible += 1
         elif assessment.eligibility is Eligibility.UNCERTAIN:
@@ -338,10 +421,10 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
             if not request.show_ineligible:
                 funnel.exclude("ineligible_hidden")
                 continue
-        signals = _signals(job, match, haystack, assessment, seniority, candidate,
-                           skill_terms, request, now)
         ranked.append((order_key(len(signals), job.posted_at, job.key), job, signals,
-                       assessment, annotations, seniority, tuple(group.merged)))
+                       assessment, annotations, seniority,
+                       tuple(other for other in variants if other is not variant), locations,
+                       "unknown" if _uncertain_location_pair(variant, request) else _location_confidence(job)))
 
     ranked.sort(key=lambda row: row[0])
     funnel.ranked = len(ranked)
@@ -351,8 +434,9 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
     items = tuple(
         ResultItem(job=job, rank=offset + position + 1, score=len(signals), signals=signals,
                    assessment=assessment, annotations=annotations, seniority=seniority,
-                   location_confidence=_location_confidence(job), variants=variants)
-        for position, (_key, job, signals, assessment, annotations, seniority, variants)
+                   location_confidence=confidence, variants=variants,
+                   assessed_locations=locations)
+        for position, (_key, job, signals, assessment, annotations, seniority, variants, locations, confidence)
         in enumerate(page)
     )
     funnel.displayed = len(items)
@@ -396,20 +480,22 @@ def search(
     query = parse_query(request.query, title_only=request.title_only)  # fail before fetching
     candidate = Candidate.from_profile(profile)
     if snapshot is None or request.refresh:
-        from jobsearch.adapters import default_adapters
+        from jobsearch.registry import default_adapters, request_policy
 
         selected = select_sources(sources, request.source_ids)
+        allows = request_policy(selected) if adapters is None or transport is None else None
+        registered = default_adapters() if adapters is None else adapters
         clock = clock or SystemClock()
         policy = policy or FetchPolicy()
         fetcher = RunFetcher(transport, policy=policy, clock=clock,
                              cache=cache or FeedCache(ttl=policy.cache_ttl, clock=clock),
-                             cancel=cancel, refresh=request.refresh)
+                             cancel=cancel, refresh=request.refresh, allows=allows)
         hint = ProviderQuery(
             terms=tuple(term.text for term in query.positive_terms()),
             country=request.country or None, city=request.city or None,
             remote_only=request.remote_only,
         )
-        boards = fetch_boards(selected, adapters or default_adapters(), fetcher, hint,
+        boards = fetch_boards(selected, registered, fetcher, hint,
                               progress=progress)
         snapshot = SearchSnapshot.of(boards, clock.wall())
         request = replace(request, refresh=False)

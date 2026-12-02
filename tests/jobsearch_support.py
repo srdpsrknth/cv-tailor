@@ -5,6 +5,8 @@ requests go through :class:`services.job_http.RecordingTransport`.
 """
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from jobsearch.config import endpoint_for_source, parse_source_spec
 from services.job_http import HttpResponse, RecordingTransport
 
@@ -78,12 +80,22 @@ def arbeitnow_page(*records, has_next=True):
     return {"data": data, "links": {"next": "next" if has_next else None}}
 
 
-def transport_for(mapping):
-    """Map entries (or raw URLs) to payloads and return a RecordingTransport."""
+def transport_for(mapping, *, robots=False):
+    """Return recorded payloads and optional robots rules for those fixture paths."""
     responses = {}
+    allowed_paths = {}
     for key, value in mapping.items():
         url = key if isinstance(key, str) else endpoint_for_source(key)
         responses[url] = value
+        if robots and url:
+            parts = urlsplit(url)
+            robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+            if parts.path != "/robots.txt":
+                target = f"{parts.path}?{parts.query}" if parts.query else parts.path
+                allowed_paths.setdefault(robots_url, set()).add(target)
+    for url, paths in allowed_paths.items():
+        rules = ["User-agent: *", "Disallow: /", *(f"Allow: {path}$" for path in sorted(paths))]
+        responses.setdefault(url, "\n".join(rules) + "\n")
     return RecordingTransport(responses)
 
 

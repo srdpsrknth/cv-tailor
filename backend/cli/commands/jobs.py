@@ -73,42 +73,24 @@ def _source_selection(args, entries, *, standalone=False):
 
 def list_sources(args, console: Console, config) -> int:
     """Show which sources are available and what each can do."""
-    from services.job_connectors import ArbeitnowSource, AtsSource, PersonioSource, SoftgardenSource
+    from jobsearch.registry import SOURCE_REGISTRY
 
-    sources = [SoftgardenSource([]), PersonioSource([]), AtsSource([]), ArbeitnowSource()]
-    rows = []
-    for source in sources:
-        caps = source.capabilities
-        rows.append({
-            "name": source.name,
-            "search": source.capabilities.server_side_keywords,
-            "enumerable": caps.enumerable,
-            "posted_at": caps.provides_posted_at,
-            "credentials": caps.requires_credentials,
-            "verified": caps.verified_on or "-",
-        })
-
+    rows = [
+        {"name": source.family, "status": source.status, "auth": source.auth,
+         "verified": source.verified_on.isoformat(), "terms": source.terms,
+         "robots": source.robots, "evidence_url": source.evidence_url,
+         "official_rate_limit": source.official_rate_limit,
+         "enumerable": source.capabilities.full_inventory,
+         "credentials": source.capabilities.requires_key,
+         "server_filters": sorted(source.capabilities.server_filters),
+         "local_filters": sorted(source.local_filters)}
+        for source in SOURCE_REGISTRY.values()
+    ]
     if console.as_json:
         console.json({"sources": rows})
-        return EXIT_OK
-
-    console.out("Job sources (all free; no credentials required)")
-    console.out("")
-    console.table(
-        [[row["name"], "yes" if row["enumerable"] else "no",
-          "yes" if row["posted_at"] else "no",
-          "yes" if row["credentials"] else "no", row["verified"]]
-         for row in rows],
-        ["source", "full corpus", "posted date", "needs key", "verified"],
-    )
-    console.out("")
-    console.out("None of these can filter by keyword at the source, so a keyword")
-    console.out("search fetches the corpus and filters locally. That is reported")
-    console.out("in the results rather than hidden.")
-    console.out("")
-    console.out("Not built, on the operator's own terms: StepStone, Indeed and")
-    console.out("LinkedIn (their robots.txt disallow the paths needed), and")
-    console.out("SmartRecruiters (its API host disallows all crawlers).")
+    else:
+        console.table([[row["name"], row["status"], row["auth"], row["verified"], row["robots"]]
+                       for row in rows], ["family", "status", "auth", "checked", "robots evidence"])
     return EXIT_OK
 
 
@@ -209,7 +191,9 @@ def search(args, console: Console, config) -> int:
 
 
 def _print_result(result, console: Console) -> None:
-    problems = [status for status in result.boards if status.state.value not in ("ok", "cached")]
+    for card in result.link_cards:
+        console.out(f"{card['label']} careers: {card['url']}")
+    problems = [status for status in result.boards if status.state.value not in ("ok", "cached", "link_only")]
     for status in problems:
         detail = f": {status.message}" if status.message else ""
         console.warn(f"{status.source_id} {status.state.value.replace('_', ' ')}{detail}")
@@ -221,7 +205,7 @@ def _print_result(result, console: Console) -> None:
     for item in result.items:
         job = item.job
         flags = []
-        if item.location_confidence == "inferred":
+        if item.location_confidence != "verified" and job.country.value:
             flags.append(f"{job.country.value}?")
         elif job.country.value:
             flags.append(job.country.value)

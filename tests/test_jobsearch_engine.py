@@ -55,7 +55,7 @@ AUTH_RULES = {
 
 
 def run(sources, payloads, request=None, *, prof=None, **kwargs):
-    transport = transport_for(payloads)
+    transport = transport_for(payloads, robots=True)
     result = service.search(request or service.SearchRequest(), profile=prof or profile(),
                             sources=sources, transport=transport, clock=FakeClock(),
                             now=NOW, **kwargs)
@@ -82,7 +82,7 @@ def test_d1_r6_limit_is_global_and_every_board_is_read():
                                       description=EN, created=1764000000000 + i * 1000)
                         for i in range(10)] for board in boards}
     result, transport = run(boards, payloads, service.SearchRequest(query="analyst", limit=5))
-    assert len(transport.calls) == 3
+    assert len(transport.calls) == 4  # one robots fetch for the shared origin
     assert result.funnel.ranked == 30 and result.funnel.displayed == 5
     assert [item.rank for item in result.items] == [1, 2, 3, 4, 5]
     assert result.next_cursor
@@ -129,7 +129,7 @@ def test_d4_r8_a_country_filter_keeps_unknown_countries_labelled():
     hinted = personio_entry("hinted-team", country_hint="DE")
     payloads = {
         team: personio_xml(("1", "Clinical Data Manager", "Munich", "Trials.")),
-        hinted: personio_xml(("2", "Data Analyst", "Hamburg", "Dashboards.")),
+        hinted: personio_xml(("2", "Data Analyst", "Hamburg, DE-HH", "Dashboards.")),
     }
     result, _ = run([team, hinted], payloads, service.SearchRequest(country="Germany"))
     confidence = {item.job.title: item.location_confidence for item in result.items}
@@ -332,7 +332,8 @@ def test_d15_r6_show_ineligible_never_reveals_query_mismatches():
 # --- funnel, ranking, dedupe, snapshot reuse, precedence --------------------------------------
 
 def test_r6_funnel_counts_parse_errors_and_cross_board_duplicates():
-    one, two = lever_entry("board-one"), lever_entry("board-two")
+    one = lever_entry("board-one", company="Example Company")
+    two = lever_entry("board-two", company="Example Company")
     same = dict(description=EN, country="DE", city="Berlin")
     payloads = {
         one: [lever_posting("a", "Data Analyst", **same), {"id": "broken", "text": ""}],
@@ -366,7 +367,7 @@ def test_r5_refiltering_a_snapshot_makes_no_request():
     first, transport = run([board], payloads)
     again = service.search(service.SearchRequest(query="nurse"), profile=profile(),
                            sources=[board], transport=transport, snapshot=first.snapshot, now=NOW)
-    assert len(transport.calls) == 1
+    assert len(transport.calls) == 2  # initial robots and feed only
     assert again.funnel.exclusions["query_mismatch"] == 1
 
 
@@ -399,7 +400,8 @@ def test_r15_search_profile_uses_the_private_store_and_saved_selection(tmp_path)
     save_saved_searches("sample", SavedSearches(searches=[SavedSearch(
         id="pick", name="Pick", query="analyst", source_ids=("lever:chosen",))]),
         expected_revision=None, store=store)
-    transport = transport_for({chosen: [lever_posting("1", "Data Analyst", description=EN)]})
+    transport = transport_for({chosen: [lever_posting("1", "Data Analyst", description=EN)]},
+                              robots=True)
     result = service.search_profile("sample", store=store, saved_search_id="pick",
                                     transport=transport, clock=FakeClock(), now=NOW)
     assert titles(result) == ["Data Analyst"]

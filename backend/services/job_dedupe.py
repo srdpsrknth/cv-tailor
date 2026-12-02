@@ -60,6 +60,7 @@ class MergeReason(str, Enum):
     IDENTICAL_KEY = "identical_key"
     #: Identical normalised content fingerprint, across different sources/ids.
     CONTENT_FINGERPRINT = "content_fingerprint"
+    REQUISITION_REFERENCE = "requisition_reference"
 
 
 @dataclass
@@ -129,63 +130,58 @@ def _prefer_over(candidate: Job, incumbent: Job) -> bool:
     return candidate.key < incumbent.key
 
 
-def deduplicate(jobs: Iterable[Job]) -> list:
-    """Group duplicate records, keeping one representative per vacancy.
+def _include(group: DuplicateGroup, job: Job, reason: MergeReason) -> None:
+    _record_reason(group, reason)
+    if _prefer_over(job, group.primary):
+        group.merged.append(group.primary)
+        group.primary = job
+    else:
+        group.merged.append(job)
 
-    Returns a list of :class:`DuplicateGroup`, in the order each vacancy was first
-    seen, so the caller's ordering is preserved and the function is stable.
 
-    Matching is **exact after normalisation**, and a content match additionally
-    requires that the two records come from **different sources**. Two ids from one
-    source are two postings even when everything else is identical, because
-    employers do open several reqs for one title in one city. Anything less certain
-    is left as two jobs, because a wrong merge hides a vacancy from the user and
-    cannot be noticed from the output.
+def deduplicate(jobs: Iterable[Job]) -> list[DuplicateGroup]:
+    """Group exact board IDs, explicit board-local requisitions, and proven copies.
+
+    Cross-board content can match only one requisition from each board, after
+    every board-local identity is known. Every merged posting remains available
+    for location selection.
     """
-    by_key: dict = {}
-    #: fingerprint -> {source name: group}. Keyed by source so only a *different*
-    #: source can match on content (see the module docstring).
-    by_fingerprint: dict = {}
-    groups: list = []
-
+    by_key: dict[str, DuplicateGroup] = {}
+    by_requisition: dict[tuple[str, str], DuplicateGroup] = {}
+    groups: list[DuplicateGroup] = []
     for job in jobs:
-        # Rule 1: the same record from the same source.
-        if job.key in by_key:
-            group = by_key[job.key]
-            _record_reason(group, MergeReason.IDENTICAL_KEY)
-            if _prefer_over(job, group.primary):
-                group.merged.append(group.primary)
-                group.primary = job
-            else:
-                group.merged.append(job)
-            by_key[job.key] = group
-            continue
-
-        # Rule 2: the same vacancy under a different key, from a different source.
-        fingerprint = job.content_fingerprint()
-        seen_sources = by_fingerprint.setdefault(fingerprint, {})
-        existing = next(
-            (group for source, group in seen_sources.items() if source != job.source),
-            None,
-        )
-        if existing is not None:
-            _record_reason(existing, MergeReason.CONTENT_FINGERPRINT)
-            if _prefer_over(job, existing.primary):
-                existing.merged.append(existing.primary)
-                existing.primary = job
-            else:
-                existing.merged.append(job)
-            by_key[job.key] = existing
-            seen_sources[job.source] = existing
-            continue
-
-        # Rule 3: not provably the same, so it stays its own job.
-        group = DuplicateGroup(primary=job)
+        reference = (job.source, job.requisition_id) if job.requisition_id else None
+        group = by_key.get(job.key)
+        if group is not None:
+            _include(group, job, MergeReason.IDENTICAL_KEY)
+        elif reference is not None and reference in by_requisition:
+            group = by_requisition[reference]
+            _include(group, job, MergeReason.REQUISITION_REFERENCE)
+        else:
+            group = DuplicateGroup(primary=job)
+            groups.append(group)
         by_key[job.key] = group
-        seen_sources[job.source] = group
-        groups.append(group)
+        if reference is not None:
+            by_requisition.setdefault(reference, group)
 
-    return groups
+    by_fingerprint: dict[str, list[DuplicateGroup]] = {}
+    for group in groups:
+        job = group.primary
+        if job.company and job.city.value and job.country.is_verified:
+            by_fingerprint.setdefault(job.content_fingerprint(), []).append(group)
+
+    absorbed = set()
+    for candidates in by_fingerprint.values():
+        if len({group.primary.source for group in candidates}) != len(candidates):
+            continue
+        first, *copies = candidates
+        for copy in copies:
+            _include(first, copy.primary, MergeReason.CONTENT_FINGERPRINT)
+            first.merged.extend(copy.merged)
+            for reason, count in copy.reasons.items():
+                first.reasons[reason] = first.reasons.get(reason, 0) + count
+            absorbed.add(id(copy))
+    return [group for group in groups if id(group) not in absorbed]
 
 
 def collapse(jobs: Iterable[Job]) -> list:

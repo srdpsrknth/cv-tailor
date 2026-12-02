@@ -335,6 +335,10 @@ class Job:
     description_kind: str = ""
     #: Provider credit an aggregator result must display, e.g. ``"Adzuna"``.
     attribution: Optional[str] = None
+    #: Explicit country codes for published alternate locations (R8).
+    location_countries: tuple[str, ...] = ()
+    #: Optional provider-supplied reference, scoped to this source board (R9).
+    requisition_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         self.title = _clean(self.title) or ""
@@ -355,6 +359,10 @@ class Job:
         if self.description_kind not in DESCRIPTION_KINDS:
             raise ValueError(f"Unknown description_kind {self.description_kind!r}.")
         self.attribution = _clean(self.attribution)
+        self.requisition_id = _clean(self.requisition_id)
+        self.location_countries = tuple(sorted({
+            code for value in self.location_countries if (code := normalise_country(value))
+        }))
 
     # --- derived properties -----------------------------------------------------------
 
@@ -393,6 +401,8 @@ class Job:
         answer from :attr:`Remote.ONSITE`.
         """
         flag = (self.remote_flag.value or "").lower()
+        if flag == "hybrid":
+            return Remote.HYBRID
         if flag in ("true", "1", "yes", "remote"):
             return Remote.REMOTE
         if flag in ("false", "0", "no"):
@@ -448,6 +458,8 @@ class Job:
             (self.city.value or "").lower().strip(),
             (self.country.value or "").upper().strip(),
         ]
+        if len(self.location_countries) > 1:
+            parts.extend(self.location_countries)
         return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()
 
     def as_dict(self) -> dict:
@@ -472,6 +484,8 @@ class Job:
             "description": self.description,
             "description_kind": self.description_kind,
             "attribution": self.attribution,
+            "location_countries": list(self.location_countries),
+            "requisition_id": self.requisition_id,
         }
 
 
