@@ -912,27 +912,5 @@ def sidecars(who: Candidate = Depends(candidate)):
         return bridge.profile_sidecar_status(who.config, who.profile_id)
 
 
-# --- jobs ---------------------------------------------------------------------------------
-
-
-@router.get("/job-sources", response_model=s.JobSourcesResponse, responses=_ERRORS)
-def job_sources():
-    with translate():
-        return {"sources": bridge.source_coverage()}
-
-
-def _default_search_limit():
-    from models.job import SearchQuery
-
-    return next(f.default for f in dataclasses.fields(SearchQuery) if f.name == "limit")
-
-
-@router.post("/profiles/{profile_id}/job-search", response_model=s.JobSearchResponse, responses=_ERRORS)
-def job_search(body: s.JobSearchRequest, who: Candidate = Depends(candidate)):
-    """Search public job sources and rank results for this candidate. Free; no model call."""
-    with translate():
-        outcome = bridge.search_from_fields(
-            who.config, who.profile_id, body.keywords, body.country, body.city, body.remote,
-            body.limit if body.limit is not None else _default_search_limit(),
-        )
-        return outcome.as_dict()
+# Job search lives in routes_jobs.py (WP7a, ADR 0033 §10). The legacy /job-sources and
+# /profiles/{id}/job-search routes were removed (D16, R22).

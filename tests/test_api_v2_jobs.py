@@ -1,97 +1,295 @@
-"""WP11: the Jobs screen's routes. Synthetic sources only; no network."""
+"""WP7a: the Jobs routes on the shared engine (R1, R7, R15, R22, ADR 0033 §10).
+
+Synthetic profiles and boards only. Every request goes through
+``services.job_http.RecordingTransport`` (R25), so a test that reached for the network
+would fail loudly. No paid call is possible: search never builds a provider.
+"""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import threading
 
 import pytest
 
-from models.job import Job, JobField, JobSource, JobSourceError, SearchQuery  # noqa: F401
-from test_api_v2 import PROFILE, WRITE, client, fresh_runs, store  # noqa: F401  (fixtures)
-from services import app_bridge as bridge  # noqa: F401
+from api_v2 import routes_jobs
+from api_v2 import runs as api_runs
+from jobsearch.config import SourceConfig, load_sources, parse_source_spec, save_sources
+from jobsearch.fetch import FakeClock, FetchPolicy
+from jobsearch_support import (
+    greenhouse_entry,
+    greenhouse_posting,
+    lever_entry,
+    lever_posting,
+    transport_for,
+)
+from test_api_v2 import OTHER, PROFILE, WRITE, client, fresh_runs, parse_sse, store  # noqa: F401  (fixtures)
+
+EN = ("We are looking for a colleague to join our analytics team. You will build dbt models and "
+      "SQL pipelines with the product team and you have experience with the tools we use.")
+P = f"/api/v2/profiles/{PROFILE}"
 
 
-def _job(source, source_id, title, company="Acme", description="Build dbt models and SQL pipelines.", url=None):
-    return Job(
-        source=source, source_id=source_id, url=url or f"https://example.test/{source}/{source_id}",
-        title=title, company=company, description=description, location_raw="Berlin, Germany",
-        country=JobField.absent(), posted_at=datetime(2026, 11, 20, tzinfo=timezone.utc),
-    )
+def _boards():
+    lever = lever_entry("nordwind-test", company="Nordwind Test")
+    greenhouse = greenhouse_entry("contoso-test")
+    ashby = parse_source_spec("ashby", "held-test")
+    workday = parse_source_spec("workday_link", "acme", company="Acme Test",
+                                careers_url="https://acme.example.com/careers")
+    return lever, greenhouse, ashby, workday
 
 
-class Fake(JobSource):
-    def __init__(self, name, jobs=(), error=None):
-        self.name, self._jobs, self._error = name, list(jobs), error
-
-    def search(self, query):
-        if self._error:
-            raise JobSourceError(self.name, self._error)
-        return iter(self._jobs)
+def _payloads():
+    lever, greenhouse, _, _ = _boards()
+    return {
+        lever: [lever_posting(str(n), f"Analytics Engineer {n}", description=EN) for n in range(1, 13)]
+        + [lever_posting("99", "Office Manager", description=EN)],
+        greenhouse: {"jobs": [greenhouse_posting(7, "Data Analyst", content=EN)]},
+    }
 
 
 @pytest.fixture
-def fake_sources(monkeypatch):
-    from services import job_connectors
+def boards(store, monkeypatch):
+    """The analyst's job_sources.yaml, and a recorded transport for every listing and robots file."""
+    from services.profile_store import ProfileStore
 
-    sources = [
-        Fake("ats:lever", [_job("ats:lever", "1", "Analytics Engineer", "Nordwind")]),
-        Fake("softgarden", [_job("softgarden", "9", "Analytics Engineer", "Nordwind")]),
-        Fake("arbeitnow", [_job("arbeitnow", "5", "SQL Analyst", "Real Co")]),
-        Fake("personio", error="HTTP 503 from the board"),
-    ]
-    monkeypatch.setattr(job_connectors, "build_default_sources", lambda *a, **k: sources)
-    return sources
+    save_sources(PROFILE, SourceConfig(sources=_boards()), expected_revision=None, store=ProfileStore.at(store))
+    transport = transport_for(_payloads(), robots=True)
+    monkeypatch.setattr(routes_jobs, "SEARCH_RUNTIME", {"transport": transport, "clock": FakeClock()})
+    monkeypatch.setattr(api_runs, "search_registry", api_runs.RunRegistry())
+    return transport
 
 
-def test_defaults_come_from_the_profile(client):
-    data = client.get(f"/api/v2/profiles/{PROFILE}/jobs/defaults").json()
-    assert set(data) == {"keywords", "country", "city", "remote", "limit"}
-    assert data["limit"] >= 1
+@pytest.fixture(autouse=True)
+def fresh_search_runs(monkeypatch):
+    monkeypatch.setattr(api_runs, "search_registry", api_runs.RunRegistry())
 
 
-def test_unknown_profile_has_no_defaults(client):
+def _search(client, body=None, profile=PROFILE):
+    started = client.post(f"/api/v2/profiles/{profile}/jobs/searches", json=body or {}, headers=WRITE)
+    assert started.status_code == 202, started.text
+    data = started.json()
+    events = parse_sse(client.get(data["events_url"]).text)
+    return data, events
+
+
+# --- defaults and vocabulary --------------------------------------------------------------------
+
+def test_defaults_resolve_the_profile_and_carry_every_label(client, boards):
+    data = client.get(f"{P}/jobs/defaults").json()
+    assert data["values"]["limit"] >= 1 and data["values"]["include_uncertain_locations"] is True
+    assert data["configured_boards"] == 4 and data["enabled_boards"] == 4
+    states = {row["state"]: row for row in data["vocabulary"]["board_states"]}
+    assert states["policy_blocked"]["group"] == "held" and states["cached"]["group"] == "cached"
+    assert {row["reason"] for row in data["vocabulary"]["exclusions"]} >= {"query_mismatch", "ineligible_hidden"}
+    assert [row["value"] for row in data["vocabulary"]["seniority"]][:2] == ["intern", "werkstudent"]
+
+
+def test_unknown_or_malformed_profiles_are_refused(client):
     assert client.get("/api/v2/profiles/nobody/jobs/defaults").status_code == 404
+    assert client.get("/api/v2/profiles/nobody/jobs/sources").status_code == 404
+    assert client.post("/api/v2/profiles/..%2Fx/jobs/searches", json={}, headers=WRITE).status_code in (400, 404)
 
 
-def test_sources_label_samples_and_say_not_customisable(client, fake_sources):
-    data = client.get("/api/v2/jobs/sources").json()
-    by_name = {s["name"]: s for s in data["sources"]}
-    assert by_name["softgarden"]["is_sample"] and "sample" in by_name["softgarden"]["label"].lower()
-    assert not by_name["arbeitnow"]["is_sample"]
-    assert data["customisable"] is False and data["sample_notice"]
+# --- search runs (R7, R6, R5) ---------------------------------------------------------------------
+
+def test_r7_a_search_streams_each_board_then_pages_the_snapshot(client, boards):
+    data, events = _search(client, {"query": "title:analytics OR title:analyst", "limit": 5})
+    kinds = [event["event"] for event in events]
+    assert kinds[0] == "start" and kinds[-1] == "done" and kinds.count("board") == 4
+    assert events[0]["data"]["data"]["total"] == 4
+    last_board = [e for e in events if e["event"] == "board"][-1]["data"]["data"]
+    assert last_board["done"] == 4 and last_board["total"] == 4
+    assert events[-1]["data"]["data"]["state"] == "partial"  # Ashby is held by policy
+
+    page = client.get(data["results_url"]).json()
+    states = {board["source_id"]: board["state"] for board in page["boards"]}
+    assert states == {"lever:nordwind-test": "ok", "greenhouse:contoso-test": "ok",
+                      "ashby:held-test": "policy_blocked", "workday_link:acme": "link_only"}
+    held = next(board for board in page["boards"] if board["state"] == "policy_blocked")
+    assert held["group"] == "held" and held["state_label"] and held["message"]
+    assert page["link_cards"] == [{"source_id": "workday_link:acme", "label": "Acme Test",
+                                   "url": "https://acme.example.com/careers"}]
+    funnel = page["funnel"]
+    assert funnel["deduplicated"] == funnel["ranked"] + funnel["hidden"]
+    assert {row["reason"]: row["count"] for row in funnel["exclusions"]}["query_mismatch"] == 1
+    assert all(row["label"] for row in funnel["exclusions"])
+    assert page["page"] == {"first": 1, "last": 5, "total": 13, "size": 5}
+    first = page["results"][0]
+    assert first["eligibility_label"] and first["source_label"] and first["family_name"]
+    assert first["handoff"]["provenance"]["source"] == first["source"] and first["has_description"]
+
+    calls = len(boards.calls)
+    second = client.get(data["results_url"], params={"cursor": page["next_cursor"]}).json()
+    assert second["page"]["first"] == 6 and len(boards.calls) == calls  # R5: paging reads no board
+    keys = {r["key"] for r in page["results"]} | {r["key"] for r in second["results"]}
+    assert len(keys) == 10
+    status = client.get(f"{P}/jobs/searches/{data['run_id']}").json()
+    assert status["state"] == "finished" and status["outcome"]["state"] == "partial"
 
 
-def test_search_marks_sample_results_failures_duplicates_and_expiry(client, fake_sources):
-    response = client.post(f"/api/v2/profiles/{PROFILE}/jobs/search", json={"keywords": ""}, headers=WRITE)
-    assert response.status_code == 200, response.text
-    data = response.json()
-    assert data["any_sample"] and data["sample_notice"]
-    assert [f["source"] for f in data["failures"]] == ["personio"]
-    assert data["failures"][0]["is_sample"] and data["failures"][0]["message"].startswith("HTTP 503")
-    by_source = {r["source"]: r for r in data["results"]}
-    sample = next(r for r in data["results"] if r["source"] in ("ats:lever", "softgarden"))
-    assert sample["is_sample"] and "sample" in sample["source_label"].lower()
-    assert not by_source["arbeitnow"]["is_sample"]
-    # The same vacancy on two sample sources collapses to one result that names the other source.
-    assert data["duplicates_removed"] == 1
-    assert len([r for r in data["results"] if r["job"]["title"] == "Analytics Engineer"]) == 1
-    assert sample["duplicates"] and sample["duplicates"][0]["source"] != sample["source"]
-    assert sample["expiry"]["status"] in ("new", "active") and sample["expiry"]["is_live"]
-    assert sample["handoff"]["company"] == "Nordwind" and sample["handoff"]["provenance"]["source"] == sample["source"]
-    assert isinstance(sample["match_count"], int) and sample["has_description"]
+def test_r7_reattach_replays_missed_events(client, boards):
+    data, events = _search(client)
+    replay = parse_sse(client.get(data["events_url"], headers={"Last-Event-ID": "2"}).text)
+    assert [e["id"] for e in replay] == [e["id"] for e in events if e["id"] > 2]
+    assert client.get(data["events_url"] + f"?after={events[-1]['id']}").status_code == 204
 
 
-def test_search_needs_the_client_header_and_rejects_unknown_countries(client, fake_sources):
-    assert client.post(f"/api/v2/profiles/{PROFILE}/jobs/search", json={}).status_code == 403
-    bad = client.post(f"/api/v2/profiles/{PROFILE}/jobs/search", json={"country": "Atlantis"}, headers=WRITE)
-    assert bad.status_code == 400
-    too_big = client.post(f"/api/v2/profiles/{PROFILE}/jobs/search", json={"limit": 0}, headers=WRITE)
-    assert too_big.status_code == 422
+def test_r13_a_malformed_query_fails_before_any_request(client, boards):
+    bad = client.post(f"{P}/jobs/searches", json={"query": '"open phrase'}, headers=WRITE)
+    assert bad.status_code == 400 and bad.json()["detail"]["code"] == "invalid_query"
+    country = client.post(f"{P}/jobs/searches", json={"country": "Atlantis"}, headers=WRITE)
+    assert country.status_code == 400
+    assert boards.calls == []
+    assert client.post(f"{P}/jobs/searches", json={"limit": 0}, headers=WRITE).status_code == 422
+    assert client.post(f"{P}/jobs/searches", json={"unexpected": 1}, headers=WRITE).status_code == 422
 
 
-def test_a_search_without_sample_sources_has_no_notice(client, monkeypatch):
-    from services import job_connectors
+def test_searches_need_the_client_header_and_stay_with_their_profile(client, boards):
+    assert client.post(f"{P}/jobs/searches", json={}).status_code == 403
+    data, _ = _search(client)
+    for suffix in ("", "/events", "/results"):
+        assert client.get(f"/api/v2/profiles/{OTHER}/jobs/searches/{data['run_id']}{suffix}").status_code == 404
+    assert client.post(f"/api/v2/profiles/{OTHER}/jobs/searches/{data['run_id']}/cancel",
+                       headers=WRITE).status_code == 404
 
-    monkeypatch.setattr(job_connectors, "build_default_sources",
-                        lambda *a, **k: [Fake("arbeitnow", [_job("arbeitnow", "5", "SQL Analyst")])])
-    data = client.post(f"/api/v2/profiles/{PROFILE}/jobs/search", json={}, headers=WRITE).json()
-    assert data["any_sample"] is False and data["sample_notice"] is None
+
+def test_r1_a_profile_with_no_boards_searches_nothing(client, store, monkeypatch):
+    transport = transport_for({})
+    monkeypatch.setattr(routes_jobs, "SEARCH_RUNTIME", {"transport": transport, "clock": FakeClock()})
+    data, events = _search(client, profile=OTHER)
+    assert events[0]["data"]["data"]["total"] == 0 and events[-1]["event"] == "done"
+    page = client.get(data["results_url"]).json()
+    assert page["boards"] == [] and page["results"] == [] and transport.calls == []
+
+
+class _GatedTransport:
+    """Holds every request until the test opens the gate."""
+
+    def __init__(self, inner):
+        self.inner, self.gate, self.reached = inner, threading.Event(), threading.Event()
+
+    def get(self, url, headers=None):
+        self.reached.set()
+        self.gate.wait(5)
+        return self.inner.get(url, headers)
+
+
+def test_r7_cancel_stops_the_search_and_marks_it_cancelled(client, boards, monkeypatch):
+    gated = _GatedTransport(boards)
+    monkeypatch.setattr(routes_jobs, "SEARCH_RUNTIME", {
+        "transport": gated, "clock": FakeClock(), "policy": FetchPolicy(max_in_flight=1)})
+    started = client.post(f"{P}/jobs/searches", json={}, headers=WRITE).json()
+    assert gated.reached.wait(5)
+    busy = client.post(f"{P}/jobs/searches", json={}, headers=WRITE)
+    assert busy.status_code == 409 and busy.json()["detail"]["code"] == "search_active"
+    cancelled = client.post(started["cancel_url"], headers=WRITE).json()
+    assert cancelled["cancel_requested"] is True
+    gated.gate.set()
+    events = parse_sse(client.get(started["events_url"]).text)
+    assert events[-1]["event"] == "cancelled"
+    page = client.get(started["results_url"]).json()
+    assert page["cancelled"] is True
+    assert "cancelled" in {board["state"] for board in page["boards"]}
+
+
+# --- sources (R1) ---------------------------------------------------------------------------------
+
+def test_r1_sources_list_every_family_with_its_policy_status(client, boards):
+    data = client.get(f"{P}/jobs/sources").json()
+    assert [row["source_id"] for row in data["sources"]] == [
+        "lever:nordwind-test", "greenhouse:contoso-test", "ashby:held-test", "workday_link:acme"]
+    ashby = next(row for row in data["sources"] if row["family"] == "ashby")
+    assert ashby["available"] is False and ashby["reason"]
+    families = {row["family"]: row for row in data["families"]}
+    assert families["lever"]["addable"] and families["lever"]["identifier"]["field"] == "token"
+    for held in ("ashby", "smartrecruiters", "adzuna", "workday_cxs", "jooble"):
+        assert families[held]["addable"] is False and families[held]["reason"], held
+    assert families["workday_link"]["addable"] and families["workday_link"]["needs_careers_url"]
+
+
+def test_r1_add_validates_inline_and_writes_with_a_backup(client, boards, store):
+    current = client.get(f"{P}/jobs/sources").json()
+    bad = client.post(f"{P}/jobs/sources", headers=WRITE, json={
+        "source": {"family": "personio", "identifier": "evil.test/x#"}, "expected_revision": current["revision"]})
+    assert bad.status_code == 422
+    assert bad.json()["detail"]["code"] == "source_invalid"
+    assert bad.json()["detail"]["problems"][0]["path"] == "identifier"
+    missing = client.post(f"{P}/jobs/sources/validate", headers=WRITE, json={"family": "lever"}).json()
+    assert missing["valid"] is False and missing["problems"][0]["path"] == "identifier"
+    ok = client.post(f"{P}/jobs/sources/validate", headers=WRITE,
+                     json={"family": "personio", "identifier": "Sample-Team"}).json()
+    assert ok["valid"] and ok["source"]["source_id"] == "personio:sample-team"
+
+    added = client.post(f"{P}/jobs/sources", headers=WRITE, json={
+        "source": {"family": "personio", "identifier": "sample-team", "company": "Sample GmbH"},
+        "expected_revision": current["revision"]})
+    assert added.status_code == 200, added.text
+    assert added.json()["sources"][-1]["source_id"] == "personio:sample-team"
+    folder = store / "profiles" / PROFILE
+    assert list(folder.glob("job_sources.yaml.*.bak"))
+
+    again = client.post(f"{P}/jobs/sources", headers=WRITE, json={
+        "source": {"family": "personio", "identifier": "sample-team"}, "expected_revision": added.json()["revision"]})
+    assert again.status_code == 422 and "already" in again.json()["detail"]["message"]
+    stale = client.post(f"{P}/jobs/sources", headers=WRITE, json={
+        "source": {"family": "greenhouse", "identifier": "other"}, "expected_revision": current["revision"]})
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "stale_sources"
+    assert client.post(f"{P}/jobs/sources", json={"source": {"family": "lever", "identifier": "x"},
+                                                  "expected_revision": None}).status_code == 403
+
+
+def test_r1_toggle_and_remove(client, boards, store):
+    from services.profile_store import ProfileStore
+
+    revision = client.get(f"{P}/jobs/sources").json()["revision"]
+    off = client.patch(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE,
+                       json={"enabled": False, "expected_revision": revision}).json()
+    assert off["enabled_count"] == 3
+    assert not next(e for e in load_sources(PROFILE, store=ProfileStore.at(store)).config.sources
+                    if e.source_id == "lever:nordwind-test").enabled
+    gone = client.delete(f"{P}/jobs/sources/greenhouse:contoso-test", headers=WRITE,
+                         params={"expected_revision": off["revision"]})
+    assert gone.status_code == 200
+    assert "greenhouse:contoso-test" not in [row["source_id"] for row in gone.json()["sources"]]
+    unknown = client.delete(f"{P}/jobs/sources/greenhouse:nope", headers=WRITE,
+                            params={"expected_revision": gone.json()["revision"]})
+    assert unknown.status_code == 422
+    assert client.delete(f"{P}/jobs/sources/..%2F..", headers=WRITE).status_code in (400, 404)
+
+
+def test_r1_import_previews_per_line_and_refuses_bad_lists(client, store):
+    text = "# comment\nats:lever:alpha-test:Alpha\npersonio:beta-test\nsoftgarden:bad tenant\nats:lever:alpha-test\n"
+    preview = client.post(f"{P}/jobs/sources/import/preview", headers=WRITE, json={"text": text}).json()
+    assert [row["source_id"] for row in preview["added"]] == ["lever:alpha-test", "personio:beta-test"]
+    assert [(issue["line"], issue["code"]) for issue in preview["issues"]] == [(4, "invalid"), (5, "duplicate")]
+    assert preview["valid"] is False
+    refused = client.post(f"{P}/jobs/sources/import", headers=WRITE, json={"text": text, "expected_revision": None})
+    assert refused.status_code == 422 and refused.json()["detail"]["problems"][0]["path"] == "line 4"
+    done = client.post(f"{P}/jobs/sources/import", headers=WRITE,
+                       json={"text": "ats:lever:alpha-test:Alpha\npersonio:beta-test\n", "expected_revision": None})
+    assert done.status_code == 200, done.text
+    assert done.json()["enabled_count"] == 2
+
+
+# --- saved searches (R15) -------------------------------------------------------------------------
+
+def test_r15_saved_searches_save_run_and_delete(client, boards):
+    empty = client.get(f"{P}/jobs/saved-searches").json()
+    assert empty == {"revision": None, "searches": []}
+    saved = client.post(f"{P}/jobs/saved-searches", headers=WRITE, json={
+        "name": "Analytics in Germany", "query": "analytics", "country": "Germany", "seniority": ["junior"],
+        "source_ids": ["lever:nordwind-test"], "expected_revision": None}).json()
+    search = saved["searches"][0]
+    assert search["id"] == "analytics-in-germany" and search["filters"]["country"] == "DE"
+    assert search["missing_source_ids"] == []
+    duplicate = client.post(f"{P}/jobs/saved-searches", headers=WRITE, json={
+        "name": "analytics in germany", "expected_revision": saved["revision"]})
+    assert duplicate.status_code == 422 and duplicate.json()["detail"]["problems"][0]["path"] == "name"
+
+    data, events = _search(client, {"saved_search_id": search["id"]})
+    assert data["values"]["query"] == "analytics" and data["values"]["source_ids"] == ["lever:nordwind-test"]
+    assert events[0]["data"]["data"]["total"] == 1
+
+    deleted = client.delete(f"{P}/jobs/saved-searches/{search['id']}", headers=WRITE,
+                            params={"expected_revision": saved["revision"]}).json()
+    assert deleted["searches"] == []
+    assert client.delete(f"{P}/jobs/saved-searches/Bad_Id", headers=WRITE).status_code == 400

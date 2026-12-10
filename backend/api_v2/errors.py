@@ -63,6 +63,10 @@ def _mapping():
         InvalidProfileIdError, ProfileMismatchError, ProfileStoreError, UnknownProfileError,
     )
     from services.provider import ProviderError
+    from jobsearch.manage import SourceEditError
+    from jobsearch.query import QueryError
+    from jobsearch.rank import CursorError
+    from jobsearch.storage import RevisionConflict
 
     return (
         (InvalidProfileIdError, 400, "invalid_profile"),
@@ -79,6 +83,10 @@ def _mapping():
         (ProviderError, 502, "provider_error"),
         (ConfigError, 503, "config_error"),
         (GenerationCancelled, 409, "cancelled"),
+        (RevisionConflict, 409, "stale_sources"),
+        (SourceEditError, 422, "source_invalid"),
+        (QueryError, 400, "invalid_query"),
+        (CursorError, 400, "invalid_cursor"),
     )
 
 

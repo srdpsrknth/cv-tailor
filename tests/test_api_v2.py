@@ -212,8 +212,6 @@ COVERED = {
     ("GET", "/api/v2/settings"),
     ("POST", "/api/v2/settings/verify-key"),
     ("GET", "/api/v2/setup/checks"),
-    ("GET", "/api/v2/job-sources"),
-    ("POST", "/api/v2/profiles/{profile_id}/job-search"),
     # WP7 (routes_workspace.py; tested in test_api_v2_workspace.py)
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/undo"),
     ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/claims/{number}/restore"),
@@ -228,10 +226,24 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/library/health"),
     ("GET", "/api/v2/profiles/{profile_id}/desk"),
     ("PUT", "/api/v2/profiles/{profile_id}/applications/{job_id}/stage"),
-    # WP11: Jobs (routes_jobs.py, tested in test_api_v2_jobs.py)
+    # WP7a: Jobs on the shared engine (routes_jobs.py, tested in test_api_v2_jobs.py). The legacy
+    # /job-sources, /profiles/{id}/job-search, /jobs/search and /jobs/sources are gone (D16, R22).
     ("GET", "/api/v2/profiles/{profile_id}/jobs/defaults"),
-    ("POST", "/api/v2/profiles/{profile_id}/jobs/search"),
-    ("GET", "/api/v2/jobs/sources"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/searches"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/events"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/cancel"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/results"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/sources"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/sources"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/sources/validate"),
+    ("PATCH", "/api/v2/profiles/{profile_id}/jobs/sources/{source_id}"),
+    ("DELETE", "/api/v2/profiles/{profile_id}/jobs/sources/{source_id}"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/sources/import/preview"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/sources/import"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
+    ("DELETE", "/api/v2/profiles/{profile_id}/jobs/saved-searches/{search_id}"),
 }
 
 
@@ -248,8 +260,7 @@ def test_every_v2_route_is_in_the_covered_inventory():
 def test_every_candidate_route_takes_profile_id_from_the_path():
     for method, path in COVERED:
         if "{job_id}" in path or "/runs" in path or path.endswith(("/estimate", "/cache-check", "/edits/plan",
-                                                                   "/edits/apply", "/sidecars", "/job-search",
-                                                                   "/document", "/jobs/defaults", "/jobs/search")):
+                                                                   "/edits/apply", "/sidecars", "/document")) or "/jobs/" in path:
             assert path.startswith("/api/v2/profiles/{profile_id}/"), path
 
 
@@ -1040,28 +1051,7 @@ def test_sidecar_status(client):
 # --- jobs ------------------------------------------------------------------------------------
 
 
-def test_job_sources_and_search_without_network(client, monkeypatch):
-    sources = client.get("/api/v2/job-sources").json()["sources"]
-    assert sources and all(isinstance(s, str) for s in sources)
-
-    from models.job import SearchQuery
-    from services.job_search import SearchOutcome
-
-    seen = {}
-
-    def fake_search(config, profile_id, query, **kwargs):
-        seen["profile_id"], seen["query"] = profile_id, query
-        return SearchOutcome(query=query, notes=["synthetic"])
-
-    monkeypatch.setattr(bridge, "run_job_search", fake_search)
-    response = client.post(f"/api/v2/profiles/{PROFILE}/job-search",
-                           json={"keywords": "analytics", "country": "Germany"}, headers=WRITE)
-    assert response.status_code == 200, response.text
-    assert response.json()["notes"] == ["synthetic"] and seen["profile_id"] == PROFILE
-    default_limit = SearchQuery(keywords="x").limit
-    assert seen["query"].limit == default_limit
-    bad = client.post(f"/api/v2/profiles/{PROFILE}/job-search", json={"country": "Atlantis"}, headers=WRITE)
-    assert bad.status_code == 400
+# Job search: see test_api_v2_jobs.py (WP7a).
 
 
 # --- error mapping ---------------------------------------------------------------------------

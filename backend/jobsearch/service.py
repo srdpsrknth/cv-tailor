@@ -502,6 +502,74 @@ def search(
     return rank_snapshot(snapshot, request, candidate, now=now)
 
 
+@dataclass(frozen=True)
+class PreparedSearch:
+    """A profile's search, resolved and validated, before anything is fetched."""
+
+    profile_id: str
+    profile: object
+    request: SearchRequest
+    sources: tuple
+    store: object
+
+    @property
+    def selected(self) -> tuple:
+        """The boards this search reads, in config order."""
+        return select_sources(self.sources, self.request.source_ids)
+
+
+def _profile_store(store):
+    from services.profile_store import ProfileStore
+
+    store = store if isinstance(store, ProfileStore) or store is None else ProfileStore.at(store)
+    if store is None:
+        from config import Config
+        store = ProfileStore.from_config(Config.from_env())
+    return store
+
+
+def prepare_profile_search(
+    profile_id: str,
+    *,
+    store=None,
+    saved_search_id: Optional[str] = None,
+    **explicit,
+) -> PreparedSearch:
+    """Load the profile, its sources and a saved search; resolve and validate the request.
+
+    Explicit values override saved values, which override profile defaults (R15).
+    Raises ``ValueError`` (or :class:`jobsearch.query.QueryError`) before any fetch.
+    """
+    from jobsearch.config import load_sources
+    from jobsearch.saved import load_saved_searches
+
+    store = _profile_store(store)
+    profile = store.load(profile_id)
+    config = load_sources(profile_id, store=store).config
+    saved = None
+    if saved_search_id:
+        saved = load_saved_searches(profile_id, store=store).config.get(saved_search_id)
+        missing = saved.missing_source_ids(config)
+        if missing and explicit.get("source_ids") is None:
+            raise ValueError(f"Saved search has missing source IDs: {', '.join(missing)}.")
+    unknown = set(explicit) - set(SearchRequest.__dataclass_fields__)
+    if unknown:
+        raise TypeError(f"Unknown search fields: {', '.join(sorted(unknown))}.")
+    request = resolve_request(defaults=profile.job_search, saved=saved, **explicit)
+    parse_query(request.query, title_only=request.title_only)
+    prepared = PreparedSearch(profile_id, profile, request, tuple(config.sources), store)
+    prepared.selected  # unknown explicit source ids fail here, before fetching
+    return prepared
+
+
+def run_prepared(prepared: PreparedSearch, **kwargs) -> SearchResult:
+    """Search a :class:`PreparedSearch` with the profile's private feed cache (R5)."""
+    if kwargs.get("cache") is None and kwargs.get("snapshot") is None:
+        kwargs["cache"] = profile_feed_cache(prepared.profile_id, prepared.store,
+                                             kwargs.get("policy"), kwargs.get("clock"))
+    return search(prepared.request, profile=prepared.profile, sources=prepared.sources, **kwargs)
+
+
 def search_profile(
     profile_id: str,
     *,
@@ -514,29 +582,11 @@ def search_profile(
     Keyword arguments named like :class:`SearchRequest` fields are explicit values
     (``None`` = not given). Others pass through to :func:`search`.
     """
-    from jobsearch.config import load_sources
-    from jobsearch.saved import load_saved_searches
-    from services.profile_store import ProfileStore
-
-    store = store if isinstance(store, ProfileStore) or store is None else ProfileStore.at(store)
-    if store is None:
-        from config import Config
-        store = ProfileStore.from_config(Config.from_env())
-    profile = store.load(profile_id)
-    config = load_sources(profile_id, store=store).config
-    saved = None
-    if saved_search_id:
-        saved = load_saved_searches(profile_id, store=store).config.get(saved_search_id)
-        missing = saved.missing_source_ids(config)
-        if missing and kwargs.get("source_ids") is None:
-            raise ValueError(f"Saved search has missing source IDs: {', '.join(missing)}.")
     request_fields = set(SearchRequest.__dataclass_fields__)
     explicit = {name: kwargs.pop(name) for name in list(kwargs) if name in request_fields}
-    request = resolve_request(defaults=profile.job_search, saved=saved, **explicit)
-    if kwargs.get("cache") is None:
-        kwargs["cache"] = profile_feed_cache(profile_id, store, kwargs.get("policy"),
-                                             kwargs.get("clock"))
-    return search(request, profile=profile, sources=config.sources, **kwargs)
+    prepared = prepare_profile_search(profile_id, store=store, saved_search_id=saved_search_id,
+                                      **explicit)
+    return run_prepared(prepared, **kwargs)
 
 
 def profile_feed_cache(profile_id: str, store, policy: Optional[FetchPolicy] = None,

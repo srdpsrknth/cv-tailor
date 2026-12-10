@@ -206,6 +206,11 @@ class CancelToken:
     def cancelled(self) -> bool:
         return self._event.is_set()
 
+    @property
+    def event(self) -> threading.Event:
+        """The flag itself, for code that waits on a ``threading.Event`` (job search, R7)."""
+        return self._event
+
     def raise_if_cancelled(self, stage: Optional[str] = None) -> None:
         if self._event.is_set():
             raise GenerationCancelled(stage, self.reason)

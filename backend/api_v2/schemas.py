@@ -642,26 +642,3 @@ class SidecarStatus(_Open):
 class SidecarsResponse(BaseModel):
     writing_voice: SidecarStatus
     candidate_guidance: SidecarStatus
-
-
-# --- jobs ----------------------------------------------------------------------------------
-
-
-class JobSearchRequest(BaseModel):
-    keywords: str = ""
-    country: str = ""
-    city: str = ""
-    remote: bool = False
-    limit: Optional[int] = Field(default=None, description="Null uses the service default.")
-
-
-class JobSearchResponse(_Open):
-    query: Dict[str, Any]
-    jobs_read: int
-    failures: Dict[str, str]
-    notes: List[str]
-    results: List[Dict[str, Any]]
-
-
-class JobSourcesResponse(BaseModel):
-    sources: List[str]

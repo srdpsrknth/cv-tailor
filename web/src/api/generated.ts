@@ -141,6 +141,31 @@ export interface Artifact {
   kind: string;
 }
 
+export interface BoardStateLabel {
+  state: string;
+  label: string;
+  group: string;
+  tone: string;
+}
+
+export interface BoardStatusView {
+  source_id: string;
+  family: string;
+  family_name: string;
+  label: string;
+  state: string;
+  state_label: string;
+  group: string;
+  tone: string;
+  jobs: number;
+  raw_records: number;
+  requests: number;
+  message?: string | null;
+  retry_at?: string | null;
+  complete: boolean;
+  notes: string[];
+}
+
 export interface CacheCheck {
   ok: boolean;
   hit: boolean;
@@ -251,6 +276,21 @@ export interface Configuration {
   configured_profile_id?: string | null;
   model?: string | null;
   provider?: string | null;
+}
+
+export interface ConfiguredSource {
+  source_id: string;
+  family: string;
+  family_name: string;
+  label: string;
+  identifier?: string | null;
+  company?: string | null;
+  country_hint?: string | null;
+  enabled: boolean;
+  status: string;
+  status_label: string;
+  available: boolean;
+  reason?: string | null;
 }
 
 export interface CostCap {
@@ -381,10 +421,9 @@ export interface DraftCvRequest {
   confirm_paid?: boolean;
 }
 
-export interface DuplicateSource {
+export interface DuplicateView {
   source: string;
   label: string;
-  is_sample: boolean;
   url: string;
 }
 
@@ -425,14 +464,42 @@ export interface EventVocabulary {
   [key: string]: unknown;
 }
 
-export interface ExpiryInfo {
-  status: string;
+export interface ExclusionLabel {
   reason: string;
-  is_live: boolean;
+  label: string;
+}
+
+export interface FindingView {
+  code: string;
+  eligibility: string;
+  detail: string;
+  evidence?: string | null;
 }
 
 export interface FolderOpened {
   folder: string;
+}
+
+export interface FunnelExclusion {
+  reason: string;
+  label: string;
+  count: number;
+}
+
+export interface FunnelView {
+  raw_records: number;
+  normalized: number;
+  parse_errors: number;
+  deduplicated: number;
+  duplicates_merged: number;
+  matched: number;
+  eligible: number;
+  check: number;
+  ineligible: number;
+  hidden: number;
+  ranked: number;
+  displayed: number;
+  exclusions: FunnelExclusion[];
 }
 
 export interface GenerationInput {
@@ -475,90 +542,90 @@ export interface Handoff {
   provenance: Record<string, string | null>;
 }
 
-export interface JobResult {
-  job: JobView;
+export interface IdentifierField {
+  field: string;
+  label: string;
+  hint: string;
+}
+
+export interface ImportIssue {
+  line: number;
+  code: string;
+  message: string;
+}
+
+export interface JobResultView {
   key: string;
+  rank: number;
+  job: PostingView;
   source: string;
   source_label: string;
-  is_sample: boolean;
-  /** Number of named match reasons. A count, not a score. */
-  match_count: number;
+  family_name: string;
+  /** Number of named match signals. A count, not a calibrated score. */
+  score: number;
+  signals: SignalView[];
   eligibility: string;
-  evidence: MatchEvidence[];
-  blockers: MatchBlocker[];
-  unknowns: string[];
-  unmatched_keywords: string[];
-  explanation: string[];
+  eligibility_label: string;
+  eligibility_tone: string;
+  eligibility_meaning: string;
+  findings: FindingView[];
+  posting_language: string;
+  posting_language_label: string;
+  language_requirements: LanguageRequirement[];
+  seniority: string[];
+  location_confidence: string;
+  location_label: string;
   has_description: boolean;
-  duplicates: DuplicateSource[];
-  expiry?: ExpiryInfo | null;
+  duplicates: DuplicateView[];
   handoff: Handoff;
 }
 
 export interface JobSearchDefaults {
-  keywords?: string;
-  country?: string;
-  city?: string;
-  remote?: boolean;
-  limit: number;
+  values: SearchValues;
+  vocabulary: SearchVocabulary;
+  page_size_max: number;
+  enabled_boards: number;
+  configured_boards: number;
 }
 
-export interface JobSearchRequest {
-  keywords?: string;
-  country?: string;
-  city?: string;
-  remote?: boolean;
-  /** Null uses the service default. */
-  limit?: number | null;
-}
-
-export interface JobSearchResponse {
-  query: Record<string, unknown>;
-  jobs_read: number;
-  failures: Record<string, string>;
+export interface JobSearchPage {
+  request: SearchValues;
+  query: string;
+  snapshot_id: string;
+  fetched_at: string;
+  boards: BoardStatusView[];
+  link_cards: LinkCard[];
+  funnel: FunnelView;
+  results: JobResultView[];
+  page: PageInfo;
+  next_cursor?: string | null;
   notes: string[];
-  results: Record<string, unknown>[];
-  [key: string]: unknown;
+  cancelled?: boolean;
 }
 
-export interface JobSourcesResponse {
-  sources: string[];
-}
-
-/** The posting fields the screen shows (a subset of ``Job.as_dict``). */
-export interface JobView {
-  title: string;
-  company?: string;
-  url: string;
-  location_raw?: string | null;
-  remote?: string;
-  posted_at?: string | null;
-  description?: string;
-}
-
-export interface JobsSearchRequest {
-  keywords?: string;
-  country?: string;
-  city?: string;
-  remote?: boolean;
-  /** Null uses the service default. */
+/** Start a search. ``null`` means "not given": the saved search or profile default applies. */
+export interface JobSearchStart {
+  query?: string | null;
+  title_only?: boolean | null;
+  country?: string | null;
+  city?: string | null;
+  remote_only?: boolean | null;
+  english_only?: boolean | null;
+  include_uncertain_locations?: boolean | null;
+  include_uncertain_eligibility?: boolean | null;
+  show_ineligible?: boolean | null;
+  seniority?: ("intern" | "werkstudent" | "thesis" | "entry" | "junior" | "mid" | "senior" | "lead")[] | null;
   limit?: number | null;
-  include_ineligible?: boolean;
+  source_ids?: string[] | null;
+  saved_search_id?: string | null;
+  refresh?: boolean;
 }
 
-export interface JobsSearchResponse {
-  query: Record<string, unknown>;
-  jobs_read: number;
-  results: JobResult[];
-  failures: SourceFailure[];
-  notes: string[];
-  duplicates_removed: number;
-  expiry_counts: Record<string, number>;
-  /** Read but left out: ruled out by eligibility, or missing a requested keyword. */
-  not_shown: number;
-  /** True when any result or failure came from a sample board. */
-  any_sample: boolean;
-  sample_notice?: string | null;
+export interface JobSourcesView {
+  revision?: string | null;
+  sources: ConfiguredSource[];
+  enabled_count: number;
+  families: SourceFamily[];
 }
 
 export interface KeyState {
@@ -576,6 +643,18 @@ export interface KeyVerification {
   fix?: string;
   /** Remaining per-key limit, when the provider reports one. */
   limit_remaining_usd?: number | null;
+}
+
+export interface Labelled {
+  value: string;
+  label: string;
+}
+
+export interface LanguageRequirement {
+  language: string;
+  level?: string | null;
+  strength: string;
+  evidence?: string | null;
 }
 
 export interface LayoutOption {
@@ -607,23 +686,16 @@ export interface LayoutRow {
   blank_tails_mm?: unknown[];
 }
 
+export interface LinkCard {
+  source_id: string;
+  label: string;
+  url: string;
+}
+
 export interface LinkedApplication {
   job_id: string;
   at?: string | null;
   answers_revision?: string | null;
-}
-
-export interface MatchBlocker {
-  blocker: string;
-  /** 'ineligible' (cannot apply) or 'uncertain' (check first). */
-  severity: string;
-  detail: string;
-}
-
-export interface MatchEvidence {
-  reason: string;
-  detail: string;
-  terms?: string[];
 }
 
 export interface ModelsResponse {
@@ -645,6 +717,13 @@ export interface NewEstimateInput {
 export interface NewOptions {
   countries: CountryOption[];
   layouts: LayoutOption[];
+}
+
+export interface PageInfo {
+  first: number;
+  last: number;
+  total: number;
+  size: number;
 }
 
 export interface PostingCheck {
@@ -676,6 +755,19 @@ export interface PostingReading {
 
 export interface PostingText {
   text: string;
+}
+
+export interface PostingView {
+  title: string;
+  company: string;
+  url: string;
+  location_raw?: string | null;
+  country?: string | null;
+  remote: string;
+  posted_at?: string | null;
+  description: string;
+  description_kind: string;
+  attribution?: string | null;
 }
 
 export interface Preflight {
@@ -754,6 +846,11 @@ export interface ProfileSummary {
 export interface PublicSource {
   url: string;
   snippet: string;
+}
+
+export interface RegionOption {
+  value: string;
+  label: string;
 }
 
 export interface RememberProfileRequest {
@@ -873,6 +970,107 @@ export interface RunStatus {
   events?: RunEvent[];
 }
 
+export interface SavedSearchCreate {
+  name: string;
+  query?: string | null;
+  country?: string | null;
+  city?: string | null;
+  remote_only?: boolean | null;
+  english_only?: boolean | null;
+  include_uncertain_locations?: boolean | null;
+  include_uncertain_eligibility?: boolean | null;
+  show_ineligible?: boolean | null;
+  seniority?: ("intern" | "werkstudent" | "thesis" | "entry" | "junior" | "mid" | "senior" | "lead")[] | null;
+  limit?: number | null;
+  source_ids?: string[] | null;
+  expected_revision: string | null;
+}
+
+export interface SavedSearchView {
+  id: string;
+  name: string;
+  query?: string | null;
+  source_ids?: string[] | null;
+  filters: Record<string, unknown>;
+  missing_source_ids: string[];
+  [key: string]: unknown;
+}
+
+export interface SavedSearchesView {
+  revision?: string | null;
+  searches: SavedSearchView[];
+}
+
+export interface SearchCancelled {
+  run_id: string;
+  cancel_requested: boolean;
+  finished: boolean;
+  note: string;
+}
+
+export interface SearchEvent {
+  type: string;
+  seq: number;
+  at: string;
+  label?: string;
+  data?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface SearchOutcome {
+  ok: boolean;
+  state: "complete" | "partial" | "cancelled" | "failed";
+  error?: string;
+  error_code?: string | null;
+  ranked?: number;
+  boards_total?: number;
+}
+
+export interface SearchRunStatus {
+  run_id: string;
+  profile_id: string;
+  state: "running" | "finished";
+  created_at: string;
+  cancel_requested: boolean;
+  last_seq: number;
+  outcome?: SearchOutcome | null;
+  events?: SearchEvent[];
+}
+
+export interface SearchStarted {
+  run_id: string;
+  profile_id: string;
+  events_url: string;
+  cancel_url: string;
+  results_url: string;
+  values: SearchValues;
+}
+
+/** A resolved search: explicit values over saved values over profile defaults (R15). */
+export interface SearchValues {
+  query: string;
+  title_only: boolean;
+  country: string;
+  city: string;
+  remote_only: boolean;
+  english_only: boolean;
+  include_uncertain_locations: boolean;
+  include_uncertain_eligibility: boolean;
+  show_ineligible: boolean;
+  seniority: string[];
+  limit: number;
+  cursor?: string | null;
+  refresh?: boolean;
+  source_ids?: string[] | null;
+  saved_search_id?: string | null;
+}
+
+export interface SearchVocabulary {
+  board_states: BoardStateLabel[];
+  exclusions: ExclusionLabel[];
+  seniority: Labelled[];
+}
+
 export interface SectionsResponse {
   /** Visible CV sections in the order they appear. */
   order: string[];
@@ -934,34 +1132,76 @@ export interface SidecarsResponse {
   candidate_guidance: SidecarStatus;
 }
 
+export interface SignalView {
+  name: string;
+  label: string;
+  detail: string;
+}
+
 export interface SkippedClaim {
   number: number;
   reason: string;
 }
 
-export interface SourceFailure {
-  source: string;
-  label: string;
-  is_sample: boolean;
-  message: string;
+export interface SourceAdd {
+  source: SourceSpec;
+  /** The list's revision as read; null when no list exists yet. */
+  expected_revision: string | null;
+}
+
+export interface SourceFamily {
+  family: string;
+  name: string;
+  status: string;
+  status_label: string;
+  addable: boolean;
+  reason?: string | null;
+  identifier?: IdentifierField | null;
+  regions: RegionOption[];
+  needs_company: boolean;
+  needs_careers_url: boolean;
+  verified_on?: string | null;
+  evidence_url?: string | null;
 }
 
 export interface SourceId {
   source_id: string;
 }
 
-export interface SourceInfo {
-  name: string;
-  label: string;
-  is_sample: boolean;
-  description: string;
+export interface SourceImport {
+  text: string;
+  expected_revision: string | null;
 }
 
-export interface SourcesResponse {
-  sources: SourceInfo[];
-  sample_notice: string;
-  /** Whether the user can choose sources yet. False until ADR 0030 is built. */
-  customisable: boolean;
+export interface SourceImportPreview {
+  added: ConfiguredSource[];
+  issues: ImportIssue[];
+  valid: boolean;
+}
+
+export interface SourceImportText {
+  text: string;
+}
+
+export interface SourceSpec {
+  family: string;
+  identifier?: string | null;
+  company?: string | null;
+  country_hint?: string | null;
+  region?: string | null;
+  careers_url?: string | null;
+}
+
+export interface SourceToggle {
+  enabled: boolean;
+  expected_revision: string | null;
+}
+
+export interface SourceValidation {
+  valid: boolean;
+  source?: ConfiguredSource | null;
+  message?: string;
+  problems?: Record<string, string>[];
 }
 
 export interface SpendSummary {
@@ -1045,18 +1285,6 @@ export interface Operations {
     path: "/api/v2/generation/events";
     request: never;
     response: EventVocabulary;
-  };
-  "job_sources": {
-    method: "GET";
-    path: "/api/v2/job-sources";
-    request: never;
-    response: JobSourcesResponse;
-  };
-  "job_source_list": {
-    method: "GET";
-    path: "/api/v2/jobs/sources";
-    request: never;
-    response: SourcesResponse;
   };
   "models": {
     method: "GET";
@@ -1364,23 +1592,101 @@ export interface Operations {
     request: GenerationInput;
     response: Estimate;
   };
-  "job_search": {
-    method: "POST";
-    path: "/api/v2/profiles/{profile_id}/job-search";
-    request: JobSearchRequest;
-    response: JobSearchResponse;
-  };
   "job_search_defaults": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/jobs/defaults";
     request: never;
     response: JobSearchDefaults;
   };
-  "job_search_detailed": {
+  "list_saved_searches": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/saved-searches";
+    request: never;
+    response: SavedSearchesView;
+  };
+  "create_saved_search": {
     method: "POST";
-    path: "/api/v2/profiles/{profile_id}/jobs/search";
-    request: JobsSearchRequest;
-    response: JobsSearchResponse;
+    path: "/api/v2/profiles/{profile_id}/jobs/saved-searches";
+    request: SavedSearchCreate;
+    response: SavedSearchesView;
+  };
+  "delete_saved_search": {
+    method: "DELETE";
+    path: "/api/v2/profiles/{profile_id}/jobs/saved-searches/{search_id}";
+    request: never;
+    response: SavedSearchesView;
+  };
+  "start_job_search": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/searches";
+    request: JobSearchStart;
+    response: SearchStarted;
+  };
+  "job_search_status": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}";
+    request: never;
+    response: SearchRunStatus;
+  };
+  "cancel_job_search": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/cancel";
+    request: never;
+    response: SearchCancelled;
+  };
+  "job_search_events": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/events";
+    request: never;
+    response: Blob | string;
+  };
+  "job_search_results": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/results";
+    request: never;
+    response: JobSearchPage;
+  };
+  "list_job_sources": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources";
+    request: never;
+    response: JobSourcesView;
+  };
+  "add_job_source": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources";
+    request: SourceAdd;
+    response: JobSourcesView;
+  };
+  "import_job_sources": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources/import";
+    request: SourceImport;
+    response: JobSourcesView;
+  };
+  "preview_job_source_import": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources/import/preview";
+    request: SourceImportText;
+    response: SourceImportPreview;
+  };
+  "validate_job_source": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources/validate";
+    request: SourceSpec;
+    response: SourceValidation;
+  };
+  "remove_job_source": {
+    method: "DELETE";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources/{source_id}";
+    request: never;
+    response: JobSourcesView;
+  };
+  "toggle_job_source": {
+    method: "PATCH";
+    path: "/api/v2/profiles/{profile_id}/jobs/sources/{source_id}";
+    request: SourceToggle;
+    response: JobSourcesView;
   };
   "library_health": {
     method: "GET";

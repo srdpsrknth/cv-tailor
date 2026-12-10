@@ -54,6 +54,8 @@ class Run:
     thread: Optional[threading.Thread] = None
     outcome: Optional[dict] = None
     done: threading.Event = field(default_factory=threading.Event)
+    #: What a run keeps for later requests (a job search keeps its snapshot to page through).
+    payload: Optional[object] = None
 
     @property
     def finished(self) -> bool:
@@ -121,10 +123,14 @@ class RunRegistry:
         for run in finished[: max(0, len(finished) - MAX_FINISHED_RUNS)]:
             self._runs.pop(run.run_id, None)
 
-    def start(self, profile_id: str, work: Callable[..., object]) -> Run:
+    def start(self, profile_id: str, work: Callable[..., object], *,
+              summarize: Callable[[object], dict] = _outcome_dict,
+              crash_outcome: Optional[dict] = None) -> Run:
         """Start ``work(on_event=..., cancel_token=...)`` in a thread; raise :class:`RunConflict`.
 
-        ``work`` is the bridge call with everything but the two run hooks bound.
+        ``work`` is the bridge call with everything but the two run hooks bound. Its return
+        value becomes ``run.outcome`` through ``summarize``. ``crash_outcome`` replaces the
+        generation run's outcome when ``work`` raises.
         """
         from services.generation_progress import CancelToken, EventLog
 
@@ -146,11 +152,14 @@ class RunRegistry:
         def target() -> None:
             try:
                 outcome = work(on_event=run.log.append, cancel_token=run.token)
-                run.outcome = _outcome_dict(outcome)
+                if isinstance(outcome, dict) and "payload" in outcome:
+                    outcome = dict(outcome)
+                    run.payload = outcome.pop("payload")
+                run.outcome = summarize(outcome)
             except Exception as error:  # noqa: BLE001 - a run must always end with a terminal event
                 logger.exception("Generation run %s crashed", run.run_id)
                 message = "The run stopped because of an unexpected error. The details are in the server log."
-                run.outcome = {
+                run.outcome = dict(crash_outcome) if crash_outcome is not None else {
                     "ok": False, "job_id": None, "error": message, "error_code": "internal_error",
                     "drafts_saved": False, "cancelled": False, "summary": [], "spend": None,
                 }
@@ -198,3 +207,5 @@ def event_stream(run: Run, after: int = 0, *, keepalive: Optional[float] = None)
 
 
 registry = RunRegistry()
+#: Job searches (R7). Separate from generation runs, so a search never blocks a paid run.
+search_registry = RunRegistry()

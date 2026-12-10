@@ -1,31 +1,35 @@
-"""``/api/v2`` job-search routes for the Jobs screen (WP11, ADR 0031; search redesign is ADR 0030).
+"""``/api/v2`` job-search routes on the shared engine (WP7a; R1, R7, R15, R22, ADR 0033 §10).
 
-These sit beside the original ``/job-search`` and ``/job-sources`` routes in ``routes.py``,
-which stay as they are. They add what the screen needs and the original response leaves out:
+Every route delegates to ``jobsearch``: ``service`` resolves and runs a search,
+``manage`` edits the profile's ``job_sources.yaml`` and ``saved_searches.yaml`` (backup
+and atomic write), ``present`` gives each engine value its label. The routes add only
+HTTP: the candidate check, the run plumbing and error translation. No source decision,
+matching rule or funnel arithmetic lives here or in the Svelte screen.
 
-* the profile's saved search defaults,
-* per-result source labels and an explicit ``is_sample`` flag, because today's search always
-  reads the built-in *sample* employer boards (ADR 0030) and must never look like real coverage,
-* duplicate sources and the expiry verdict for each result (computed by the service, but only
-  summarised as counts in ``SearchOutcome.as_dict``),
-* the posting handoff for each result, from ``bridge.posting_handoff``.
-
-All read-only apart from the search itself, which writes only ``jobs/<profile>/sweep.json`` as
-before. Free: no key and no model call.
+A search is a run, like a generation run (ADR 0031): ``POST .../jobs/searches`` returns
+``202`` with an events URL, the server-sent events report each board as it finishes,
+``cancel`` stops scheduling further requests, and a reloaded page reattaches with
+``Last-Event-ID``. The run keeps its snapshot in memory, so paging reads no board again.
+Search is free: no key and no model call.
 """
 from __future__ import annotations
 
-import dataclasses
-from typing import Any, Dict, List, Optional
+import re
+import threading
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
+from jobsearch import manage, present, service
+from models.profile import JobSeniority
 from services import app_bridge as bridge
 
-from . import schemas as s
-from .errors import translate
-from .routes import PREFIX, Candidate, _ERRORS, _default_search_limit, candidate
+from . import runs as run_module
+from .errors import api_error, translate
+from .routes import _ERRORS, PREFIX, RUN_ID, Candidate, candidate
 from .security import local_only
 
 router = APIRouter(
@@ -35,69 +39,225 @@ router = APIRouter(
     generate_unique_id_function=lambda route: route.name,
 )
 
-#: Connector families that only read the built-in sample boards (``job_connectors.SAMPLE_*``).
-#: Arbeitnow is a general public feed, not a sample. Keep in step with ``build_default_sources``.
-SAMPLE_FAMILIES = frozenset({"softgarden", "personio", "ats"})
+#: Extra keyword arguments for :func:`jobsearch.service.run_prepared` (a transport,
+#: clock or fetch policy). Empty in the app; the tests and the e2e server set a
+#: recorded transport here, so no test reaches the network (R25).
+SEARCH_RUNTIME: Dict[str, Any] = {}
 
-SAMPLE_NOTICE = (
-    "These results come from a small built-in list of sample employer boards, not from a search "
-    "of the whole job market. Choosing your own sources is planned."
-)
-
-_PLATFORM_LABELS = {"lever": "Lever", "greenhouse": "Greenhouse", "ashby": "Ashby"}
-
-
-def source_family(name: str) -> str:
-    return (name or "").split(":", 1)[0]
-
-
-def is_sample(name: str) -> bool:
-    return source_family(name) in SAMPLE_FAMILIES
-
-
-def source_label(name: str) -> str:
-    """A human label for a connector name such as ``ats:lever``. Says "sample" where it is one."""
-    family, _, platform = (name or "").partition(":")
-    if family == "ats":
-        base = f"{_PLATFORM_LABELS.get(platform, platform.title() or 'ATS')} board"
-    elif family == "arbeitnow":
-        return "Arbeitnow"
-    else:
-        base = family.title() if family else "Unknown source"
-    return f"{base} (sample)" if is_sample(name) else base
+SOURCE_ID = re.compile(r"^[a-z_]+(?::[A-Za-z0-9_.-]+){0,3}$")
+SEARCH_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+#: The largest page a client may ask for. A screen option, not a rule of the engine.
+PAGE_SIZE_MAX = 100
+#: How long a results request waits for a run whose terminal event was just sent.
+FINISH_WAIT_SECONDS = 5.0
 
 
 # --- schemas --------------------------------------------------------------------------------
 
 
-class JobSearchDefaults(BaseModel):
-    keywords: str = ""
-    country: str = ""
-    city: str = ""
-    remote: bool = False
-    limit: int
+class _Open(BaseModel):
+    model_config = ConfigDict(extra="allow")
 
 
-class JobsSearchRequest(BaseModel):
-    keywords: str = ""
-    country: str = ""
-    city: str = ""
-    remote: bool = False
-    limit: Optional[int] = Field(default=None, ge=1, le=200, description="Null uses the service default.")
-    include_ineligible: bool = False
-
-
-class DuplicateSource(BaseModel):
-    source: str
+class Labelled(BaseModel):
+    value: str
     label: str
-    is_sample: bool
+
+
+class BoardStateLabel(BaseModel):
+    state: str
+    label: str
+    group: str
+    tone: str
+
+
+class ExclusionLabel(BaseModel):
+    reason: str
+    label: str
+
+
+class SearchVocabulary(BaseModel):
+    board_states: List[BoardStateLabel]
+    exclusions: List[ExclusionLabel]
+    seniority: List[Labelled]
+
+
+class SearchValues(BaseModel):
+    """A resolved search: explicit values over saved values over profile defaults (R15)."""
+
+    query: str
+    title_only: bool
+    country: str
+    city: str
+    remote_only: bool
+    english_only: bool
+    include_uncertain_locations: bool
+    include_uncertain_eligibility: bool
+    show_ineligible: bool
+    seniority: List[str]
+    limit: int
+    cursor: Optional[str] = None
+    refresh: bool = False
+    source_ids: Optional[List[str]] = None
+    saved_search_id: Optional[str] = None
+
+
+class JobSearchDefaults(BaseModel):
+    values: SearchValues
+    vocabulary: SearchVocabulary
+    page_size_max: int
+    enabled_boards: int
+    configured_boards: int
+
+
+class JobSearchStart(BaseModel):
+    """Start a search. ``null`` means "not given": the saved search or profile default applies."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: Optional[str] = Field(default=None, max_length=500)
+    title_only: Optional[bool] = None
+    country: Optional[str] = Field(default=None, max_length=80)
+    city: Optional[str] = Field(default=None, max_length=120)
+    remote_only: Optional[bool] = None
+    english_only: Optional[bool] = None
+    include_uncertain_locations: Optional[bool] = None
+    include_uncertain_eligibility: Optional[bool] = None
+    show_ineligible: Optional[bool] = None
+    seniority: Optional[List[JobSeniority]] = None
+    limit: Optional[int] = Field(default=None, ge=1, le=PAGE_SIZE_MAX)
+    source_ids: Optional[List[str]] = None
+    saved_search_id: Optional[str] = None
+    refresh: bool = False
+
+
+class SearchStarted(BaseModel):
+    run_id: str
+    profile_id: str
+    events_url: str
+    cancel_url: str
+    results_url: str
+    values: SearchValues
+
+
+class SearchOutcome(BaseModel):
+    ok: bool
+    state: Literal["complete", "partial", "cancelled", "failed"]
+    error: str = ""
+    error_code: Optional[str] = None
+    ranked: int = 0
+    boards_total: int = 0
+
+
+class SearchEvent(_Open):
+    type: str
+    seq: int
+    at: str
+    label: str = ""
+    data: Dict[str, Any] = Field(default_factory=dict)
+
+
+class SearchRunStatus(BaseModel):
+    run_id: str
+    profile_id: str
+    state: Literal["running", "finished"]
+    created_at: str
+    cancel_requested: bool
+    last_seq: int
+    outcome: Optional[SearchOutcome] = None
+    events: List[SearchEvent] = Field(default_factory=list)
+
+
+class SearchCancelled(BaseModel):
+    run_id: str
+    cancel_requested: bool
+    finished: bool
+    note: str
+
+
+class BoardStatusView(BaseModel):
+    source_id: str
+    family: str
+    family_name: str
+    label: str
+    state: str
+    state_label: str
+    group: str
+    tone: str
+    jobs: int
+    raw_records: int
+    requests: int
+    message: Optional[str] = None
+    retry_at: Optional[str] = None
+    complete: bool
+    notes: List[str]
+
+
+class LinkCard(BaseModel):
+    source_id: str
+    label: str
     url: str
 
 
-class ExpiryInfo(BaseModel):
-    status: str
+class FunnelExclusion(BaseModel):
     reason: str
-    is_live: bool
+    label: str
+    count: int
+
+
+class FunnelView(BaseModel):
+    raw_records: int
+    normalized: int
+    parse_errors: int
+    deduplicated: int
+    duplicates_merged: int
+    matched: int
+    eligible: int
+    check: int
+    ineligible: int
+    hidden: int
+    ranked: int
+    displayed: int
+    exclusions: List[FunnelExclusion]
+
+
+class PostingView(BaseModel):
+    title: str
+    company: str
+    url: str
+    location_raw: Optional[str] = None
+    country: Optional[str] = None
+    remote: str
+    posted_at: Optional[str] = None
+    description: str
+    description_kind: str
+    attribution: Optional[str] = None
+
+
+class SignalView(BaseModel):
+    name: str
+    label: str
+    detail: str
+
+
+class FindingView(BaseModel):
+    code: str
+    eligibility: str
+    detail: str
+    evidence: Optional[str] = None
+
+
+class LanguageRequirement(BaseModel):
+    language: str
+    level: Optional[str] = None
+    strength: str
+    evidence: Optional[str] = None
+
+
+class DuplicateView(BaseModel):
+    source: str
+    label: str
+    url: str
 
 
 class Handoff(BaseModel):
@@ -110,205 +270,472 @@ class Handoff(BaseModel):
     provenance: Dict[str, Optional[str]]
 
 
-class JobView(BaseModel):
-    """The posting fields the screen shows (a subset of ``Job.as_dict``)."""
-
-    title: str
-    company: str = ""
-    url: str
-    location_raw: Optional[str] = None
-    remote: str = "unknown"
-    posted_at: Optional[str] = None
-    description: str = ""
-
-
-class MatchEvidence(BaseModel):
-    reason: str
-    detail: str
-    terms: List[str] = Field(default_factory=list)
-
-
-class MatchBlocker(BaseModel):
-    blocker: str
-    severity: str = Field(description="'ineligible' (cannot apply) or 'uncertain' (check first).")
-    detail: str
-
-
-class JobResult(BaseModel):
-    job: JobView
+class JobResultView(BaseModel):
     key: str
+    rank: int
+    job: PostingView
     source: str
     source_label: str
-    is_sample: bool
-    match_count: int = Field(description="Number of named match reasons. A count, not a score.")
+    family_name: str
+    score: int = Field(description="Number of named match signals. A count, not a calibrated score.")
+    signals: List[SignalView]
     eligibility: str
-    evidence: List[MatchEvidence]
-    blockers: List[MatchBlocker]
-    unknowns: List[str]
-    unmatched_keywords: List[str]
-    explanation: List[str]
+    eligibility_label: str
+    eligibility_tone: str
+    eligibility_meaning: str
+    findings: List[FindingView]
+    posting_language: str
+    posting_language_label: str
+    language_requirements: List[LanguageRequirement]
+    seniority: List[str]
+    location_confidence: str
+    location_label: str
     has_description: bool
-    duplicates: List[DuplicateSource]
-    expiry: Optional[ExpiryInfo] = None
+    duplicates: List[DuplicateView]
     handoff: Handoff
 
 
-class SourceFailure(BaseModel):
-    source: str
+class PageInfo(BaseModel):
+    first: int
+    last: int
+    total: int
+    size: int
+
+
+class JobSearchPage(BaseModel):
+    request: SearchValues
+    query: str
+    snapshot_id: str
+    fetched_at: str
+    boards: List[BoardStatusView]
+    link_cards: List[LinkCard]
+    funnel: FunnelView
+    results: List[JobResultView]
+    page: PageInfo
+    next_cursor: Optional[str] = None
+    notes: List[str]
+    cancelled: bool = False
+
+
+class IdentifierField(BaseModel):
+    field: str
     label: str
-    is_sample: bool
+    hint: str
+
+
+class RegionOption(BaseModel):
+    value: str
+    label: str
+
+
+class SourceFamily(BaseModel):
+    family: str
+    name: str
+    status: str
+    status_label: str
+    addable: bool
+    reason: Optional[str] = None
+    identifier: Optional[IdentifierField] = None
+    regions: List[RegionOption]
+    needs_company: bool
+    needs_careers_url: bool
+    verified_on: Optional[str] = None
+    evidence_url: Optional[str] = None
+
+
+class ConfiguredSource(BaseModel):
+    source_id: str
+    family: str
+    family_name: str
+    label: str
+    identifier: Optional[str] = None
+    company: Optional[str] = None
+    country_hint: Optional[str] = None
+    enabled: bool
+    status: str
+    status_label: str
+    available: bool
+    reason: Optional[str] = None
+
+
+class JobSourcesView(BaseModel):
+    revision: Optional[str] = None
+    sources: List[ConfiguredSource]
+    enabled_count: int
+    families: List[SourceFamily]
+
+
+class SourceSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    family: str = Field(max_length=40)
+    identifier: Optional[str] = Field(default=None, max_length=200)
+    company: Optional[str] = Field(default=None, max_length=200)
+    country_hint: Optional[str] = Field(default=None, max_length=8)
+    region: Optional[str] = Field(default=None, max_length=10)
+    careers_url: Optional[str] = Field(default=None, max_length=2048)
+
+
+class SourceAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: SourceSpec
+    expected_revision: Optional[str] = Field(description="The list's revision as read; null when no list exists yet.")
+
+
+class SourceValidation(BaseModel):
+    valid: bool
+    source: Optional[ConfiguredSource] = None
+    message: str = ""
+    problems: List[Dict[str, str]] = Field(default_factory=list)
+
+
+class SourceToggle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    expected_revision: Optional[str]
+
+
+class SourceImportText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(max_length=100_000)
+
+
+class SourceImport(SourceImportText):
+    expected_revision: Optional[str]
+
+
+class ImportIssue(BaseModel):
+    line: int
+    code: str
     message: str
 
 
-class JobsSearchResponse(BaseModel):
-    query: Dict[str, Any]
-    jobs_read: int
-    results: List[JobResult]
-    failures: List[SourceFailure]
-    notes: List[str]
-    duplicates_removed: int
-    expiry_counts: Dict[str, int]
-    not_shown: int = Field(
-        description="Read but left out: ruled out by eligibility, or missing a requested keyword."
-    )
-    any_sample: bool = Field(description="True when any result or failure came from a sample board.")
-    sample_notice: Optional[str] = None
+class SourceImportPreview(BaseModel):
+    added: List[ConfiguredSource]
+    issues: List[ImportIssue]
+    valid: bool
 
 
-class SourceInfo(BaseModel):
+class SavedSearchView(_Open):
+    id: str
     name: str
-    label: str
-    is_sample: bool
-    description: str
+    query: Optional[str] = None
+    source_ids: Optional[List[str]] = None
+    filters: Dict[str, Any]
+    missing_source_ids: List[str]
 
 
-class SourcesResponse(BaseModel):
-    sources: List[SourceInfo]
-    sample_notice: str
-    customisable: bool = Field(description="Whether the user can choose sources yet. False until ADR 0030 is built.")
+class SavedSearchesView(BaseModel):
+    revision: Optional[str] = None
+    searches: List[SavedSearchView]
 
 
-# --- routes ---------------------------------------------------------------------------------
+class SavedSearchCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(max_length=200)
+    query: Optional[str] = Field(default=None, max_length=500)
+    country: Optional[str] = None
+    city: Optional[str] = None
+    remote_only: Optional[bool] = None
+    english_only: Optional[bool] = None
+    include_uncertain_locations: Optional[bool] = None
+    include_uncertain_eligibility: Optional[bool] = None
+    show_ineligible: Optional[bool] = None
+    seniority: Optional[List[JobSeniority]] = None
+    limit: Optional[int] = Field(default=None, ge=1, le=PAGE_SIZE_MAX)
+    source_ids: Optional[List[str]] = None
+    expected_revision: Optional[str]
+
+
+# --- helpers --------------------------------------------------------------------------------
+
+
+def _store(who: Candidate):
+    return who.config.store
+
+
+def _source_id(value: str) -> str:
+    if not SOURCE_ID.match(value or ""):
+        raise api_error(400, "invalid_source", "Invalid source identifier.")
+    return value
+
+
+def _search_id(value: str) -> str:
+    if not SEARCH_ID.match(value or ""):
+        raise api_error(400, "invalid_saved_search", "Invalid saved search identifier.")
+    return value
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def _search_run_or_404(who: Candidate, run_id: str) -> run_module.Run:
+    run = run_module.search_registry.get(who.profile_id, run_id) if RUN_ID.match(run_id) else None
+    if run is None:
+        raise api_error(404, "unknown_run", "No such search for this candidate. Searches are kept until the server restarts.")
+    return run
+
+
+# --- setup ----------------------------------------------------------------------------------
 
 
 @router.get("/profiles/{profile_id}/jobs/defaults", response_model=JobSearchDefaults, responses=_ERRORS)
 def job_search_defaults(who: Candidate = Depends(candidate)):
-    """The profile's saved ``job_search`` preferences, as the form's starting values."""
+    """The form's starting values (profile defaults, R15) and every label the screen shows."""
     with translate():
-        profile = bridge.load_profile(who.config, who.profile_id)
-    saved = profile.job_search
+        prepared = service.prepare_profile_search(who.profile_id, store=_store(who))
+        configured = manage.sources(who.profile_id, store=_store(who)).config
     return {
-        "keywords": saved.keywords if saved else "",
-        "country": saved.country if saved else "",
-        "city": saved.city if saved else "",
-        "remote": bool(saved.remote_only) if saved else False,
-        "limit": _default_search_limit(),
+        "values": present.present_request(prepared.request),
+        "vocabulary": present.vocabulary(),
+        "page_size_max": PAGE_SIZE_MAX,
+        "enabled_boards": sum(1 for entry in configured.sources if entry.enabled),
+        "configured_boards": len(configured.sources),
     }
 
 
-@router.get("/jobs/sources", response_model=SourcesResponse, responses=_ERRORS)
-def job_source_list():
-    """Today's sources, with sample boards labelled as such."""
-    from services.job_connectors import build_default_sources
-
-    with translate():
-        built = build_default_sources()
-    return {
-        "sources": [
-            {
-                "name": source.name,
-                "label": source_label(source.name),
-                "is_sample": is_sample(source.name),
-                "description": _describe(source),
-            }
-            for source in built
-        ],
-        "sample_notice": SAMPLE_NOTICE,
-        "customisable": False,
-    }
+# --- search runs (R7) -----------------------------------------------------------------------
 
 
-def _describe(source) -> str:
-    if source_family(source.name) == "arbeitnow":
-        return "A public job feed. Postings are filtered here, because the feed cannot filter by keyword."
-    return "Reads a few example employer boards that ship with the app. Your own employers are not included."
+def _summarize(outcome) -> dict:
+    return outcome
 
 
-@router.post("/profiles/{profile_id}/jobs/search", response_model=JobsSearchResponse, responses=_ERRORS)
-def job_search_detailed(body: JobsSearchRequest, who: Candidate = Depends(candidate)):
-    """Search public job sources for this candidate. Free; no model call."""
-    with translate():
-        outcome = bridge.search_from_fields(
-            who.config, who.profile_id, body.keywords, body.country, body.city, body.remote,
-            body.limit if body.limit is not None else _default_search_limit(),
-            include_ineligible=body.include_ineligible,
-        )
-        return present(outcome)
+def _search_work(prepared):
+    selected = prepared.selected
 
+    def work(*, on_event, cancel_token):
+        seq = [0]
 
-def present(outcome) -> Dict[str, Any]:
-    """Turn a ``SearchOutcome`` into the screen's response. Pure; also used by the tests."""
-    others: Dict[str, List[dict]] = {}
-    removed = 0
-    for group in outcome.groups:
-        removed += len(group.merged)
-        others[group.primary.key] = [
-            {"source": job.source, "label": source_label(job.source), "is_sample": is_sample(job.source), "url": job.url}
-            for job in group.merged
-        ]
-    verdicts = {verdict.job_key: verdict for verdict in outcome.expiry}
-    expiry_counts: Dict[str, int] = {}
-    for verdict in outcome.expiry:
-        expiry_counts[verdict.status.value] = expiry_counts.get(verdict.status.value, 0) + 1
+        def emit(kind: str, label: str, data: dict) -> None:
+            seq[0] += 1
+            on_event({"type": kind, "seq": seq[0], "at": _now(), "label": label, "data": data})
 
-    results = []
-    for result in outcome.results:
-        job = result.job
-        data = result.as_dict()
-        verdict = verdicts.get(job.key)
-        results.append({
-            "job": data["job"],
-            "key": job.key,
-            "source": job.source,
-            "source_label": source_label(job.source),
-            "is_sample": is_sample(job.source),
-            "match_count": data["score"],
-            "eligibility": data["eligibility"],
-            "evidence": data["evidence"],
-            "blockers": data["blockers"],
-            "unknowns": data["unknowns"],
-            "unmatched_keywords": data["unmatched_keywords"],
-            "explanation": data["explanation"],
-            "has_description": bool((job.description or "").strip()),
-            "duplicates": others.get(job.key, []),
-            "expiry": (
-                {"status": verdict.status.value, "reason": verdict.reason, "is_live": verdict.is_live}
-                if verdict else None
-            ),
-            "handoff": bridge.posting_handoff(job),
+        total = len(selected)
+        emit("start", f"Reading {total} {'board' if total == 1 else 'boards'}", {
+            "total": total,
+            "boards": [{"source_id": e.source_id, "label": e.label,
+                        "family_name": present.FAMILY_NAMES.get(e.family, e.family)} for e in selected],
         })
-    failures = [
-        {"source": name, "label": source_label(name), "is_sample": is_sample(name), "message": str(message)}
-        for name, message in outcome.failures.items()
-    ]
-    any_sample = any(r["is_sample"] for r in results) or any(f["is_sample"] for f in failures)
-    return {
-        "query": dict(outcome.as_dict()["query"]),
-        "jobs_read": outcome.jobs_read,
-        "results": results,
-        "failures": failures,
-        "notes": list(outcome.notes),
-        "duplicates_removed": removed,
-        "expiry_counts": expiry_counts,
-        "not_shown": _not_shown(outcome),
-        "any_sample": any_sample,
-        "sample_notice": SAMPLE_NOTICE if any_sample else None,
-    }
+        done = [0]
+        lock = threading.Lock()
+
+        def progress(status) -> None:
+            with lock:
+                done[0] += 1
+                count = done[0]
+            board = present.present_board(status)
+            emit("board", f"{board['label']}: {board['state_label']}", {**board, "done": count, "total": total})
+
+        result = service.run_prepared(prepared, cancel=cancel_token.event, progress=progress, **SEARCH_RUNTIME)
+        groups = [present.BOARD_STATES.get(s.state.value, ("", "failed", ""))[1] for s in result.boards]
+        if cancel_token.cancelled:
+            state = "cancelled"
+        elif any(group in ("partial", "failed", "held") for group in groups):
+            state = "partial"
+        else:
+            state = "complete"
+        summary = {"state": state, "ranked": result.funnel.ranked, "boards_total": total}
+        if state == "cancelled":
+            emit("cancelled", "Search cancelled", summary)
+        else:
+            emit("done", "Search finished", summary)
+        return {"ok": state != "cancelled", "state": state, "error": "", "error_code": None,
+                "ranked": result.funnel.ranked, "boards_total": total,
+                "payload": {"prepared": prepared, "result": result}}
+
+    return work
 
 
-def _not_shown(outcome) -> int:
-    """Live survivors of dedupe that ranking dropped (ineligible, or lacking a requested keyword)."""
-    shown = len(outcome.results)
-    survivors = len(outcome.groups)
-    gone = sum(1 for verdict in outcome.expiry if verdict.status.value == "disappeared")
-    return max(0, survivors - gone - shown)
+@router.post("/profiles/{profile_id}/jobs/searches", status_code=202, response_model=SearchStarted,
+             responses=_ERRORS)
+def start_job_search(body: JobSearchStart, who: Candidate = Depends(candidate)):
+    """Start a free search of the candidate's enabled boards. Follow it with ``GET .../events``.
+
+    The query and filters are checked before anything is fetched (400 ``invalid_query``).
+    One search per candidate at a time (409 ``search_active``).
+    """
+    explicit = body.model_dump(exclude={"saved_search_id", "refresh"}, exclude_none=True)
+    for name in ("seniority", "source_ids"):
+        if name in explicit:
+            explicit[name] = tuple(explicit[name])
+    with translate():
+        prepared = service.prepare_profile_search(
+            who.profile_id, store=_store(who), saved_search_id=body.saved_search_id,
+            refresh=body.refresh, **explicit)
+    try:
+        run = run_module.search_registry.start(
+            who.profile_id, _search_work(prepared), summarize=_summarize,
+            crash_outcome={"ok": False, "state": "failed", "error": "The search stopped because of an unexpected "
+                           "error. The details are in the server log.", "error_code": "internal_error",
+                           "ranked": 0, "boards_total": 0})
+    except run_module.RunConflict as conflict:
+        raise api_error(409, "search_active", f"A search is already running for this candidate (run {conflict.run_id}).")
+    base = f"{PREFIX}/profiles/{who.profile_id}/jobs/searches/{run.run_id}"
+    return {"run_id": run.run_id, "profile_id": who.profile_id, "events_url": f"{base}/events",
+            "cancel_url": f"{base}/cancel", "results_url": f"{base}/results",
+            "values": present.present_request(prepared.request)}
+
+
+@router.get("/profiles/{profile_id}/jobs/searches/{run_id}", response_model=SearchRunStatus, responses=_ERRORS)
+def job_search_status(run_id: str, who: Candidate = Depends(candidate)):
+    return _search_run_or_404(who, run_id).status()
+
+
+@router.get(
+    "/profiles/{profile_id}/jobs/searches/{run_id}/events",
+    responses={**_ERRORS, 200: {"content": {"text/event-stream": {}},
+                                "description": "Server-sent events; each `data` is a SearchEvent"}},
+    response_class=StreamingResponse,
+)
+def job_search_events(
+    run_id: str,
+    who: Candidate = Depends(candidate),
+    after: Optional[int] = Query(default=None, ge=0, description="Replay events after this seq."),
+    last_event_id: Optional[str] = Header(default=None, alias="Last-Event-ID"),
+):
+    """SSE: ``start``, one ``board`` per board, then ``done``, ``cancelled`` or ``failed``."""
+    run = _search_run_or_404(who, run_id)
+    start = after or 0
+    if last_event_id is not None and last_event_id.strip().isdigit():
+        start = max(start, int(last_event_id.strip()))
+    if run.finished and run.log.finished and start >= run.last_seq():
+        return Response(status_code=204)
+    return StreamingResponse(run_module.event_stream(run, start), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@router.post("/profiles/{profile_id}/jobs/searches/{run_id}/cancel", response_model=SearchCancelled,
+             responses=_ERRORS)
+def cancel_job_search(run_id: str, who: Candidate = Depends(candidate)):
+    """Stop scheduling requests. Boards not yet read are marked cancelled; nothing expires."""
+    run = _search_run_or_404(who, run_id)
+    if not run.finished:
+        run.token.cancel("Cancelled from the Jobs screen.")
+    return {"run_id": run.run_id, "cancel_requested": bool(run.token.cancelled), "finished": run.finished,
+            "note": "Requests already sent finish within their time limit; no further board is read."}
+
+
+@router.get("/profiles/{profile_id}/jobs/searches/{run_id}/results", response_model=JobSearchPage,
+            responses=_ERRORS)
+def job_search_results(run_id: str, who: Candidate = Depends(candidate),
+                       cursor: Optional[str] = Query(default=None, max_length=512)):
+    """One page of a finished search, from its snapshot: no board is read again (R5, R6)."""
+    run = _search_run_or_404(who, run_id)
+    if not run.done.wait(FINISH_WAIT_SECONDS):
+        raise api_error(409, "search_running", "The search is still running. Results follow when it finishes.")
+    if not run.payload:
+        raise api_error(409, "search_failed", "This search stopped before it had results. Search again.")
+    prepared, first = run.payload["prepared"], run.payload["result"]
+    with translate():
+        if cursor:
+            from dataclasses import replace
+
+            result = service.search(replace(prepared.request, cursor=cursor, refresh=False),
+                                    profile=prepared.profile, sources=prepared.sources, snapshot=first.snapshot)
+        else:
+            result = first
+        page = present.present_result(result, handoff=bridge.posting_handoff)
+    page["cancelled"] = bool((run.outcome or {}).get("state") == "cancelled")
+    return page
+
+
+# --- sources (R1) ---------------------------------------------------------------------------
+
+
+def _sources_view(snapshot) -> dict:
+    return present.present_sources(snapshot.config, snapshot.revision)
+
+
+@router.get("/profiles/{profile_id}/jobs/sources", response_model=JobSourcesView, responses=_ERRORS)
+def list_job_sources(who: Candidate = Depends(candidate)):
+    """The candidate's boards and every source family's policy status (held ones included)."""
+    with translate():
+        return _sources_view(manage.sources(who.profile_id, store=_store(who)))
+
+
+@router.post("/profiles/{profile_id}/jobs/sources/validate", response_model=SourceValidation, responses=_ERRORS)
+def validate_job_source(body: SourceSpec, who: Candidate = Depends(candidate)):
+    """Check one board without saving it. Always 200, with ``problems`` per field."""
+    spec = body.model_dump(exclude_none=True)
+    try:
+        entry = manage.build_source(spec.pop("family"), spec.pop("identifier", None), **spec)
+    except manage.SourceEditError as error:
+        return {"valid": False, "message": str(error), "problems": error.problems}
+    return {"valid": True, "source": present.present_source(entry)}
+
+
+@router.post("/profiles/{profile_id}/jobs/sources", response_model=JobSourcesView, responses=_ERRORS)
+def add_job_source(body: SourceAdd, who: Candidate = Depends(candidate)):
+    """Add a board (422 with ``problems`` when invalid, 409 when the list changed since read)."""
+    with translate():
+        return _sources_view(manage.add_source(who.profile_id, body.source.model_dump(exclude_none=True),
+                                               expected_revision=body.expected_revision, store=_store(who)))
+
+
+@router.patch("/profiles/{profile_id}/jobs/sources/{source_id}", response_model=JobSourcesView, responses=_ERRORS)
+def toggle_job_source(source_id: str, body: SourceToggle, who: Candidate = Depends(candidate)):
+    with translate():
+        return _sources_view(manage.set_source_enabled(who.profile_id, _source_id(source_id), body.enabled,
+                                                       expected_revision=body.expected_revision, store=_store(who)))
+
+
+@router.delete("/profiles/{profile_id}/jobs/sources/{source_id}", response_model=JobSourcesView, responses=_ERRORS)
+def remove_job_source(source_id: str, who: Candidate = Depends(candidate),
+                      expected_revision: Optional[str] = Query(default=None, max_length=128)):
+    """Remove a board. The previous list is kept as a backup beside it."""
+    with translate():
+        return _sources_view(manage.remove_source(who.profile_id, _source_id(source_id),
+                                                  expected_revision=expected_revision, store=_store(who)))
+
+
+@router.post("/profiles/{profile_id}/jobs/sources/import/preview", response_model=SourceImportPreview,
+             responses=_ERRORS)
+def preview_job_source_import(body: SourceImportText, who: Candidate = Depends(candidate)):
+    """What a pasted board list would add, with an issue per bad line. Writes nothing."""
+    with translate():
+        return present.present_import(manage.preview_import(who.profile_id, body.text, store=_store(who)))
+
+
+@router.post("/profiles/{profile_id}/jobs/sources/import", response_model=JobSourcesView, responses=_ERRORS)
+def import_job_sources(body: SourceImport, who: Candidate = Depends(candidate)):
+    """Import a pasted board list. Refused (422) unless every line is valid."""
+    with translate():
+        return _sources_view(manage.apply_import(who.profile_id, body.text,
+                                                 expected_revision=body.expected_revision, store=_store(who)))
+
+
+# --- saved searches (R15) -------------------------------------------------------------------
+
+
+@router.get("/profiles/{profile_id}/jobs/saved-searches", response_model=SavedSearchesView, responses=_ERRORS)
+def list_saved_searches(who: Candidate = Depends(candidate)):
+    with translate():
+        return present.present_saved(manage.saved_searches(who.profile_id, store=_store(who)))
+
+
+@router.post("/profiles/{profile_id}/jobs/saved-searches", response_model=SavedSearchesView, responses=_ERRORS)
+def create_saved_search(body: SavedSearchCreate, who: Candidate = Depends(candidate)):
+    """Save the screen's current query and filters under a name."""
+    filters = body.model_dump(exclude={"name", "query", "source_ids", "expected_revision"}, exclude_none=True)
+    if "seniority" in filters:
+        filters["seniority"] = tuple(filters["seniority"])
+    with translate():
+        return present.present_saved(manage.save_search(
+            who.profile_id, name=body.name, query=body.query, filters=filters,
+            source_ids=tuple(body.source_ids) if body.source_ids is not None else None,
+            expected_revision=body.expected_revision, store=_store(who)))
+
+
+@router.delete("/profiles/{profile_id}/jobs/saved-searches/{search_id}", response_model=SavedSearchesView,
+               responses=_ERRORS)
+def delete_saved_search(search_id: str, who: Candidate = Depends(candidate),
+                        expected_revision: Optional[str] = Query(default=None, max_length=128)):
+    with translate():
+        return present.present_saved(manage.delete_search(who.profile_id, _search_id(search_id),
+                                                          expected_revision=expected_revision, store=_store(who)))
