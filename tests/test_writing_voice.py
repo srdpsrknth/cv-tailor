@@ -66,6 +66,43 @@ def test_voice_is_style_only_and_does_not_send_reference_paths(profile_store):
     assert writing_voice_context(config, "marketer_b") == ""
 
 
+def test_voice_loads_from_a_linked_profiles_directory(profile_store, tmp_path):
+    from config import Config
+    from services.writing_voice import writing_voice_context
+
+    local_root = tmp_path / "local"
+    local_root.mkdir()
+    try:
+        (local_root / "profiles").symlink_to(profile_store.profiles_dir, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f"Cannot create directory symlink: {error}")
+    config = Config.from_env(load_env_file=False, overrides={"profile_store_dir": local_root})
+    write_style(config, "analyst_a")
+    assert "Warm and direct" in writing_voice_context(config, "analyst_a")
+
+
+@pytest.mark.parametrize("linked", ["style file", "candidate directory"])
+def test_voice_rejects_links_to_another_candidate(profile_store, linked):
+    from config import Config
+    from services.writing_voice import writing_voice_context
+
+    config = Config.from_env(load_env_file=False, overrides={"profile_store_dir": profile_store.root})
+    target = write_style(config, "marketer_b")
+    style = config.store.profile_dir("analyst_a") / "writing_style.json"
+    if linked == "candidate directory":
+        (style.parent / "profile.yaml").unlink()
+        style.parent.rmdir()
+    try:
+        if linked == "style file":
+            style.symlink_to(target)
+        else:
+            style.parent.symlink_to(target.parent, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f"Cannot create symlink: {error}")
+    with pytest.raises(ValueError, match="outside the selected profile"):
+        writing_voice_context(config, "analyst_a")
+
+
 def test_invalid_voice_is_not_silently_ignored(profile_store):
     from config import Config
     from services.writing_voice import writing_voice_context

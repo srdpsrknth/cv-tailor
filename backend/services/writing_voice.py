@@ -11,14 +11,20 @@ def writing_voice_context(config, profile_id):
     candidate = validate_profile_id(profile_id)
     if not config.store.exists(candidate):
         raise ValueError("Writing voice requires a known profile id.")
-    path = config.store.profile_path(candidate).with_name("writing_style.json")
-    if not path.exists():
+    directory = config.store.profile_dir(candidate)
+    path = directory / "writing_style.json"
+    if not path.exists() and not path.is_symlink():
         return ""
     try:
-        if path.stat().st_size > 16_384 or not path.resolve().is_relative_to(
-            config.store.root.resolve()
+        # The store's profiles directory may be linked to a sync folder.
+        if (
+            path.is_symlink()
+            or directory.resolve() != config.store.profiles_dir.resolve() / candidate
+            or path.resolve().parent != directory.resolve()
         ):
-            raise ValueError("style file is too large or outside the store")
+            raise ValueError("style file is outside the selected profile")
+        if path.stat().st_size > 16_384:
+            raise ValueError("style file exceeds 16,384 bytes")
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("version") != 1:
             raise ValueError("expected an object with version 1")
