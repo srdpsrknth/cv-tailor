@@ -15,7 +15,7 @@ from renderers.cv_sections import (
 )
 from models.tailored_output import TailoredCV
 from utils.calendar import calendar_year
-from utils.text import format_skill_category, slugify
+from utils.text import NAME_PART_MAX, ROLE_PART_MAX, filename_part, format_skill_category
 
 
 #: Word list style for detail bullets under a publication or activity entry, and the
@@ -55,7 +55,9 @@ def render_upload_cv(cv: TailoredCV, profile: Profile, outputs_dir, job_position
     folder.mkdir(parents=True, exist_ok=True)
     identity = profile.identity
     year = calendar_year(timezone_name)
-    stem = f'{year}_CV_{slugify(identity.full_name)}_{slugify(job_position or cv.title or "role")}_upload'
+    # Name parts are capped so the deepest revision path fits Windows (F10).
+    name = filename_part(identity.full_name, NAME_PART_MAX)
+    stem = f'{year}_CV_{name}_{filename_part(job_position or cv.title or "role", ROLE_PART_MAX)}_upload'
     paths = {'cv_upload_docx_path': str(folder / f'{stem}.docx'),
              'cv_upload_text_path': str(folder / f'{stem}.txt')}
     doc = Document()

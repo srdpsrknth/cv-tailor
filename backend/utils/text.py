@@ -109,6 +109,23 @@ def slugify(text: str) -> str:
     return _WHITESPACE_RUN.sub("_", (text or "").strip().lower()).strip("_") or "role"
 
 
+#: Longest slug of each part of a document file name (F10: Windows path length under
+#: OneDrive). ``<year>_cover_letter_<company>_<role>.docx`` is then at most
+#: :data:`LONGEST_DOCUMENT_NAME` characters.
+NAME_PART_MAX = 20
+COMPANY_PART_MAX = 20
+ROLE_PART_MAX = 24
+LONGEST_DOCUMENT_NAME = max(
+    len("2026_cover_letter_") + COMPANY_PART_MAX + 1 + ROLE_PART_MAX + len(".docx"),
+    len("2026_CV_") + NAME_PART_MAX + 1 + ROLE_PART_MAX + len("_upload.docx"),
+)
+
+
+def filename_part(text: str, limit: int) -> str:
+    """:func:`slugify`, cut to ``limit`` characters without a trailing underscore."""
+    return slugify(text)[:limit].rstrip("_") or "x"
+
+
 def escape_latex(value: str) -> str:
     """Make free text safe for pdflatex (inputenc utf8 + T1).
 

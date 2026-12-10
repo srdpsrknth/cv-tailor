@@ -21,7 +21,7 @@ from models.profile import Profile
 from models.tailored_output import TailoredCoverLetter
 from renderers.cv_sections import MONTHS
 from utils.calendar import calendar_today, configured_timezone_name
-from utils.text import escape_latex, slugify
+from utils.text import COMPANY_PART_MAX, ROLE_PART_MAX, escape_latex, filename_part, slugify
 
 
 logger = logging.getLogger(__name__)
@@ -223,8 +223,9 @@ class DocxRenderer:
 
     def _format_filename(self, company: str, job_position: str) -> str:
         year = self._today().year
-        safe_company = self._slugify(company)
-        safe_job = self._slugify(job_position)
+        # Capped so the deepest revision path fits Windows (F10).
+        safe_company = filename_part(company, COMPANY_PART_MAX)
+        safe_job = filename_part(job_position, ROLE_PART_MAX)
         return f"{year}_cover_letter_{safe_company}_{safe_job}.docx"
 
     @staticmethod

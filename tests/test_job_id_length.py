@@ -2,32 +2,56 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
-from services.application_store import (
-    MAX_STORE_RELATIVE_PATH, _ARTIFACT_NAME_RESERVE, make_job_id, max_job_id_length,
-)
+from services.application_store import MAX_STORE_RELATIVE_PATH, make_job_id, max_job_id_length
 from utils.text import slugify
 
 REVISION_ID = "1765360000000000000-0123456789"  # time_ns + 10 hex, as the renderers write it
 JOB_ID = re.compile(r"\d{4}_[a-z0-9_]+_\d{13}")
+LONG_COMPANY = "Nordwind Analytics und Beratung GmbH & Co. KG " * 3
+LONG_ROLE = "Senior Principal Analytics Engineering Lead, Data Platform " * 3
+LONG_NAME = "Alexandra Maximiliane von Musterhausen-Beispielstein"
 
 
-def deepest(profile_id: str, job_id: str) -> str:
-    artifact = "x" * _ARTIFACT_NAME_RESERVE
-    return f"outputs/{profile_id}/{job_id}/source/render_revisions/{REVISION_ID}/{artifact}"
+@pytest.fixture
+def longest_document_name(tmp_path, analyst_profile) -> str:
+    """The longest file name the real renderers give a long candidate, company and role."""
+    from models.tailored_output import TailoredCV
+    from renderers.docx_renderer import DocxRenderer
+    from renderers.upload_cv import render_upload_cv
+
+    profile = analyst_profile.model_copy(update={"identity": analyst_profile.identity.model_copy(
+        update={"full_name": LONG_NAME})})
+    uploads = render_upload_cv(TailoredCV(), profile, tmp_path, LONG_ROLE)
+    letter = DocxRenderer(outputs_dir=str(tmp_path))._format_filename(LONG_COMPANY, LONG_ROLE)
+    return max([Path(path).name for path in uploads.values()] + [letter], key=len)
+
+
+def test_renderers_cap_document_names(longest_document_name):
+    from utils.text import LONGEST_DOCUMENT_NAME
+
+    assert len(longest_document_name) <= LONGEST_DOCUMENT_NAME
+
+
+def test_the_latex_cv_name_uses_the_same_caps():
+    source = (Path(__file__).resolve().parents[1] / "backend" / "renderers" / "latex_renderer.py"
+              ).read_text(encoding="utf-8")
+    assert "filename_part(profile.identity.full_name or \"applicant\", NAME_PART_MAX)" in source
+    assert "filename_part(job_pos, ROLE_PART_MAX)" in source
 
 
 @pytest.mark.parametrize("profile_id", ["analyst_a", "a", "sixteen_char_id_"])
-def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_id):
-    job_id = make_job_id("Nordwind Analytics und Beratung GmbH & Co. KG " * 3,
-                         "Senior Principal Analytics Engineering Lead, Data Platform " * 3,
-                         slugify, profile_id)
+def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_id, longest_document_name):
+    job_id = make_job_id(LONG_COMPANY, LONG_ROLE, slugify, profile_id)
+    deepest = (f"outputs/{profile_id}/{job_id}/source/render_revisions/{REVISION_ID}/"
+               f"{longest_document_name}")
 
     assert JOB_ID.fullmatch(job_id)
     assert len(job_id) <= max_job_id_length(profile_id)
-    assert len(deepest(profile_id, job_id)) <= MAX_STORE_RELATIVE_PATH
+    assert len(deepest) <= MAX_STORE_RELATIVE_PATH
 
 
 def test_one_posting_gets_the_same_slug_for_every_candidate():

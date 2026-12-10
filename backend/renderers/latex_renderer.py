@@ -23,7 +23,9 @@ from renderers.cv_sections import (
     role_company_label,
 )
 from utils.calendar import calendar_today, configured_timezone_name
-from utils.text import escape_latex, format_skill_category, latex_url, slugify
+from utils.text import (
+    NAME_PART_MAX, ROLE_PART_MAX, escape_latex, filename_part, format_skill_category, latex_url, slugify,
+)
 
 
 def discover_texlive_pdflatex(
@@ -209,7 +211,6 @@ class LaTeXRenderer:
         layout_preset: str, explore_breaks: bool,
     ) -> str:
         job_pos = job_position or tailored_cv.title or "role"
-        safe_job = self._slugify(job_pos)
         year = calendar_today(self.timezone_name).year
 
         try:
@@ -251,8 +252,9 @@ class LaTeXRenderer:
         if legacy_entries:
             profile = profile.model_copy(update=legacy_entries)
         template_data = self._prepare_template_data(tailored_cv, profile)
-        name_slug = self._slugify(profile.identity.full_name or "applicant")
-        base_name = f"{year}_CV_{name_slug}_{safe_job}"
+        # Name parts are capped so the deepest revision path fits Windows (F10).
+        name_slug = filename_part(profile.identity.full_name or "applicant", NAME_PART_MAX)
+        base_name = f"{year}_CV_{name_slug}_{filename_part(job_pos, ROLE_PART_MAX)}"
         paragraphs, fields = self._extraction_contract(tailored_cv, profile)
         has_prose = any(re.search(r"\w", paragraph) for paragraph in paragraphs)
         visible_experience = tailored_cv.experience if "experience" in profile.visible_cv_sections() else []

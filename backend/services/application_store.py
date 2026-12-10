@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional
 from utils.calendar import calendar_year
+from utils.text import LONGEST_DOCUMENT_NAME
 
 from services.profile_store import validate_profile_id
 
@@ -198,17 +199,18 @@ class ApplicationStore:
 
 
 #: F10 (OneDrive on Windows): the deepest path a new application can write,
-#: ``outputs/<profile_id>/<job_id>/source/render_revisions/<revision id>/<artifact>``,
-#: stays within this many characters relative to the store. That leaves about 100
-#: characters for the store's OneDrive base path under Windows' 260 (MiKTeX may not
-#: support longer paths even where Python does).
-MAX_STORE_RELATIVE_PATH = 160
+#: ``outputs/<profile_id>/<job_id>/source/render_revisions/<revision id>/<document>``,
+#: stays within this many characters relative to the store. With a typical OneDrive base
+#: (``C:\\Users\\<name>\\OneDrive\\CV Tailor\\``, about 40 characters) the whole path stays
+#: under 240, the plan's target, and under Windows' 260 (MiKTeX may not support longer
+#: paths even where Python does). ``cvtailor store doctor`` checks the real base on Windows.
+MAX_STORE_RELATIVE_PATH = 200
 #: ``<time_ns>-<10 hex>``, as written by application_render and claim_cv_revision.
 _REVISION_ID_LENGTH = 30
-#: Room kept for the deepest fixed-name file inside a revision,
-#: ``source/profile_snapshot.json``. Document names (``<year>_CV_<name>_<role>.pdf``) carry
-#: the candidate, company and role themselves and are not bounded by the job id.
-_ARTIFACT_NAME_RESERVE = len("source/profile_snapshot.json")
+#: The longest file name a revision folder holds: a rendered document, whose name parts
+#: the renderers cap (utils.text.LONGEST_DOCUMENT_NAME). Longer than any fixed-name file
+#: such as ``source/profile_snapshot.json``.
+_ARTIFACT_NAME_RESERVE = max(LONGEST_DOCUMENT_NAME, len("source/profile_snapshot.json"))
 #: Profile id length the budget assumes. Fixed, not the actual id, so one posting gets the
 #: same slug for every candidate; ids longer than this use some of the OneDrive margin.
 _PROFILE_ID_RESERVE = 16
