@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SyncConflict, SyncConflictResolved } from '../../api/generated';
-  import { baseName, conflictLine, copyFrom, resolvedLine, timeLabel, type ConflictChoice } from '../../lib/conflicts';
+  import { tick } from 'svelte';
+  import { baseName, choiceFor, conflictLine, keepLabel, resolvedLine, timeLabel, type ConflictChoice } from '../../lib/conflicts';
 
   /**
    * "Sync conflict" notice (F4): a file was changed on two devices before they synced, and the sync tool
@@ -23,9 +24,11 @@
   let busy = $state<string | null>(null);
   let error = $state<string | null>(null);
   let done = $state<string | null>(null);
+  let errorBox: HTMLElement | undefined = $state();
+  let doneBox: HTMLElement | undefined = $state();
 
   async function choose(c: SyncConflict, keep: 'file' | 'copy'): Promise<void> {
-    const choice: ConflictChoice = { file: c.file, copy_file: c.copy_file, keep };
+    const choice: ConflictChoice = choiceFor(c, keep);
     busy = c.copy_file;
     error = null;
     done = null;
@@ -38,6 +41,9 @@
     } finally {
       busy = null;
     }
+    // The pressed button is gone (or disabled): keep focus on what just happened, never on the page body.
+    await tick();
+    (error ? errorBox : doneBox)?.focus();
   }
 </script>
 
@@ -53,9 +59,9 @@
             <span>{conflictLine(c)}</span>
             <span class="banner-actions">
               <button type="button" class="btn" disabled={busy !== null || blocked !== null} onclick={() => choose(c, 'file')}
-                      aria-label={`Keep this version of ${baseName(c.file)}, changed ${timeLabel(c.file_modified)}`}>Keep this version</button>
+                      aria-label={`${keepLabel(c, 'file')} of ${baseName(c.file)}, changed ${timeLabel(c.file_modified)}`}>{keepLabel(c, 'file')}</button>
               <button type="button" class="btn" disabled={busy !== null || blocked !== null} onclick={() => choose(c, 'copy')}
-                      aria-label={`Keep ${copyFrom(c)}, changed ${timeLabel(c.copy_modified)}`}>Keep {copyFrom(c)}</button>
+                      aria-label={`${keepLabel(c, 'copy')}, changed ${timeLabel(c.copy_modified)}`}>{keepLabel(c, 'copy')}</button>
             </span>
           </li>
         {/each}
@@ -63,8 +69,8 @@
     </div>
   </div>
 {/if}
-{#if error}<div class="banner bad" role="alert"><span>{error}</span></div>{/if}
-{#if done}<div class="banner" role="status" data-testid="sync-resolved"><span>{done}</span><button class="linkbtn" onclick={() => (done = null)}>Dismiss</button></div>{/if}
+{#if error}<div class="banner bad" role="alert" tabindex="-1" bind:this={errorBox}><span>{error}</span></div>{/if}
+{#if done}<div class="banner" role="status" tabindex="-1" bind:this={doneBox} data-testid="sync-resolved"><span>{done}</span><button class="linkbtn" onclick={() => (done = null)}>Dismiss</button></div>{/if}
 
 <style>
   .sync-body { min-width: 0; flex: 1 1 auto }

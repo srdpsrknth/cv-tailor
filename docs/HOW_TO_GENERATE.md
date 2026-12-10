@@ -764,19 +764,29 @@ re-rendering a CV-only application become available once it has a letter.
 ### Sync conflicts (OneDrive or Syncthing)
 
 If the store is synced between two computers and the same file changes on both before they
-sync, the sync tool keeps both versions: OneDrive renames one with the other device's name
-(`content-DESKTOP-AB12CD.json`, `profile-MacBook-Pro.yaml`, `CV_Name-LAPTOP-XYZ.pdf`, or
-`name (1).ext`), Syncthing adds `.sync-conflict-<date>-<time>-<device>`. CV Tailor never
-treats such a copy as a document, and counts a copy of `paid_calls.jsonl` in the month's
-spend without counting a call twice.
+sync, the sync tool keeps both versions: OneDrive renames one with a computer's name
+(`content-DESKTOP-AB12CD3.json`, `profile-Janes-MacBook-Pro.yaml`, then `-1`, `-2` for later
+ones) or as `name (1).ext`; Syncthing adds `.sync-conflict-<date>-<time>-<device>`. CV Tailor
+never treats such a copy as a document, and counts a copy of `paid_calls.jsonl` in the month's
+spend without counting a call twice. A log too large to read is named in the spend note.
+
+A OneDrive name only counts as a copy when the added name is a computer CV Tailor knows: this
+one, one listed in the store's `outputs/.cvtailor-devices/` (each computer adds itself there
+when the app starts; the file holds only its name), or Windows' default `DESKTOP-`/`LAPTOP-`
+plus seven characters. So `CV_Jane-Doe.pdf` beside `CV_Jane.pdf` stays a document. Folders (a
+profile such as `jane-doe`, an application) are only treated as copies for Syncthing's name.
+Start the app once on each computer so both names are known.
 
 The Library row, the Desk ("Needs you", whatever the application's stage) and the
 application's workspace show **Sync conflict**, naming the file and when each version last
-changed. A `profile.yaml` conflict shows on the Profile screen. Choose **Keep this version**
-or **Keep the copy from …**: the chosen version keeps the file's name, and the other is moved
-into a `conflicts/` folder beside it. Nothing is deleted, so you can still compare the two
-there. Save or discard unsaved edits on that screen first. To avoid conflicts, let one device
-finish syncing before editing the same application or profile on the other.
+changed, with the newer one marked. A `profile.yaml` conflict shows on the Profile screen.
+Choose **Keep this version** or **Keep the copy from …**: the chosen version keeps the file's
+name, and the other is moved into a `conflicts/` folder beside it. Nothing is deleted. The
+choice is refused while a run, render or save is still going for that candidate, when either
+version changed since the page loaded (reload), or when the chosen copy cannot be read (a
+broken `profile.yaml` or JSON file). Save or discard unsaved edits on that screen first. To
+avoid conflicts, let one device finish syncing before editing the same application or profile
+on the other.
 
 ### Cover-letter voice
 

@@ -216,18 +216,21 @@ test.describe('sync conflicts (OneDrive and Syncthing copies)', () => {
     const row = page.locator('tr[data-job="20261127_nordwind_analytics"]');
     await expect(row.getByTestId('row-sync-conflict')).toHaveText('Sync conflict');
     await expect(row).toContainText('CV and cover letter content (content.json): this version changed 9 Dec 2026');
-    await expect(row).toContainText('the copy from DESKTOP-AB12CD (content-DESKTOP-AB12CD.json) changed 9 Dec 2026');
+    await expect(row).toContainText('the copy from DESKTOP-AB12CD3 (content-DESKTOP-AB12CD3.json) changed 9 Dec 2026');
+    await expect(row).toContainText('(newer).');
 
     await page.goto('./?mock=sync-conflict#desk');
     const need = page.locator('.d-needs li', { hasText: 'Sync conflict' });
     await expect(need).toContainText('Nordwind Analytics GmbH');
-    await expect(need).toContainText('content-DESKTOP-AB12CD.json');
+    await expect(need).toContainText('content-DESKTOP-AB12CD3.json');
     await need.getByRole('link', { name: /^Choose a version/ }).click();
 
     const notice = page.getByTestId('sync-conflicts');
     await expect(notice.getByRole('heading', { name: 'Sync conflict' })).toBeVisible();
     await expect(notice).toContainText('this version changed 9 Dec 2026');
-    await notice.getByRole('button', { name: /^Keep the copy from DESKTOP-AB12CD/ }).click();
+    await expect(notice.getByRole('button', { name: /^Keep this version of content\.json/ })).toHaveText('Keep this version');
+    await notice.getByRole('button', { name: /^Keep the copy from DESKTOP-AB12CD3 \(newer\)/ }).click();
+    await expect(page.getByTestId('sync-resolved')).toBeFocused();
     await expect(page.getByTestId('sync-resolved')).toContainText(
       'Kept the other device’s version of content.json. The other version was moved to source/conflicts/');
     await expect(notice).toHaveCount(0);
@@ -239,6 +242,7 @@ test.describe('sync conflicts (OneDrive and Syncthing copies)', () => {
     await expect(notice).toContainText('Profile (profile.yaml): this version changed 8 Dec 2026');
     await expect(notice).toContainText('the copy from Janes-MacBook-Pro (profile-Janes-MacBook-Pro.yaml)');
     await notice.getByRole('button', { name: /^Keep this version of profile.yaml/ }).click();
+    await expect(page.getByTestId('sync-resolved')).toBeFocused();
     await expect(page.getByTestId('sync-resolved')).toContainText('Kept this version of profile.yaml. The other version was moved to conflicts/');
     await expect(notice).toHaveCount(0);
   });

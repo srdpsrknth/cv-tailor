@@ -23,12 +23,12 @@ export function createConflictStore(scenario: string | undefined): ConflictStore
   const newest = [...(workspace.applications as { job_id: string; created_at: string }[])]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   store.set(newest.job_id, [
-    { file: 'source/content.json', copy_file: 'source/content-DESKTOP-AB12CD.json', label: 'CV and cover letter content',
-      device: 'DESKTOP-AB12CD', file_modified: '2026-12-09T18:20:00+00:00', copy_modified: '2026-12-09T18:45:00+00:00' },
+    { file: 'source/content.json', copy_file: 'source/content-DESKTOP-AB12CD3.json', label: 'CV and cover letter content',
+      device: 'DESKTOP-AB12CD3', file_modified: '2026-12-09T18:20:00+00:00', copy_modified: '2026-12-09T18:45:00+00:00', newer: 'copy' },
   ]);
   store.set(PROFILE_KEY, [
     { file: 'profile.yaml', copy_file: 'profile-Janes-MacBook-Pro.yaml', label: 'Profile',
-      device: 'Janes-MacBook-Pro', file_modified: '2026-12-08T09:00:00+00:00', copy_modified: '2026-12-08T09:05:00+00:00' },
+      device: 'Janes-MacBook-Pro', file_modified: '2026-12-08T09:00:00+00:00', copy_modified: '2026-12-08T09:05:00+00:00', newer: 'copy' },
   ]);
   return store;
 }

@@ -39,6 +39,8 @@ The existing `/health`, `/api/tailor` and `/api/download/*` routes are unchanged
 | `ProfileMismatchError` | 409 | `profile_mismatch` |
 | `AnswerSheetConflict` | 409 | `answer_conflict` |
 | `ConflictNotFound` (a sync conflict that is no longer there) | 409 | `sync_conflict_gone` |
+| `ConflictChanged` (a version changed since it was shown) | 409 | `sync_conflict_changed` |
+| `ConflictInvalid` (the chosen version cannot be read) | 422 | `sync_conflict_invalid` |
 | stale `expected_source_id`, `source_id` or `expected_base_sha256` | 409 | `stale_source`, `stale_profile` |
 | a run already active for the profile | 409 | `run_active` |
 | `ProfileEditError` | 422 | `profile_edit_invalid` (`problems` per field) |
@@ -65,7 +67,7 @@ The server binds to `127.0.0.1` (`scripts/start.py`). That keeps other machines 
 4. **No CORS middleware.** No `Access-Control-*` header is ever sent, and a test checks this.
 5. **Artifacts by whitelist only.**
    - A name must appear in the application's listing.
-   - Symlinks, hidden files, `..`, separators and sync conflict copies (Syncthing `.sync-conflict-*`, OneDrive `<name>-<device>.<ext>` and `<name> (n).<ext>`, see `services/sync_conflicts.py`) are refused.
+   - Symlinks, hidden files, `..`, separators and sync conflict copies (Syncthing `.sync-conflict-*`; OneDrive `<name>-<device>.<ext>` for a known device and `<name> (n).<ext>`, checked against the files beside the name; see `services/sync_conflicts.py`) are refused.
    - Job ids and revision ids are pattern-checked, and a symlinked application folder is refused.
    - File responses carry `nosniff`, `no-store` and `attachment`. Only PDFs may be served `inline`.
    - Responses contain no filesystem paths: a backup or export is reported by file name only.
@@ -111,8 +113,8 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | GET | `{p}/library/health` | `library_health` | Per application: `health` (`current`, `stale`, `check_failed`, `not_checked`), a one-sentence `note`, every failed check in `problems` (page limits first, for example "The cover letter spans 2 pages; the limit is 1."), page counts with their limits, `cost_usd` (null when not recorded), `country` and `conflicts` (sync conflict copies, as in `{p}/conflicts`). Free, offline, read-only: the validators `applications check` runs (without `--render`), PDF page counts and freshness. Never renders or calls a model |
 | GET | `{p}/desk` | `desk_items` | What needs the candidate, oldest first: `conflicts` (applications with sync conflict copies, whatever their stage; see below), `suggestions` (pending suggested additions), `stale` (applications whose profile changed), `answers` (unanswered portal questions), `older` and `setup` (problems in the key, templates, PDF engine, store, outputs or timezone checks, and `unverified` when a key is set but not verified; folder paths are redacted). Free and read-only. Only applications whose stage is `in_progress` count; those created more than `older_after_days` (30) days ago are left out of the three lists and appear once each under `older`, with `notes` saying what is still open |
 | PUT | `{a}/stage` | `set_application_stage` | Body `{stage}`: `in_progress` (the default when never set), `sent` or `not_sending`. Returns `{stage, stage_changed_at}`. Free and local-only: writes `source/application_stage.json` atomically and never touches the documents, so freshness is unchanged. Also read back as `stage` and `stage_changed_at` on `{p}/applications` and `{a}` |
-| GET | `{p}/conflicts` | `profile_conflicts` | Sync conflict copies in the profile folder (`profile.yaml` and its sidecars): each `{file, copy_file, label, device, file_modified, copy_modified}`, paths relative to the folder. Read-only |
-| POST | `{p}/conflicts/resolve`, `{a}/conflicts/resolve` | `resolve_profile_conflict`, `resolve_application_conflict` | Body `{file, copy_file, keep}`; `keep` is `file` (the version under the file's own name) or `copy` (the copy takes that name). The other version is moved into a `conflicts/` folder beside it, never deleted. Returns `{kept, backup, conflicts}` (what remains). 409 `sync_conflict_gone` when that pair is no longer there. Free and local |
+| GET | `{p}/conflicts` | `profile_conflicts` | Sync conflict copies in the profile folder (`profile.yaml` and its sidecars): each `{file, copy_file, label, device, file_modified, copy_modified, newer}` (`newer` is `file`, `copy` or null), paths relative to the folder. Read-only |
+| POST | `{p}/conflicts/resolve`, `{a}/conflicts/resolve` | `resolve_profile_conflict`, `resolve_application_conflict` | Body `{file, copy_file, keep, file_modified, copy_modified}`; `keep` is `file` (the version under the file's own name) or `copy` (the copy takes that name); the two times are the ones the list showed. The other version is moved into a `conflicts/` folder beside it, never deleted. Returns `{kept, backup, conflicts}` (what remains). 409 `run_active` while a generation run or any other write is in progress for the profile, `sync_conflict_gone` when that pair is no longer there, `sync_conflict_changed` when either time differs; 422 `sync_conflict_invalid` when a chosen `profile.yaml` does not validate or a chosen JSON file does not parse. Free and local |
 | GET | `{a}` | `load_application` | `?include_quality=true` runs the local PDF checks. The manifest's `*_path` values are file names only, and `links` names a linked answers-only application (WP12). `conflicts` lists the application's sync conflict copies (documents, `source/` files and answer sheets) |
 | GET | `{a}/artifacts` | `list_artifacts`, `document_label` | |
 | GET | `{a}/artifacts/{name}` | `read_artifact` | Whitelisted; `?inline=true` for a PDF |
