@@ -10,8 +10,17 @@ findings rather than trusting a summary.
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
+import urllib.parse
 import urllib.request
+
+def _ba_token_body() -> bytes:
+    """Token request body. The credential comes from the environment (R26)."""
+    client_id = os.environ.get("BA_JOBSUCHE_CLIENT_ID", "")
+    secret = os.environ.get("BA_JOBSUCHE_CLIENT_SECRET", "")
+    return urllib.parse.urlencode({"client_id": client_id, "client_secret": secret}).encode()
+
 
 UA = "cv-tailor-research/1.0 (+personal job-search tool; contact via repo)"
 
@@ -19,7 +28,7 @@ UA = "cv-tailor-research/1.0 (+personal job-search tool; contact via repo)"
 PROBES = [
     ("BA Jobsuche token endpoint", "POST",
      "https://rest.arbeitsagentur.de/oauth/gettoken_cc",
-     b"client_id=jobboerse-jobsuche&client_secret=XY7kmzoNzl100",
+     _ba_token_body(),
      "application/x-www-form-urlencoded"),
     ("BA Jobsuche jobs search", "GET",
      "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs"

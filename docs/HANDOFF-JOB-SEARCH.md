@@ -8,8 +8,8 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
 - **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
 - **WP4:** The owner approved integration and the redesign branch fast-forwarded to `f1def50`. See [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
-- **Next step:** The plan was revised on 2026-12-09 (see the plan's [Revision 2026-12-09](JOB_SEARCH_REDESIGN_PLAN.md#revision-2026-12-09)). The owner confirmed it on 2026-12-10. Start WP0b, then WP7a.
-- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02).
+- **Next step:** The plan was revised on 2026-12-09 (see the plan's [Revision 2026-12-09](JOB_SEARCH_REDESIGN_PLAN.md#revision-2026-12-09)). The owner confirmed it on 2026-12-10. WP0b is done; WP7a is claimed.
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02); 2,451 passed, 5 skipped after WP0b (2026-12-10).
 
 ## Connector→engine contract (WP3, published for WP4)
 
@@ -87,11 +87,15 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP2 | Source config, profile additions, saved searches, CLI `jobs sources` | done (715e336) | `arundhathi/job-search-redesign` | `715e336` |
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | done (f1def50) | `arundhathi/job-search-redesign` (via `--wp4`) | `f1def50` |
+| WP0b | Merge `refactor/architecture-v2`, remove the hardcoded credential (R26) | done (see log) | `arundhathi/job-search-redesign` | |
+| WP7a | UI on the new engine: API v2 jobs routes, Jobs screen, sources editor, progress and cancel | claimed: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp7a` | |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
-| WP7 | API v2, Svelte Jobs screen, progress and cancel, legacy removal | todo | | |
+| WP7 | Superseded by WP7a (2026-12-09 revision) | — | | |
 | WP8 | Optional paid enrichment | todo | | |
-| WP9 | Starter catalogues, retire old modules, docs, final PR | todo | | |
+| WP9 | Retire old modules, docs, ADR approval, final PR | todo | | |
+| WP10 | Source coverage: catalogues, per-profile domains, careers-page connector, keyed aggregators, source health | todo | | |
+| WP11 | User intent: suggested searches, intent filters, must-have terms | todo | | |
 
 ## Sync protocol
 
