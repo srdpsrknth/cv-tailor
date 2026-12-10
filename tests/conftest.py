@@ -109,6 +109,33 @@ def profile_store(synthetic_store):
 
 
 @pytest.fixture
+def linked_store(tmp_path, monkeypatch) -> Path:
+    """A store whose ``profiles/``, ``outputs/`` and ``applications/`` link outside it.
+
+    Simulates the OneDrive layout (symlinks; directory junctions on Windows). Holds
+    both synthetic profiles; ``CVTAILOR_STORE`` points at it. See linked_store_support.
+    """
+    from linked_store_support import build_store
+
+    root = build_store(tmp_path, linked=True)
+    monkeypatch.setenv('CVTAILOR_STORE', str(root))
+    return root
+
+
+@pytest.fixture(params=['plain', 'linked'])
+def any_store_layout(request, tmp_path, monkeypatch) -> Path:
+    """The same synthetic store, once as plain folders and once with linked folders.
+
+    A test using it must behave identically under both layouts.
+    """
+    from linked_store_support import build_store
+
+    root = build_store(tmp_path, linked=request.param == 'linked')
+    monkeypatch.setenv('CVTAILOR_STORE', str(root))
+    return root
+
+
+@pytest.fixture
 def marketer_profile():
     """Profile B — different shape: no projects, no visa, no certifications."""
     return load_profile('synthetic_marketer')

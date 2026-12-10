@@ -454,13 +454,15 @@ def check_saved_word_layout(config, profile_id, job_id):
 
 
 def _document_files(folder):
+    # Resolve both sides: the store's outputs folder may be linked to a sync folder (F1).
+    root = Path(folder).resolve()
     return [
         path
-        for path in folder.iterdir()
+        for path in Path(folder).iterdir()
         if path.suffix.lower() in {".pdf", ".docx", ".txt"}
         and ".sync-conflict-" not in path.name.lower()
         and path.is_file()
-        and path.resolve().is_relative_to(folder)
+        and path.resolve().is_relative_to(root)
     ]
 
 

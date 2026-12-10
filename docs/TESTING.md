@@ -43,6 +43,10 @@ python -m pytest -q
 
 This is an environment workaround, not a reason to ignore a reproducible product failure. See [DEVELOPMENT.md](DEVELOPMENT.md#windows-python-output-permission-error-windows-only) for diagnosis.
 
+## Linked store folders (OneDrive)
+
+On a synced machine the store's `profiles/`, `outputs/` and `applications/` are links into a OneDrive folder ([ONEDRIVE_SYNC_PLAN.md](ONEDRIVE_SYNC_PLAN.md)). A check that compares a resolved path with an unresolved store path passes on plain folders and fails only under links. Two fixtures in `tests/conftest.py` build that layout from `tests/linked_store_support.py`: `linked_store` (links only) and `any_store_layout` (each test runs once with plain folders and once with links). The links are symbolic links, or directory junctions on Windows; a test skips when neither can be made. The link targets have different names from the store folders, so nothing may infer meaning from a synced folder's name. `tests/test_linked_store.py` runs the store, Library, review, revision, claim, answer, spend and guidance-script behaviour under both layouts, and `tests/test_resolved_path_containment.py` rejects `path.resolve().is_relative_to(<unresolved folder>)` in `backend/` and `scripts/`.
+
 ## CI and test layers
 
 CI runs the deterministic suite on Ubuntu and Windows; the LaTeX-marked suite runs on Ubuntu. Both pytest jobs use `-n auto --dist loadfile`. The web UI's checks run on Ubuntu, and on macOS and Windows only on request (see [When CI runs](#when-ci-runs)). macOS is covered by running `python scripts/test.py all` locally on a Mac. `pytest.ini` enables strict marker checking. The `network` marker is reserved for tests that need network access; CI must not require a paid API.
