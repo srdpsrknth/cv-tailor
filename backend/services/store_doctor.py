@@ -17,6 +17,7 @@ Rules:
 from __future__ import annotations
 
 import os
+import platform
 import re
 import stat
 import subprocess
@@ -159,46 +160,81 @@ def is_online_only(info, windows: bool) -> bool:
     return bool((getattr(info, "st_flags", 0) or 0) & SF_DATALESS)
 
 
-def iter_entries(folder: Path) -> Iterator[tuple[Path, bool]]:
-    """Every file and folder under ``folder`` as ``(path, is_dir)``, not following links below it.
+def iter_entries(folder: Path, lstat: Callable = os.lstat) -> Iterator[tuple[Path, bool]]:
+    """Every file and folder under ``folder`` as ``(path, is_dir)``, never entering a link below it.
 
-    ``os.walk`` follows ``folder`` itself (the store's link) but no link inside it, so a
-    link loop inside OneDrive cannot hang the doctor. Unreadable folders are skipped.
+    ``folder`` itself (the store's link) is followed. Below it, symbolic links and Windows
+    directory junctions are listed but not entered (``os.walk`` would enter a junction), so
+    a link loop inside OneDrive cannot hang the doctor. Unreadable folders are skipped.
     """
     for directory, folders, files in os.walk(folder, followlinks=False):
         base = Path(directory)
-        for name in folders:
-            yield base / name, True
         for name in files:
             yield base / name, False
+        enter = []
+        for name in folders:
+            yield base / name, True
+            if link_kind(base / name, lstat) == "folder":
+                enter.append(name)
+        folders[:] = enter
 
 
 # --- conflict copies ---------------------------------------------------------------------
 # TODO(S2): replace with backend/services/sync_conflicts.is_sync_conflict once S2 merges.
-# This is deliberately minimal: Syncthing's marker, or OneDrive's "<stem>-<machine>.<ext>"
-# next to an existing "<stem>.<ext>".
+# Same rule as S2's helper, kept minimal: Syncthing's marker, or OneDrive's
+# "<stem>-<device>.<ext>" next to an existing "<stem>.<ext>", where <device> is a known
+# device name. Folders are never conflict copies here.
 
 _SYNCTHING = ".sync-conflict-"
-_MACHINE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}")
+#: Windows' default computer names.
+_DEFAULT_WINDOWS_NAME = re.compile(r"(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}")
+DEVICES_FOLDER = ".cvtailor-devices"
 
 
-def is_conflict_copy(path: Path) -> bool:
-    """Whether ``path`` looks like a sync conflict copy of a sibling file.
+def known_devices(outputs: Optional[Path] = None, hostname: Optional[str] = None) -> set[str]:
+    """Device names a OneDrive conflict copy may carry, lower-cased.
 
-    A machine name may itself contain hyphens (``DESKTOP-AB12CD``), so every hyphen in
-    the stem is tried as the split point.
+    This machine's name, and the names of the heartbeat files in
+    ``outputs/.cvtailor-devices/`` (S5) when there are any.
     """
+    names = set()
+    host = hostname if hostname is not None else platform.node()
+    if host:
+        names.add(host.lower())
+        names.add(host.split(".")[0].lower())
+    if outputs is not None:
+        try:
+            names.update(entry.stem.lower() for entry in (outputs / DEVICES_FOLDER).iterdir()
+                         if entry.suffix == ".json")
+        except OSError:
+            pass
+    names.discard("")
+    return names
+
+
+def is_conflict_copy(path: Path, devices: Iterable[str] = (), is_dir: bool = False) -> bool:
+    """Whether the file ``path`` looks like a sync conflict copy of a sibling file.
+
+    A device name may itself contain hyphens (``DESKTOP-AB12CD3``), so every hyphen in
+    the stem is tried as the split point. ``cv-final.pdf`` next to ``cv.pdf`` is not a
+    conflict: ``final`` is not a device name.
+    """
+    if is_dir:
+        return False
     name = path.name
     if _SYNCTHING in name:
         return True
     stem, dot, ext = name.rpartition(".")
     if not dot or not stem:
         return False
+    devices = {device.lower() for device in devices}
     for index, char in enumerate(stem):
-        if char != "-" or index == 0 or not _MACHINE.fullmatch(stem[index + 1:]):
+        if char != "-" or index == 0:
             continue
-        original = path.with_name(f"{stem[:index]}.{ext}")
-        if original.is_file():
+        suffix = stem[index + 1:]
+        if not (suffix.lower() in devices or _DEFAULT_WINDOWS_NAME.fullmatch(suffix)):
+            continue
+        if path.with_name(f"{stem[:index]}.{ext}").is_file():
             return True
     return False
 
@@ -295,12 +331,14 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
               and Path(f.target).is_dir()]
     if not linked:
         return []
+    outputs = next((Path(f.target) for f in linked if f.name == "outputs"), None)
+    devices = known_devices(outputs)
     online_only: list[str] = []
     conflicts: list[str] = []
     longest = ("", 0)
     for folder in linked:
         base = Path(folder.target)
-        for path, is_dir in iter_entries(base):
+        for path, is_dir in iter_entries(base, host.lstat):
             full = str(path)
             if len(full) > longest[1]:
                 longest = (full, len(full))
@@ -310,7 +348,7 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
                 continue
             if is_online_only(info, host.windows):
                 online_only.append(full)
-            if not is_dir and is_conflict_copy(path):
+            if is_conflict_copy(path, devices, is_dir):
                 conflicts.append(full)
 
     checks = []
@@ -391,9 +429,10 @@ def check_tex(find_compiler: Optional[Callable[[], str]] = None, show_paths: boo
     """The PDF compiler (pdflatex) is found."""
     if find_compiler is None:
         def find_compiler():
-            from renderers.latex_renderer import LaTeXRenderer
+            # Never construct LaTeXRenderer here: its __init__ creates folders.
+            from renderers.latex_renderer import resolve_pdflatex
 
-            return str(LaTeXRenderer(outputs_dir=str(Path.cwd()))._resolve_pdflatex_path())
+            return resolve_pdflatex()
     try:
         compiler = find_compiler()
     except Exception:

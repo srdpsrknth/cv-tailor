@@ -19,7 +19,8 @@ from linked_store_support import build_store, link_directory
 from services import store_doctor
 from services.store_doctor import (
     FAIL, OK, WARN, Host, StoreCheck, _Folder, check_path_length, check_tex, check_version,
-    has_linked_folder, is_conflict_copy, is_online_only, link_kind, looks_like_onedrive,
+    has_linked_folder, is_conflict_copy, is_online_only, iter_entries, known_devices, link_kind,
+    looks_like_onedrive,
     run_checks,
 )
 
@@ -131,21 +132,42 @@ def test_online_only_files_are_reported_with_the_keep_on_device_advice(tmp_path,
 # --- conflict copies -----------------------------------------------------------------------
 
 def test_conflict_copies_of_onedrive_and_syncthing_are_found(tmp_path):
-    for name in ("content.json", "content-DESKTOP-AB12CD.json", "CV.pdf", "CV-MacBook-Pro.pdf",
-                 "notes.sync-conflict-20261210-101010-ABCDEFG.md", "letter-upload.pdf"):
+    for name in ("content.json", "content-DESKTOP-AB12CD3.json", "CV.pdf", "CV-MacBook-Pro.pdf",
+                 "notes.sync-conflict-20261210-101010-ABCDEFG.md", "letter-upload.pdf",
+                 "cv-final.pdf", "profile.yaml", "profile-Studio.yaml"):
         (tmp_path / name).write_text("x", encoding="utf-8")
+    devices = {"macbook-pro"}
 
-    assert is_conflict_copy(tmp_path / "content-DESKTOP-AB12CD.json")
-    assert is_conflict_copy(tmp_path / "CV-MacBook-Pro.pdf")
+    assert is_conflict_copy(tmp_path / "content-DESKTOP-AB12CD3.json")  # default Windows name
+    assert is_conflict_copy(tmp_path / "CV-MacBook-Pro.pdf", devices)    # a known device
     assert is_conflict_copy(tmp_path / "notes.sync-conflict-20261210-101010-ABCDEFG.md")
-    assert not is_conflict_copy(tmp_path / "content.json")
-    assert not is_conflict_copy(tmp_path / "letter-upload.pdf")  # no letter.pdf next to it
+    assert not is_conflict_copy(tmp_path / "content.json", devices)
+    assert not is_conflict_copy(tmp_path / "letter-upload.pdf", devices)  # no letter.pdf next to it
+    assert not is_conflict_copy(tmp_path / "cv-final.pdf", devices)       # "final" is no device
+    assert not is_conflict_copy(tmp_path / "profile-Studio.yaml", devices)
+    assert is_conflict_copy(tmp_path / "profile-Studio.yaml", {"studio"})
+
+
+def test_folders_are_never_conflict_copies(tmp_path):
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo-DESKTOP-AB12CD3").mkdir()
+    assert not is_conflict_copy(tmp_path / "demo-DESKTOP-AB12CD3", is_dir=True)
+
+
+def test_known_devices_include_this_machine_and_the_heartbeats(tmp_path):
+    (tmp_path / ".cvtailor-devices").mkdir()
+    (tmp_path / ".cvtailor-devices" / "Studio.json").write_text("{}", encoding="utf-8")
+
+    devices = known_devices(tmp_path, hostname="MacBook-Pro.local")
+
+    assert {"macbook-pro", "macbook-pro.local", "studio"} <= devices
+    assert known_devices(tmp_path / "missing", hostname="") == set()
 
 
 def test_the_doctor_counts_conflict_copies_and_hides_their_paths_by_default(tmp_path):
     store = build_store(tmp_path, linked=True)
     folder = store / "profiles" / "analyst_a"
-    shutil.copy2(folder / "profile.yaml", folder / "profile-DESKTOP-AB12CD.yaml")
+    shutil.copy2(folder / "profile.yaml", folder / "profile-DESKTOP-AB12CD3.yaml")
 
     checks = doctor(store, tmp_path)
     lines = store_doctor.format_report(checks.values(), show_paths=False)
@@ -153,8 +175,8 @@ def test_the_doctor_counts_conflict_copies_and_hides_their_paths_by_default(tmp_
 
     assert checks["conflicts"].status == WARN
     assert "1 sync conflict" in checks["conflicts"].detail
-    assert not any("DESKTOP-AB12CD" in line for line in lines)
-    assert any("profile-DESKTOP-AB12CD.yaml" in line for line in shown)
+    assert not any("DESKTOP-AB12CD3" in line for line in lines)
+    assert any("profile-DESKTOP-AB12CD3.yaml" in line for line in shown)
 
 
 # --- the whole report ----------------------------------------------------------------------
@@ -245,6 +267,24 @@ def test_the_doctor_never_writes(tmp_path):
     assert snapshot() == before
 
 
+def test_the_walk_never_enters_a_junction_inside_a_synced_folder(tmp_path):
+    (tmp_path / "inner" / "deep").mkdir(parents=True)
+    (tmp_path / "inner" / "deep" / "file.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "plain" / "seen.txt").write_text("x", encoding="utf-8")
+
+    def lstat(path):
+        info = os.lstat(path)
+        if Path(path).name == "inner":  # pretend it is a junction (Windows)
+            return fake_stat(info, st_file_attributes=0x10 | 0x400, st_reparse_tag=0xA0000003)
+        return info
+
+    names = {path.name for path, _ in iter_entries(tmp_path, lstat)}
+
+    assert {"inner", "plain", "seen.txt"} <= names
+    assert "deep" not in names and "file.txt" not in names
+
+
 # --- Windows path length -------------------------------------------------------------------
 
 def outputs_at(target: str) -> list:
@@ -301,6 +341,21 @@ def test_a_missing_pdf_compiler_fails():
     assert check_tex(missing).status == FAIL
     assert check_tex(lambda: "/usr/bin/pdflatex").status == OK
     assert "/usr/bin" not in check_tex(lambda: "/usr/bin/pdflatex").detail
+
+
+def test_the_tex_lookup_never_constructs_the_renderer(tmp_path, monkeypatch):
+    """LaTeXRenderer.__init__ creates folders; the doctor must not call it."""
+    from renderers import latex_renderer
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("the store doctor constructed LaTeXRenderer")
+
+    monkeypatch.setattr(latex_renderer.LaTeXRenderer, "__init__", refuse)
+    monkeypatch.setenv("LATEX_COMPILER", "/opt/tex/bin/pdflatex")
+    monkeypatch.chdir(tmp_path)
+
+    assert check_tex().status == OK
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_version_is_the_git_commit_or_unknown(tmp_path):

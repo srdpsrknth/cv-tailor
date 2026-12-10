@@ -73,6 +73,57 @@ def tex_command_paths(tex_path: Path, output_dir: Path) -> Tuple[str, str, str]:
     return str(work_dir), Path(tex_path).name, output
 
 
+def pdflatex_candidates() -> list:
+    """Where pdflatex may be installed, most specific first. Pure: creates nothing."""
+    # Candidate pdflatex locations, most specific first. An explicit
+    # LATEX_COMPILER always wins (see _resolve_pdflatex_path); these are the
+    # conventional install locations per platform, and the final fallback is
+    # PATH, so an unusual install still works if the binary is on PATH.
+    #
+    # macOS is listed explicitly because MacTeX does NOT put pdflatex on PATH by
+    # default: it installs to /Library/TeX/texbin, which the TeX installer adds to
+    # PATH only for login shells. A non-login shell -- which is what a script, an
+    # IDE or a CI runner gets -- therefore finds nothing, and the failure looks
+    # like "pdflatex not found" on a machine where LaTeX is correctly installed.
+    # Homebrew's TeX is at /opt/homebrew/bin (Apple Silicon) or /usr/local/bin
+    # (Intel); both are checked so neither architecture is assumed.
+    local_app_data = Path(os.getenv("LOCALAPPDATA", str(Path.home() / "AppData/Local")))
+    return [
+        "pdflatex",
+        # macOS -- MacTeX and the TeX Live installer both use this prefix.
+        "/Library/TeX/texbin/pdflatex",
+        "/usr/local/bin/pdflatex",
+        "/opt/homebrew/bin/pdflatex",
+        # Linux conventions.
+        "/usr/bin/pdflatex",
+        # Windows -- MiKTeX and TeX Live.
+        str(Path(os.getenv("ProgramFiles", "C:/Program Files")) / "MiKTeX/miktex/bin/x64/pdflatex.exe"),
+        str(Path(os.getenv("ProgramFiles(x86)", "C:/Program Files (x86)")) / "MiKTeX/miktex/bin/x64/pdflatex.exe"),
+        str(local_app_data / "Programs/MiKTeX/miktex/bin/x64/pdflatex.exe"),
+        # TeX Live installs into a per-year directory (newest year first).
+        *discover_texlive_pdflatex(),
+    ]
+
+
+def resolve_pdflatex(candidates=None) -> str:
+    """A usable pdflatex: ``LATEX_COMPILER``, a known install location, then PATH.
+
+    Read-only, so ``cvtailor store doctor`` can call it without constructing a renderer.
+    """
+    env_override = os.getenv("LATEX_COMPILER")
+    if env_override:
+        return env_override
+    for candidate in (pdflatex_candidates() if candidates is None else candidates):
+        if shutil.which(candidate):
+            return candidate
+        if Path(candidate).exists():
+            return candidate
+    which_path = shutil.which("pdflatex")
+    if which_path:
+        return which_path
+    raise FileNotFoundError("pdflatex not found in PATH or default locations")
+
+
 class LaTeXRendererError(Exception):
     """Custom exception for LaTeX rendering errors."""
     pass
@@ -109,34 +160,7 @@ class LaTeXRenderer:
         self.outputs_dir = Path(outputs_dir)
         self.last_layout = None
 
-        # Candidate pdflatex locations, most specific first. An explicit
-        # LATEX_COMPILER always wins (see _resolve_pdflatex_path); these are the
-        # conventional install locations per platform, and the final fallback is
-        # PATH, so an unusual install still works if the binary is on PATH.
-        #
-        # macOS is listed explicitly because MacTeX does NOT put pdflatex on PATH by
-        # default: it installs to /Library/TeX/texbin, which the TeX installer adds to
-        # PATH only for login shells. A non-login shell -- which is what a script, an
-        # IDE or a CI runner gets -- therefore finds nothing, and the failure looks
-        # like "pdflatex not found" on a machine where LaTeX is correctly installed.
-        # Homebrew's TeX is at /opt/homebrew/bin (Apple Silicon) or /usr/local/bin
-        # (Intel); both are checked so neither architecture is assumed.
-        local_app_data = Path(os.getenv("LOCALAPPDATA", str(Path.home() / "AppData/Local")))
-        self._pdflatex_candidates = [
-            "pdflatex",
-            # macOS -- MacTeX and the TeX Live installer both use this prefix.
-            "/Library/TeX/texbin/pdflatex",
-            "/usr/local/bin/pdflatex",
-            "/opt/homebrew/bin/pdflatex",
-            # Linux conventions.
-            "/usr/bin/pdflatex",
-            # Windows -- MiKTeX and TeX Live.
-            str(Path(os.getenv("ProgramFiles", "C:/Program Files")) / "MiKTeX/miktex/bin/x64/pdflatex.exe"),
-            str(Path(os.getenv("ProgramFiles(x86)", "C:/Program Files (x86)")) / "MiKTeX/miktex/bin/x64/pdflatex.exe"),
-            str(local_app_data / "Programs/MiKTeX/miktex/bin/x64/pdflatex.exe"),
-            # TeX Live installs into a per-year directory (newest year first).
-            *discover_texlive_pdflatex(),
-        ]
+        self._pdflatex_candidates = pdflatex_candidates()
 
         # Ensure directories exist
         self.templates_dir.mkdir(parents=True, exist_ok=True)
@@ -741,23 +765,7 @@ class LaTeXRenderer:
 
     def _resolve_pdflatex_path(self) -> str:
         """Find a usable pdflatex executable path."""
-        # 1) User override via LATEX_COMPILER path
-        env_override = os.getenv("LATEX_COMPILER")
-        if env_override:
-            return env_override
-
-        # 2) Look for known candidates
-        for candidate in self._pdflatex_candidates:
-            if shutil.which(candidate):
-                return candidate
-            if Path(candidate).exists():
-                return candidate
-
-        # 3) Last resort: system which
-        which_path = shutil.which("pdflatex")
-        if which_path:
-            return which_path
-        raise FileNotFoundError("pdflatex not found in PATH or default locations")
+        return resolve_pdflatex(self._pdflatex_candidates)
 
     @staticmethod
     def _slugify(text: str) -> str:
