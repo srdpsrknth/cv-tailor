@@ -6,6 +6,9 @@
   import SectionOrder from '../components/profile/SectionOrder.svelte';
   import SidecarStatus from '../components/profile/SidecarStatus.svelte';
   import WorkAuthorization from '../components/profile/WorkAuthorization.svelte';
+  import SyncConflicts from '../components/sync/SyncConflicts.svelte';
+  import type { SyncConflict, SyncConflictResolved } from '../api/generated';
+  import type { ConflictChoice } from '../lib/conflicts';
   import type { CandidateStore } from '../lib/candidate.svelte';
   import { ProfileEditor } from '../lib/profile.svelte';
   import { fieldId, getAt, HIDDEN_KEYS, humanize, type Json, pathLabel } from '../lib/profileedit';
@@ -31,8 +34,26 @@
   let summaryHeading: HTMLElement | undefined = $state();
   let notice: HTMLElement | undefined = $state();
 
+  /** Sync conflict copies of profile.yaml or its sidecars (F4), from the server. */
+  let conflicts = $state<SyncConflict[]>([]);
+  const conflictBlocked = $derived(editor.dirty ? 'Save or discard your unsaved edits before choosing a version.' : null);
+
+  async function loadConflicts(): Promise<void> {
+    try {
+      conflicts = await api.getProfileConflicts(profileId);
+    } catch {
+      conflicts = [];
+    }
+  }
+
+  function conflictResolved(result: SyncConflictResolved, choice: ConflictChoice): void {
+    conflicts = result.conflicts;
+    if (choice.keep === 'copy') void editor.reload();
+  }
+
   onMount(() => {
     void editor.load();
+    void loadConflicts();
     return candidates.registerDirtyCheck(() => editor.dirty);
   });
 
@@ -67,6 +88,9 @@
   </div>
 
   <p class="vh" role="status" aria-live="polite">{editor.live}</p>
+
+  <SyncConflicts {conflicts} blocked={conflictBlocked} onresolved={conflictResolved}
+                 resolve={(choice) => api.resolveProfileConflict(profileId, choice)} />
 
   {#if editor.phase === 'loading' && !editor.loadError}
     <p class="muted" role="status">Loading profile</p>

@@ -176,10 +176,13 @@ class ProfileStore:
         """Every profile id in the store, sorted. Empty when the store is new."""
         if not self.profiles_dir.is_dir():
             return []
+        from services.sync_conflicts import is_conflict_folder
+
         return sorted(
             entry.name
             for entry in self.profiles_dir.iterdir()
             if entry.is_dir() and (entry / PROFILE_FILENAME).is_file()
+            and not is_conflict_folder(entry.name)
         )
 
     def iter_profiles(self) -> Iterator[tuple]:

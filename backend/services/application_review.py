@@ -453,14 +453,22 @@ def check_saved_word_layout(config, profile_id, job_id):
     return report_by_name
 
 
-def _document_files(folder):
+def _document_files(folder, listing=None):
+    """The application's documents, without sync conflict copies. ``listing`` reuses
+    :func:`services.sync_conflicts.list_files` output, so the folder is listed once."""
     # Resolve both sides: the store's outputs folder may be linked to a sync folder (F1).
+    from services.sync_conflicts import is_sync_conflict, list_files
+
+    listing = list_files(folder) if listing is None else listing
+    if not listing:
+        return []
     root = Path(folder).resolve()
+    names = set(listing)
     return [
         path
-        for path in Path(folder).iterdir()
+        for path in (Path(folder) / name for name in names)
         if path.suffix.lower() in {".pdf", ".docx", ".txt"}
-        and ".sync-conflict-" not in path.name.lower()
+        and not is_sync_conflict(path.name, names, is_dir=False)
         and path.is_file()
         and path.resolve().is_relative_to(root)
     ]

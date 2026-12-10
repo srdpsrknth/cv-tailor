@@ -11,6 +11,7 @@
   import { healthMark, statusMark } from '../lib/librarymarks';
   import { dateLabel } from '../lib/reviewdata';
   import { workspaceHref } from '../lib/routes';
+  import { conflictLine } from '../lib/conflicts';
   import { planStageChange, STAGE_ACTION, STAGE_LABEL, stageMark, stageNotice, STAGES, type Stage } from '../lib/stage';
 
   /**
@@ -350,6 +351,10 @@
                         {#if row.health === 'stale' || row.health === 'check_failed'}<span class="why">{row.note}</span>{/if}
                       {:else}
                         <span class="muted">{healthState === 'error' ? 'Unavailable' : 'Checking'}</span>
+                      {/if}
+                      {#if row.conflicts.length > 0}
+                        <span class="st sync" data-testid="row-sync-conflict"><Mark shape="triangle" tone="warn" />Sync conflict</span>
+                        {#each row.conflicts as c (c.copy_file)}<span class="why">{conflictLine(c)}</span>{/each}
                       {/if}
                     </td>
                   </tr>

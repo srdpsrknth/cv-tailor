@@ -3,6 +3,7 @@
   import { formatCost, HEALTH_LABEL, overLimit, pagesText, type LibraryRow } from '../../lib/library';
   import { healthMark, statusMark } from '../../lib/librarymarks';
   import { workspaceHref } from '../../lib/routes';
+  import { conflictLine } from '../../lib/conflicts';
   import Mark from './Mark.svelte';
 
   /** The selected row's summary, shown beside the table on wide screens. */
@@ -35,6 +36,13 @@
       <span class="muted">{healthState === 'error' ? 'Health could not be checked.' : 'Checking'}</span>
     {/if}
   </dd>
+  {#if row.conflicts.length > 0}
+    <dt>Sync conflict</dt>
+    <dd>
+      <ul class="problems">{#each row.conflicts as c (c.copy_file)}<li>{conflictLine(c)}</li>{/each}</ul>
+      <div class="note">Open the workspace to choose which version to keep.</div>
+    </dd>
+  {/if}
 </dl>
 {#if row.files.length}
   <div class="files">

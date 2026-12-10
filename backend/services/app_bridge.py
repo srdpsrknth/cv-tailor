@@ -382,12 +382,15 @@ def list_artifacts(folder: Optional[Path]) -> List[dict]:
         ".json": "application/json",
         ".txt": "text/plain",
     }
+    from services.sync_conflicts import is_sync_conflict, sibling_names
+
     artifacts = []
+    names = sibling_names(Path(folder))
     for path in sorted(Path(folder).iterdir()):
         if (
             not path.is_file()
             or path.suffix.lower() not in kinds
-            or ".sync-conflict-" in path.name.lower()
+            or is_sync_conflict(path.name, names)
             or not path.resolve().is_relative_to(Path(folder).resolve())
         ):
             continue
@@ -404,6 +407,8 @@ def list_artifacts(folder: Optional[Path]) -> List[dict]:
 
 
 def _recent_folders(config, profile_id):
+    from services.sync_conflicts import is_conflict_folder
+
     resolved = validate_profile_id(profile_id)
     outputs = config.store.outputs_dir(resolved)
     if not outputs.is_dir():
@@ -413,6 +418,7 @@ def _recent_folders(config, profile_id):
             entry
             for entry in outputs.iterdir()
             if entry.is_dir() and entry.resolve().parent == outputs.resolve()
+            and not is_conflict_folder(entry.name)
         ),
         key=lambda entry: entry.stat().st_mtime,
         reverse=True,
@@ -1254,3 +1260,38 @@ def profile_sidecar_status(config, profile_id):
 
     _, resolved = _edit_store(config, profile_id)
     return status(config, resolved)
+
+
+# --- sync conflict copies (F4, ONEDRIVE_SYNC_PLAN S2) ----------------------------------------
+
+
+def application_conflicts(config, profile_id, job_id):
+    """Sync conflicts the candidate must settle in one application. Read-only."""
+    from services.application_review import application_folder
+    from services.sync_conflict_report import application_conflicts as found
+
+    return found(application_folder(config, profile_id, job_id))
+
+
+def resolve_application_conflict(config, profile_id, job_id, file, copy_file, keep, seen=None):
+    """Keep one version of a conflicted application file; the other goes to ``conflicts/``.
+
+    ``seen``: the ``file_modified`` and ``copy_modified`` the user was shown."""
+    from services.application_review import application_folder
+    from services.sync_conflict_report import resolve_application_conflict as resolve
+
+    return resolve(application_folder(config, profile_id, job_id), file, copy_file, keep, seen=seen)
+
+
+def profile_conflicts(config, profile_id):
+    """Sync conflicts in the candidate's profile folder (``profile.yaml`` and its sidecars)."""
+    from services.sync_conflict_report import profile_conflicts as found
+
+    return found(config.store.profile_dir(validate_profile_id(profile_id)))
+
+
+def resolve_profile_conflict(config, profile_id, file, copy_file, keep, seen=None):
+    """Keep one version of a conflicted profile file; the other goes to ``conflicts/``."""
+    from services.sync_conflict_report import resolve_profile_conflict as resolve
+
+    return resolve(config.store.profile_dir(validate_profile_id(profile_id)), file, copy_file, keep, seen=seen)

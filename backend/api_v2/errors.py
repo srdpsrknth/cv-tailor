@@ -63,6 +63,7 @@ def _mapping():
         InvalidProfileIdError, ProfileMismatchError, ProfileStoreError, UnknownProfileError,
     )
     from services.provider import ProviderError
+    from services.sync_conflict_report import ConflictChanged, ConflictInvalid, ConflictNotFound
 
     return (
         (InvalidProfileIdError, 400, "invalid_profile"),
@@ -70,6 +71,9 @@ def _mapping():
         (ProfileMismatchError, 409, "profile_mismatch"),
         (ProfileStoreError, 400, "profile_error"),
         (AnswerSheetConflict, 409, "answer_conflict"),
+        (ConflictNotFound, 409, "sync_conflict_gone"),
+        (ConflictChanged, 409, "sync_conflict_changed"),
+        (ConflictInvalid, 422, "sync_conflict_invalid"),
         (ProfileEditError, 422, "profile_edit_invalid"),
         (RenderValidationError, 422, "render_invalid"),
         (ClaimError, 422, "claim_error"),

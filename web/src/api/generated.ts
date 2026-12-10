@@ -89,6 +89,7 @@ export interface ApplicationDetail {
   letter_words?: number | null;
   artifacts?: Artifact[];
   links?: ApplicationLinks;
+  conflicts?: SyncConflict[];
   [key: string]: unknown;
 }
 
@@ -104,6 +105,7 @@ export interface ApplicationHealth {
   letter_pages?: number | null;
   letter_page_limit: number;
   cost_usd?: number | null;
+  conflicts?: SyncConflict[];
 }
 
 /** An answers-only application and the application its first CV was drafted in (WP12). */
@@ -307,6 +309,7 @@ export interface Desk {
   answers: DeskAnswers[];
   older?: DeskOlder[];
   older_after_days?: number;
+  conflicts?: DeskConflicts[];
   setup: DeskSetupItem[];
 }
 
@@ -317,6 +320,15 @@ export interface DeskAnswers {
   created_at: string;
   unanswered: number;
   total: number;
+}
+
+/** An application with sync conflict copies, whatever its stage or age. */
+export interface DeskConflicts {
+  job_id: string;
+  company?: string;
+  title?: string;
+  created_at: string;
+  files: SyncConflict[];
 }
 
 /** An in-progress application created more than 30 days ago, with what is still open on it. */
@@ -998,6 +1010,43 @@ export interface StageRequest {
   stage: "in_progress" | "sent" | "not_sending";
 }
 
+/** A file a sync tool saved twice because two devices changed it before syncing (F4). */
+export interface SyncConflict {
+  /** The file, relative to the application or profile folder. */
+  file: string;
+  /** The sync tool's copy of the other device's version, in the same folder. */
+  copy_file: string;
+  /** What the file is, for the user ("CV and cover letter content"). */
+  label: string;
+  /** The device the copy names, when the name carries one. */
+  device?: string | null;
+  /** When the file was last changed (UTC), or null if missing. */
+  file_modified?: string | null;
+  /** When the copy was last changed (UTC). */
+  copy_modified?: string | null;
+  /** Which version changed last, or null when the times are equal or unknown. */
+  newer?: "file" | "copy" | null;
+}
+
+export interface SyncConflictChoice {
+  file: string;
+  copy_file: string;
+  /** The file_modified the user was shown; 409 sync_conflict_changed if the file changed since. */
+  file_modified: string | null;
+  /** The copy_modified the user was shown; 409 sync_conflict_changed if the copy changed since. */
+  copy_modified: string | null;
+  /** file keeps the version under the file's own name; copy puts the copy under that name. */
+  keep: "file" | "copy";
+}
+
+export interface SyncConflictResolved {
+  kept: string;
+  /** Where the other version was moved, relative to the folder; null if nothing was replaced. */
+  backup?: string | null;
+  /** The conflicts that remain in the folder. */
+  conflicts: SyncConflict[];
+}
+
 export interface UploadCvResponse {
   /** Names of the autofill files written beside the application. */
   files: string[];
@@ -1202,6 +1251,12 @@ export interface Operations {
     request: ClaimUndoRequest;
     response: ClaimUndo;
   };
+  "resolve_application_conflict": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/applications/{job_id}/conflicts/resolve";
+    request: SyncConflictChoice;
+    response: SyncConflictResolved;
+  };
   "draft_cover_letter": {
     method: "POST";
     path: "/api/v2/profiles/{profile_id}/applications/{job_id}/cover-letter";
@@ -1333,6 +1388,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/cache-check";
     request: GenerationInput;
     response: CacheCheck;
+  };
+  "profile_conflicts": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/conflicts";
+    request: never;
+    response: SyncConflict[];
+  };
+  "resolve_profile_conflict": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/conflicts/resolve";
+    request: SyncConflictChoice;
+    response: SyncConflictResolved;
   };
   "desk": {
     method: "GET";

@@ -23,6 +23,8 @@ import type {
   RevisionId,
   SpendSummary,
   RunStarted,
+  SyncConflict,
+  SyncConflictResolved,
 } from './generated';
 import { createEditEndpoints, type RunSubscription } from './edit';
 export type { RunSubscription } from './edit';
@@ -166,6 +168,15 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     },
     setApplicationStage(profileId, jobId, stage) {
       return request<ApplicationStage>('PUT', `${app(profileId, jobId)}/stage`, { stage });
+    },
+    resolveApplicationConflict(profileId, jobId, choice) {
+      return request<SyncConflictResolved>('POST', `${app(profileId, jobId)}/conflicts/resolve`, choice);
+    },
+    getProfileConflicts(profileId) {
+      return request<SyncConflict[]>('GET', `/profiles/${enc(profileId)}/conflicts`);
+    },
+    resolveProfileConflict(profileId, choice) {
+      return request<SyncConflictResolved>('POST', `/profiles/${enc(profileId)}/conflicts/resolve`, choice);
     },
     getApplication(profileId, jobId) {
       return request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);

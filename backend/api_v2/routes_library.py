@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from services import app_bridge as bridge
 
+from . import schemas as s
 from .errors import translate
 from .routes import PREFIX, Application, Candidate, _ERRORS, application, candidate
 from .security import local_only
@@ -51,6 +52,8 @@ class ApplicationHealth(BaseModel):
     letter_page_limit: int
     #: Estimated cost recorded with the run, or null when it was not recorded.
     cost_usd: Optional[float] = None
+    #: Files a sync tool saved twice (F4); the candidate chooses which version to keep.
+    conflicts: List[s.SyncConflict] = []
 
 
 class DeskApplication(BaseModel):
@@ -79,6 +82,11 @@ class DeskOlder(DeskApplication):
     notes: List[str]
 
 
+class DeskConflicts(DeskApplication):
+    """An application with sync conflict copies, whatever its stage or age."""
+    files: List[s.SyncConflict]
+
+
 class DeskSetupItem(BaseModel):
     id: str
     status: Literal["fail", "warn", "unverified"]
@@ -94,6 +102,8 @@ class Desk(BaseModel):
     #: In-progress applications older than ``older_after_days``; kept out of the lists above.
     older: List[DeskOlder] = []
     older_after_days: int = 30
+    #: Applications with sync conflicts (F4), listed whatever their stage.
+    conflicts: List[DeskConflicts] = []
     setup: List[DeskSetupItem]
 
 

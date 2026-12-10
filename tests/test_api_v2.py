@@ -232,6 +232,10 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/jobs/defaults"),
     ("POST", "/api/v2/profiles/{profile_id}/jobs/search"),
     ("GET", "/api/v2/jobs/sources"),
+    # S2 (F4): sync conflicts (routes_conflicts.py, tested in test_api_v2_conflicts.py)
+    ("GET", "/api/v2/profiles/{profile_id}/conflicts"),
+    ("POST", "/api/v2/profiles/{profile_id}/conflicts/resolve"),
+    ("POST", "/api/v2/profiles/{profile_id}/applications/{job_id}/conflicts/resolve"),
 }
 
 

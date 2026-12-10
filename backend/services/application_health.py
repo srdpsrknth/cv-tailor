@@ -17,6 +17,9 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from services.sync_conflict_report import application_conflicts
+from services.sync_conflicts import is_conflict_folder, is_sync_conflict, list_files
+
 CURRENT = "current"
 STALE = "stale"
 CHECK_FAILED = "check_failed"
@@ -43,13 +46,19 @@ def _scope(path: Path, manifest: dict) -> str:
     return "cover_letter" if "cover_letter" in path.stem.lower() else "cv"
 
 
-def page_counts(folder: Path, manifest: dict) -> Dict[str, Optional[int]]:
-    """Pages of the saved CV and cover-letter PDFs (the highest, if several), else ``None``."""
+def page_counts(folder: Path, manifest: dict, listing: Optional[dict] = None) -> Dict[str, Optional[int]]:
+    """Pages of the saved CV and cover-letter PDFs (the highest, if several), else ``None``.
+
+    ``listing`` reuses :func:`services.sync_conflicts.list_files` output. Sync conflict copies are skipped."""
     from pypdf import PdfReader
 
     counts: Dict[str, Optional[int]] = {"cv": None, "cover_letter": None}
-    for path in sorted(folder.glob("*.pdf")):
-        if path.is_symlink() or not path.is_file() or ".sync-conflict-" in path.name.lower():
+    listing = list_files(folder) if listing is None else listing
+    names = set(listing or {})
+    for name in sorted(names):
+        path = folder / name
+        if (not name.lower().endswith(".pdf") or not listing[name]
+                or is_sync_conflict(name, names, is_dir=False)):
             continue
         scope = _scope(path, manifest)
         try:
@@ -90,14 +99,16 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
     checks = {check.job_id: check for check in check_applications(profile, outputs)}
     current_profile = json.loads(profile.model_dump_json())
     folders = sorted(
-        (f for f in outputs.iterdir() if f.is_dir() and not f.is_symlink() and f.resolve().parent == outputs.resolve()),
+        (f for f in outputs.iterdir() if f.is_dir() and not f.is_symlink() and f.resolve().parent == outputs.resolve()
+         and not is_conflict_folder(f.name)),
         key=lambda f: f.stat().st_mtime, reverse=True,
     )
     rows = []
     for folder in folders:
         manifest, content, _ = _review_metadata(folder)
         snapshot = _read_json(folder / "source" / "profile_snapshot.json")
-        counts = page_counts(folder, manifest)
+        listing = list_files(folder) or {}  # one listing for pages, freshness and conflicts
+        counts = page_counts(folder, manifest, listing)
         check = checks.get(folder.name)
         problems: List[str] = []
         stale: List[str] = []
@@ -110,7 +121,7 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
         if check is not None:
             provenance = manifest.get("artifact_provenance")
             freshness = artifact_freshness(
-                config.project_root, content, _document_files(folder),
+                config.project_root, content, _document_files(folder, listing),
                 provenance if isinstance(provenance, dict) else {}, profile_snapshot=snapshot or None,
             )
             for name, row in freshness.items():
@@ -137,6 +148,7 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
             "cv_pages": counts["cv"], "cv_page_limit": PAGE_LIMITS["cv"],
             "letter_pages": counts["cover_letter"], "letter_page_limit": PAGE_LIMITS["cover_letter"],
             "cost_usd": _cost(manifest),
+            "conflicts": application_conflicts(folder, listing=listing),
         })
     return rows
 
@@ -144,7 +156,7 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
 def desk_items(config, profile_id: str, health: List[dict]) -> dict:
     """What needs the candidate: suggestions to review, stale applications, unanswered questions.
 
-    Only ``in_progress`` applications count. Those created more than ``OLD_AFTER_DAYS`` days ago
+    Sync conflicts are listed for every application. Otherwise only ``in_progress`` applications count. Those created more than ``OLD_AFTER_DAYS`` days ago
     (``services.application_stage``) are listed once under ``older`` instead of in the main lists."""
     from services.application_review import _review_metadata, _application_summary
     from services.application_stage import is_old
@@ -153,11 +165,15 @@ def desk_items(config, profile_id: str, health: List[dict]) -> dict:
 
     outputs = config.store.outputs_dir(profile_id)
     by_job = {row["job_id"]: row for row in health}
-    suggestions, answers, stale, older = [], [], [], []
+    suggestions, answers, stale, older, conflicts = [], [], [], [], []
     for job_id, row in by_job.items():
         folder = outputs / job_id
         manifest, content, _ = _review_metadata(folder)
         label = _application_summary(folder, content, manifest)
+        # A sync conflict needs the candidate whatever the stage or age: two versions of a file exist.
+        if row.get("conflicts"):
+            conflicts.append({"job_id": job_id, "company": label["company"], "title": label["title"],
+                              "created_at": label["created_at"], "files": row["conflicts"]})
         # Sent and not-sending applications never need the candidate; old in-progress ones are grouped apart.
         if label["stage"] != "in_progress":
             continue
@@ -191,4 +207,5 @@ def desk_items(config, profile_id: str, health: List[dict]) -> dict:
         "stale": oldest_first(stale),
         "answers": oldest_first(answers),
         "older": oldest_first(older),
+        "conflicts": oldest_first(conflicts),
     }
