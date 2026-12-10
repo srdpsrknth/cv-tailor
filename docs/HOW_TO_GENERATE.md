@@ -761,6 +761,23 @@ python cvtailor.py --profile-id sample-analyst letter draft <job_id>
 It shows the estimate and asks before the paid call (`--yes` skips the question). Editing and
 re-rendering a CV-only application become available once it has a letter.
 
+### Sync conflicts (OneDrive or Syncthing)
+
+If the store is synced between two computers and the same file changes on both before they
+sync, the sync tool keeps both versions: OneDrive renames one with the other device's name
+(`content-DESKTOP-AB12CD.json`, `profile-MacBook-Pro.yaml`, `CV_Name-LAPTOP-XYZ.pdf`, or
+`name (1).ext`), Syncthing adds `.sync-conflict-<date>-<time>-<device>`. CV Tailor never
+treats such a copy as a document, and counts a copy of `paid_calls.jsonl` in the month's
+spend without counting a call twice.
+
+The Library row, the Desk ("Needs you", whatever the application's stage) and the
+application's workspace show **Sync conflict**, naming the file and when each version last
+changed. A `profile.yaml` conflict shows on the Profile screen. Choose **Keep this version**
+or **Keep the copy from …**: the chosen version keeps the file's name, and the other is moved
+into a `conflicts/` folder beside it. Nothing is deleted, so you can still compare the two
+there. Save or discard unsaved edits on that screen first. To avoid conflicts, let one device
+finish syncing before editing the same application or profile on the other.
+
 ### Cover-letter voice
 
 Letters should explain why the particular work is relevant and develop one or two
