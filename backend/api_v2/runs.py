@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -56,6 +57,8 @@ class Run:
     done: threading.Event = field(default_factory=threading.Event)
     #: What a run keeps for later requests (a job search keeps its snapshot to page through).
     payload: Optional[object] = None
+    #: Monotonic time the run ended, for the registry's age limit.
+    finished_at: Optional[float] = None
 
     @property
     def finished(self) -> bool:
@@ -96,11 +99,22 @@ def _outcome_dict(outcome) -> dict:
 
 
 class RunRegistry:
-    """Every run this process has started, by id; thread-safe."""
+    """Every run this process has started, by id; thread-safe.
 
-    def __init__(self) -> None:
+    Finished runs are kept for reattach, within limits: at most ``max_finished`` in all,
+    at most ``per_profile`` per candidate and none older than ``ttl_seconds`` (``None``
+    means no such limit). Pruning drops the run with its payload, so a job search's
+    snapshot is released; a later request for it is a 404.
+    """
+
+    def __init__(self, *, max_finished: Optional[int] = None, per_profile: Optional[int] = None,
+                 ttl_seconds: Optional[float] = None, clock: Callable[[], float] = time.monotonic) -> None:
         self._runs: Dict[str, Run] = {}
         self._lock = threading.Lock()
+        self.max_finished = max_finished
+        self.per_profile = per_profile
+        self.ttl_seconds = ttl_seconds
+        self.clock = clock
 
     def active_for(self, profile_id: str) -> Optional[Run]:
         with self._lock:
@@ -110,18 +124,41 @@ class RunRegistry:
     def get(self, profile_id: str, run_id: str) -> Optional[Run]:
         """The run, only if it belongs to ``profile_id`` (no cross-candidate access)."""
         with self._lock:
+            self._prune()
             run = self._runs.get(run_id)
         return run if run is not None and run.profile_id == profile_id else None
 
     def for_profile(self, profile_id: str) -> List[Run]:
         with self._lock:
+            self._prune()
             runs = [r for r in self._runs.values() if r.profile_id == profile_id]
         return sorted(runs, key=lambda r: r.created_at, reverse=True)
 
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._runs)
+
     def _prune(self) -> None:
-        finished = sorted((r for r in self._runs.values() if r.finished), key=lambda r: r.created_at)
-        for run in finished[: max(0, len(finished) - MAX_FINISHED_RUNS)]:
-            self._runs.pop(run.run_id, None)
+        """Drop finished runs beyond the limits. Call with the lock held."""
+        finished = sorted((r for r in self._runs.values() if r.finished and r.finished_at is not None),
+                          key=lambda r: (r.finished_at, r.created_at))
+        drop = set()
+        if self.ttl_seconds is not None:
+            now = self.clock()
+            drop.update(r.run_id for r in finished if now - r.finished_at > self.ttl_seconds)
+        if self.per_profile is not None:
+            by_profile: Dict[str, List[Run]] = {}
+            for run in finished:
+                by_profile.setdefault(run.profile_id, []).append(run)
+            for runs in by_profile.values():
+                drop.update(r.run_id for r in runs[: max(0, len(runs) - self.per_profile)])
+        limit = MAX_FINISHED_RUNS if self.max_finished is None else self.max_finished
+        kept = [r for r in finished if r.run_id not in drop]
+        drop.update(r.run_id for r in kept[: max(0, len(kept) - limit)])
+        for run_id in drop:
+            run = self._runs.pop(run_id, None)
+            if run is not None:
+                run.payload = None
 
     def start(self, profile_id: str, work: Callable[..., object], *,
               summarize: Callable[[object], dict] = _outcome_dict,
@@ -171,7 +208,10 @@ class RunRegistry:
                         "spend": None, "data": {"job_id": None, "drafts_saved": False, "error": message},
                     })
             finally:
+                run.finished_at = self.clock()
                 run.done.set()
+                with self._lock:
+                    self._prune()
 
         run.thread = threading.Thread(target=target, name=f"cvtailor-run-{run.run_id[:8]}", daemon=True)
         run.thread.start()
@@ -208,4 +248,14 @@ def event_stream(run: Run, after: int = 0, *, keepalive: Optional[float] = None)
 
 registry = RunRegistry()
 #: Job searches (R7). Separate from generation runs, so a search never blocks a paid run.
-search_registry = RunRegistry()
+#: Each finished search holds its whole result for paging, so only the latest few are kept,
+#: and none for longer than :data:`SEARCH_RUN_TTL_SECONDS`.
+SEARCH_RUNS_PER_PROFILE = 3
+SEARCH_RUN_TTL_SECONDS = 30 * 60
+
+
+def new_search_registry() -> RunRegistry:
+    return RunRegistry(per_profile=SEARCH_RUNS_PER_PROFILE, ttl_seconds=SEARCH_RUN_TTL_SECONDS)
+
+
+search_registry = new_search_registry()

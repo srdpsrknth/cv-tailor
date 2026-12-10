@@ -45,6 +45,15 @@ FEED_CACHE_DIRNAME = "feed_cache"
 
 # --- the request ------------------------------------------------------------------------------
 
+class SearchValueError(ValueError):
+    """A search value the engine refuses, with the field it belongs to (``problems`` paths)."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field = field
+        self.problems = [{"path": field, "message": message}]
+
+
 @dataclass(frozen=True)
 class SearchRequest:
     """What to search for. Unset values were already resolved from defaults."""
@@ -67,11 +76,11 @@ class SearchRequest:
 
     def __post_init__(self) -> None:
         if type(self.limit) is not int or self.limit < 1:
-            raise ValueError("The page size must be at least 1.")
+            raise SearchValueError("limit", "The page size must be at least 1.")
         if self.country:
             code = normalise_country(self.country)
             if code is None:
-                raise ValueError("Unknown search country. Use a supported country name or code.")
+                raise SearchValueError("country", "Unknown search country. Use a supported country name or code.")
             object.__setattr__(self, "country", code)
         object.__setattr__(self, "seniority", tuple(self.seniority or ()))
         if self.source_ids is not None:

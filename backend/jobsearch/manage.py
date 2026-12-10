@@ -15,8 +15,11 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from jobsearch.config import (
     _IDENTIFIER_FIELDS,
+    _validation_message,
     SourceConfig,
     load_sources,
     parse_source_spec,
@@ -30,6 +33,9 @@ from jobsearch.saved import (
     load_saved_searches,
     save_saved_searches,
 )
+
+#: ``config._validation_message`` for a list that names one board twice.
+DUPLICATE_MESSAGE = "Job sources contain a duplicate source identity."
 
 #: The options a source form may send beside the identifier.
 SPEC_OPTIONS = ("company", "country_hint", "region", "careers_url", "instance", "site")
@@ -108,9 +114,12 @@ def sources(profile_id: str, *, store=None) -> Sources:
 def _save(profile_id: str, entries, *, expected_revision, store) -> Sources:
     try:
         config = SourceConfig(sources=tuple(entries))
-    except ValueError as error:  # pydantic's ValidationError is a ValueError
-        raise SourceEditError("This board is already in the list.",
-                              [{"path": "identifier", "message": "This board is already in the list."}]) from error
+    except ValidationError as error:
+        message = _validation_message(error)
+        if message == DUPLICATE_MESSAGE:
+            raise SourceEditError("This board is already in the list.",
+                                  [{"path": "identifier", "message": "This board is already in the list."}]) from None
+        raise SourceEditError(f"The board list cannot be saved. {message}") from None
     saved = save_sources(profile_id, config, expected_revision=expected_revision, store=store)
     return Sources(saved.config, saved.revision)
 
@@ -211,10 +220,11 @@ def save_search(profile_id: str, *, name: str, query: Optional[str], filters: Ma
             filters=SavedSearchFilters(**{key: value for key, value in filters.items()
                                           if key in SavedSearchFilters.model_fields}),
         )
-    except ValueError as error:
-        message = "Give the search a name of up to 120 characters." if "name" in str(error) else \
+    except ValidationError as error:
+        on_name = any(issue["loc"][:1] == ("name",) for issue in error.errors(include_input=False))
+        message = "Give the search a name of up to 120 characters." if on_name else \
             "These search values cannot be saved. Check the country and the page size."
-        raise SourceEditError(message, [{"path": "name" if "name" in str(error) else "", "message": message}]) from None
+        raise SourceEditError(message, [{"path": "name" if on_name else "", "message": message}]) from None
     if any(search.name.casefold() == definition.name.casefold() for search in current.searches.searches):
         message = "A saved search already has this name."
         raise SourceEditError(message, [{"path": "name", "message": message}])

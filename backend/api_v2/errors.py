@@ -15,6 +15,7 @@ import logging
 from typing import Iterator, List, Optional
 
 from fastapi import HTTPException
+from pydantic import ValidationError as PydanticValidationError
 
 logger = logging.getLogger("cvtailor.api_v2")
 
@@ -113,10 +114,16 @@ def to_http(error: BaseException) -> HTTPException:
             return api_error(status, code, message, _problems(error))
     if isinstance(error, FileNotFoundError):
         return api_error(404, "not_found", "The requested file was not found.")
+    if isinstance(error, PydanticValidationError):
+        # Its text quotes the rejected input (``input_value=...``): never show it.
+        logger.warning("Validation error in /api/v2: %s", error.errors(include_input=False, include_url=False))
+        return api_error(400, "invalid_request",
+                         "A saved settings file or a request value is not valid. Check the values and try again; "
+                         "the details are in the server log.")
     if isinstance(error, ValueError):
         # The services raise ValueError with a sentence written for the user
-        # ("Application 'x' not found", "The saved CV changed ...").
-        return api_error(400, "invalid_request", message)
+        # ("Application 'x' not found", "The saved CV changed ..."); some name the field.
+        return api_error(400, "invalid_request", message, _problems(error))
     logger.exception("Unhandled error in /api/v2", exc_info=error)
     return api_error(500, "internal_error", "Something went wrong on the local server. The details are in its log.")
 

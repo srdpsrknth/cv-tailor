@@ -86,7 +86,7 @@ def test_defaults_resolve_the_profile_and_carry_every_label(client, boards):
 def test_unknown_or_malformed_profiles_are_refused(client):
     assert client.get("/api/v2/profiles/nobody/jobs/defaults").status_code == 404
     assert client.get("/api/v2/profiles/nobody/jobs/sources").status_code == 404
-    assert client.post("/api/v2/profiles/..%2Fx/jobs/searches", json={}, headers=WRITE).status_code in (400, 404)
+    assert client.post("/api/v2/profiles/..%2Fx/jobs/searches", json={}, headers=WRITE).status_code == 404
 
 
 # --- search runs (R7, R6, R5) ---------------------------------------------------------------------
@@ -138,6 +138,7 @@ def test_r13_a_malformed_query_fails_before_any_request(client, boards):
     assert bad.status_code == 400 and bad.json()["detail"]["code"] == "invalid_query"
     country = client.post(f"{P}/jobs/searches", json={"country": "Atlantis"}, headers=WRITE)
     assert country.status_code == 400
+    assert country.json()["detail"]["problems"] == [{"path": "country", "message": country.json()["detail"]["message"]}]
     assert boards.calls == []
     assert client.post(f"{P}/jobs/searches", json={"limit": 0}, headers=WRITE).status_code == 422
     assert client.post(f"{P}/jobs/searches", json={"unexpected": 1}, headers=WRITE).status_code == 422
@@ -253,7 +254,7 @@ def test_r1_toggle_and_remove(client, boards, store):
     unknown = client.delete(f"{P}/jobs/sources/greenhouse:nope", headers=WRITE,
                             params={"expected_revision": gone.json()["revision"]})
     assert unknown.status_code == 422
-    assert client.delete(f"{P}/jobs/sources/..%2F..", headers=WRITE).status_code in (400, 404)
+    assert client.delete(f"{P}/jobs/sources/..%2F..", headers=WRITE).status_code == 404
 
 
 def test_r1_import_previews_per_line_and_refuses_bad_lists(client, store):
@@ -302,3 +303,131 @@ def test_board_messages_read_as_sentences():
     status = BoardStatus(source_id="personio:x", family="personio", label="X", state=BoardState.FAILED,
                          message="the provider is unavailable (HTTP 503)")
     assert present.present_board(status)["message"] == "The provider is unavailable (HTTP 503)"
+
+
+# --- review fixes (WP7a) --------------------------------------------------------------------------
+
+def test_r6_a_cursor_from_another_run_or_malformed_is_refused(client, boards):
+    first, _ = _search(client, {"limit": 3})
+    cursor = client.get(first["results_url"]).json()["next_cursor"]
+    other, _ = _search(client, {"limit": 3, "query": "analytics"})
+    for bad in (cursor, "garbage"):
+        refused = client.get(other["results_url"], params={"cursor": bad})
+        assert refused.status_code == 400 and refused.json()["detail"]["code"] == "invalid_cursor"
+
+
+def test_r7_results_wait_for_the_run_and_refuse_while_it_runs(client, boards, monkeypatch):
+    gated = _GatedTransport(boards)
+    monkeypatch.setattr(routes_jobs, "SEARCH_RUNTIME", {
+        "transport": gated, "clock": FakeClock(), "policy": FetchPolicy(max_in_flight=1)})
+    monkeypatch.setattr(routes_jobs, "FINISH_WAIT_SECONDS", 0.05)
+    started = client.post(f"{P}/jobs/searches", json={}, headers=WRITE).json()
+    assert gated.reached.wait(5)
+    running = client.get(started["results_url"])
+    assert running.status_code == 409 and running.json()["detail"]["code"] == "search_running"
+    gated.gate.set()
+    parse_sse(client.get(started["events_url"]).text)
+    assert client.get(started["results_url"]).status_code == 200
+
+
+def test_r7_a_failed_run_has_no_results(client, boards, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("synthetic engine failure")
+
+    monkeypatch.setattr(routes_jobs.service, "run_prepared", boom)
+    data, events = _search(client)
+    assert events[-1]["event"] == "failed"
+    assert "synthetic" not in events[-1]["data"]["data"]["error"]
+    failed = client.get(data["results_url"])
+    assert failed.status_code == 409 and failed.json()["detail"]["code"] == "search_failed"
+
+
+def test_r7_a_cancel_after_the_last_board_leaves_the_run_complete(client, boards, monkeypatch):
+    real = routes_jobs.service.run_prepared
+
+    def finish_then_cancel(prepared, *, cancel, **kwargs):
+        result = real(prepared, cancel=threading.Event(), **kwargs)
+        cancel.set()  # the cancel lands after every board finished
+        return result
+
+    monkeypatch.setattr(routes_jobs.service, "run_prepared", finish_then_cancel)
+    data, events = _search(client)
+    assert events[-1]["event"] == "done" and events[-1]["data"]["data"]["state"] == "partial"
+    assert client.get(data["results_url"]).json()["cancelled"] is False
+
+
+def test_r7_the_search_registry_releases_old_snapshots():
+    clock = [0.0]
+    registry = api_runs.RunRegistry(per_profile=2, ttl_seconds=60, clock=lambda: clock[0])
+
+    def finish(profile):
+        run = registry.start(profile, lambda **_: {"ok": True, "payload": object()}, summarize=dict)
+        assert run.done.wait(5)
+        clock[0] += 1
+        return run
+
+    first, second, third = finish("a"), finish("a"), finish("a")
+    other = finish("b")
+    assert first.payload is None and registry.get("a", first.run_id) is None
+    assert second.payload is not None and third.payload is not None
+    assert registry.get("b", other.run_id) is other
+    clock[0] += 61
+    assert registry.get("a", third.run_id) is None and third.payload is None and len(registry) == 0
+    fresh = api_runs.new_search_registry()
+    assert fresh.per_profile == api_runs.SEARCH_RUNS_PER_PROFILE and fresh.ttl_seconds
+
+
+def test_r1_stale_or_missing_revisions_are_refused(client, boards):
+    current = client.get(f"{P}/jobs/sources").json()["revision"]
+    changed = client.patch(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE,
+                           json={"enabled": False, "expected_revision": current}).json()["revision"]
+    stale = [
+        client.patch(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE,
+                     json={"enabled": True, "expected_revision": current}),
+        client.delete(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE, params={"expected_revision": current}),
+        client.delete(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE),
+        client.post(f"{P}/jobs/sources/import", headers=WRITE,
+                    json={"text": "personio:new-test\n", "expected_revision": current}),
+    ]
+    for response in stale:
+        assert response.status_code == 409 and response.json()["detail"]["code"] == "stale_sources", response.text
+    assert client.get(f"{P}/jobs/sources").json()["revision"] == changed
+
+
+def test_r1_backups_are_capped(client, boards, store):
+    from jobsearch import storage
+
+    revision = client.get(f"{P}/jobs/sources").json()["revision"]
+    for n in range(storage.MAX_BACKUPS + 4):
+        revision = client.patch(f"{P}/jobs/sources/lever:nordwind-test", headers=WRITE,
+                                json={"enabled": n % 2 == 1, "expected_revision": revision}).json()["revision"]
+    backups = sorted((store / "profiles" / PROFILE).glob("job_sources.yaml.*.bak"))
+    assert len(backups) == storage.MAX_BACKUPS
+
+
+def test_r1_only_a_duplicate_is_reported_as_one(monkeypatch, store):
+    from services.profile_store import ProfileStore
+    from jobsearch import manage
+
+    def refuse(**kwargs):
+        SourceConfig.model_validate({"version": 1, "sources": [{"family": "lever", "token": "x", "bogus": 1}]})
+
+    monkeypatch.setattr(manage, "SourceConfig", refuse)
+    with pytest.raises(manage.SourceEditError) as caught:
+        manage.add_source(PROFILE, {"family": "lever", "identifier": "fresh-test"}, expected_revision=None,
+                          store=ProfileStore.at(store))
+    assert "already" not in str(caught.value) and "cannot be saved" in str(caught.value)
+
+
+def test_validation_errors_never_echo_their_input():
+    from pydantic import BaseModel
+    from api_v2.errors import to_http
+
+    class Model(BaseModel):
+        number: int
+
+    try:
+        Model(number="secret-looking-value")
+    except Exception as error:  # noqa: BLE001
+        http = to_http(error)
+    assert http.status_code == 400 and "secret-looking-value" not in str(http.detail)

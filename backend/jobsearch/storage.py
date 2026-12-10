@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from glob import escape as glob_escape
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -118,6 +119,20 @@ def _atomic_write(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
+#: Backups kept per document. The store syncs through OneDrive, so they must not grow without limit.
+MAX_BACKUPS = 10
+
+
+def _prune_backups(path: Path) -> None:
+    """Delete all but the newest :data:`MAX_BACKUPS` backups of ``path`` (names sort by time)."""
+    backups = sorted(path.parent.glob(f"{glob_escape(path.name)}.*.bak"), key=lambda item: item.name)
+    for old in backups[: max(0, len(backups) - MAX_BACKUPS)]:
+        try:
+            old.unlink()
+        except OSError:
+            pass  # A locked or vanished backup is left for the next save.
+
+
 def save_yaml(
     path: Path, data: dict, *, expected_revision: str | None
 ) -> tuple[str, Path | None]:
@@ -137,4 +152,5 @@ def save_yaml(
             backup = path.with_name(f"{path.name}.{timestamp}.{uuid4().hex[:8]}.bak")
             _atomic_write(backup, original)
         _atomic_write(path, intended)
+        _prune_backups(path)
         return new_revision, backup

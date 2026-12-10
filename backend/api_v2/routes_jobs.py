@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from jobsearch.contract import BoardState
 from jobsearch import manage, present, service
 from models.profile import JobSeniority
 from services import app_bridge as bridge
@@ -534,7 +535,9 @@ def _search_work(prepared):
 
         result = service.run_prepared(prepared, cancel=cancel_token.event, progress=progress, **SEARCH_RUNTIME)
         groups = [present.BOARD_STATES.get(s.state.value, ("", "failed", ""))[1] for s in result.boards]
-        if cancel_token.cancelled:
+        # A cancel that lands after the last board finished changes nothing: only a run in
+        # which a board was actually cut short counts as cancelled.
+        if any(s.state is BoardState.CANCELLED for s in result.boards):
             state = "cancelled"
         elif any(group in ("partial", "failed", "held") for group in groups):
             state = "partial"
