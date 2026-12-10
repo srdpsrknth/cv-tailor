@@ -211,7 +211,7 @@ _ARTIFACT_NAME_RESERVE = 40
 #: Assumed profile id length when the caller does not name the candidate.
 _PROFILE_ID_RESERVE = 24
 #: Never shorter than this, so very long profile ids still leave a readable slug.
-_MIN_JOB_ID_LENGTH = 32
+_MIN_JOB_ID_LENGTH = 28
 
 
 def max_job_id_length(profile_id: Optional[str] = None) -> int:
