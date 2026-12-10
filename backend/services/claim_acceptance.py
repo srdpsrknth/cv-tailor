@@ -98,18 +98,39 @@ class AcceptanceResult:
 # --------------------------------------------------------------------------- helpers
 
 
-def application_profile_id(content_path) -> Optional[str]:
-    """The profile id an application folder belongs to, when it sits in ``outputs/<id>/<job>``."""
+def application_profile_id(content_path, store=None) -> Optional[str]:
+    """The profile id an application belongs to: ``<id>`` in ``<store>/outputs/<id>/<job>``.
+
+    With a ``store`` (a :class:`~services.profile_store.ProfileStore`), the owner comes from
+    the store's own outputs folder, resolved on both sides, because that folder may be a
+    link to a differently named sync folder (F3). Otherwise, or for an application outside
+    that store, a folder literally named ``outputs`` is the only clue.
+    """
     parts = Path(content_path).resolve()
     parts = parts if parts.is_dir() else parts.parent
     folder = parts.parent if parts.name == "source" else parts
+    if store is not None:
+        outputs = (Path(store.root) / "outputs").resolve()
+        if folder.is_relative_to(outputs):
+            relative = folder.relative_to(outputs).parts
+            return relative[0] if len(relative) >= 2 else None
     if folder.parent.parent.name == "outputs":
         return folder.parent.name
     return None
 
 
-def _check_owner(content_path, expected_profile_id: Optional[str]) -> None:
-    owner = application_profile_id(content_path)
+def _store_of(profile_path, expected_profile_id: Optional[str]):
+    """The store a profile file belongs to, when it sits at ``<store>/profiles/<id>/profile.yaml``."""
+    from services.profile_store import ProfileStore
+
+    path = Path(profile_path)
+    if not expected_profile_id or path.parent.name != expected_profile_id or path.parent.parent.name != "profiles":
+        return None
+    return ProfileStore.at(path.parent.parent.parent)
+
+
+def _check_owner(content_path, profile_path, expected_profile_id: Optional[str]) -> None:
+    owner = application_profile_id(content_path, _store_of(profile_path, expected_profile_id))
     if expected_profile_id and owner and owner != expected_profile_id:
         raise ClaimError(
             f"This application belongs to profile {owner!r}, not {expected_profile_id!r}. "
@@ -219,7 +240,7 @@ def plan_acceptance(
     """What accepting ``numbers`` would change, without writing anything."""
     from services.profile_loader import load_profile
 
-    _check_owner(content_path, expected_profile_id)
+    _check_owner(content_path, profile_path, expected_profile_id)
     record = claims.load_suggestions(content_path)
     chosen = _select(record, numbers)
     profile_path = Path(profile_path)
@@ -425,7 +446,7 @@ def undo_accepted_suggestion(
     """
     from services.profile_loader import load_profile
 
-    _check_owner(content_path, expected_profile_id)
+    _check_owner(content_path, profile_path, expected_profile_id)
     record = claims.load_suggestions(content_path)
     (_, suggestion), = _select(record, [number])
     write = suggestion.get("write") if isinstance(suggestion.get("write"), dict) else {}

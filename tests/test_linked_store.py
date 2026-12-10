@@ -218,6 +218,43 @@ def test_portal_answers_round_trip(config):
     assert load_answer_sheet(config, **target) == saved
 
 
+# --- claims and their owner guard (F3) ----------------------------------------------------
+
+
+def add_suggestions(folder: Path) -> Path:
+    kept, _ = claims_service.validate_suggestions([
+        {"requirement": "Cohort definition", "proposed_text": CLAIM_TEXT, "rationale": "Plausible.",
+         "attach_to": {"type": "experience_project", "company": "Northwind Analytics GmbH",
+                       "project": "Attribution Rebuild"}},
+    ], load_profile("synthetic_analyst"))
+    claims_service.save_suggestions(folder / "source", kept, [])
+    return folder / "source" / "content.json"
+
+
+def test_claims_can_be_planned_for_the_owner(config):
+    add_suggestions(add_application(config))
+    plan = bridge.plan_claims(config, PROFILE, JOB, [1])
+    assert plan.dry_run and [change.description for change in plan.changes]
+
+
+@pytest.mark.parametrize("content_kind", ["store path", "resolved path"])
+def test_another_candidates_application_is_refused(config, content_kind):
+    """F3: the owner comes from the store's outputs folder, never from a folder's name."""
+    from services import claim_acceptance as acceptance
+
+    content = add_suggestions(add_application(config))
+    if content_kind == "resolved path":
+        content = content.resolve()
+    assert acceptance.application_profile_id(content, config.store) == PROFILE
+    before = config.store.profile_path(OTHER).read_bytes()
+    with pytest.raises(acceptance.ClaimError, match="belongs to profile 'analyst_a'"):
+        acceptance.accept_suggestions(
+            content, config.store.profile_path(OTHER), [1], expected_profile_id=OTHER, dry_run=True)
+    with pytest.raises(acceptance.ClaimError, match="belongs to profile 'analyst_a'"):
+        acceptance.accept_suggestions(content, config.store.profile_path(OTHER), [1], expected_profile_id=OTHER)
+    assert config.store.profile_path(OTHER).read_bytes() == before
+
+
 # --- guidance scripts (F2) ----------------------------------------------------------------
 
 
