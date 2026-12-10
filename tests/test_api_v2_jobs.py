@@ -293,3 +293,12 @@ def test_r15_saved_searches_save_run_and_delete(client, boards):
                             params={"expected_revision": saved["revision"]}).json()
     assert deleted["searches"] == []
     assert client.delete(f"{P}/jobs/saved-searches/Bad_Id", headers=WRITE).status_code == 400
+
+
+def test_board_messages_read_as_sentences():
+    from jobsearch import present
+    from jobsearch.contract import BoardState, BoardStatus
+
+    status = BoardStatus(source_id="personio:x", family="personio", label="X", state=BoardState.FAILED,
+                         message="the provider is unavailable (HTTP 503)")
+    assert present.present_board(status)["message"] == "The provider is unavailable (HTTP 503)"

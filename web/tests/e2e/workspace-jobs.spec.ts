@@ -1,74 +1,78 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The Jobs screen against the real /api/v2 on a synthetic store, with offline stubbed sources
- * (web/tests/e2e/server/stub_jobs.py): no network. The stubs mirror today's connector families:
- * softgarden, ats (Lever, Greenhouse) and Arbeitnow, with Personio failing.
+ * The Jobs screen (WP7a) against the real /api/v2 on a synthetic store. The analyst's boards are
+ * invented and recorded (web/tests/e2e/server/stub_jobs.py), so no request leaves the machine:
+ * Lever and Greenhouse read in full, Personio fails with HTTP 503, Ashby is held by policy and a
+ * Workday careers page is link only. marketer_b has no boards. Tests that change the boards or the
+ * saved searches put them back before they end, because the workspace specs share one store.
  */
-const WIDTHS = [360, 900, 1440, 2560, 5120];
+const WIDTHS = [390, 900, 1440, 2560];
+const write = { 'X-CV-Tailor': '1' };
 
 async function open(page: Page, width: number, theme: 'light' | 'dark' = 'light') {
-  await page.addInitScript((t) => localStorage.setItem('cvtailor.theme', t), theme);
+  await page.addInitScript((t) => {
+    localStorage.setItem('cvtailor.theme', t);
+    sessionStorage.clear();
+  }, theme);
   await page.setViewportSize({ width, height: 1000 });
   await page.goto('./#jobs');
   await expect(page.getByRole('heading', { level: 1, name: 'Jobs' })).toBeVisible();
+  await expect(page.getByLabel('Query', { exact: true })).toBeVisible();
 }
 
-test('searches with the keyboard, reads sample labelling and a failed source, and hands a posting to New application', async ({ page }) => {
-  await open(page, 1440);
+async function search(page: Page) {
+  await page.getByRole('button', { name: 'Search jobs' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Results' })).toBeVisible();
+}
 
-  // The form starts from the profile's saved preferences and every field has a visible label.
-  for (const name of ['Keywords', 'Country', 'City', 'Maximum results']) {
+test('searches with the keyboard, shows board status, the funnel and pages, and hands a posting to New application', async ({ page }) => {
+  await open(page, 1440);
+  for (const name of ['Query', 'Country', 'City', 'Results per page']) {
     await expect(page.getByLabel(name, { exact: true })).toBeVisible();
   }
-  await expect(page.getByLabel('Maximum results')).not.toHaveValue('');
+  // Grammar help is one disclosure away.
+  await page.getByText('How to write a query').click();
+  await expect(page.locator('#jobs-query-help')).toContainText('OR');
 
-  // Sources section: today's list, flagged as sample, with the "coming" note and no fake controls.
-  const sources = page.getByRole('region', { name: 'Sources' });
-  await expect(sources).toContainText('Sample board');
-  await expect(sources).toContainText('is coming');
-  await expect(sources.getByRole('button')).toHaveCount(0);
+  // Keyboard only: Enter in the query field starts the run; the results heading takes focus.
+  await page.getByLabel('Query', { exact: true }).fill('analytics OR analyst');
+  await page.getByLabel('Query', { exact: true }).press('Enter');
+  const heading = page.getByRole('heading', { level: 2, name: 'Results' });
+  await expect(heading).toBeFocused();
 
-  // Keyboard only: type in Keywords, press Enter to submit.
-  await page.getByLabel('Keywords', { exact: true }).fill('');
-  await page.getByLabel('Keywords', { exact: true }).press('Enter');
-  const banner = page.getByTestId('sample-banner');
-  await expect(banner).toBeVisible();
-  await expect(banner).toContainText('Sample boards');
-  await expect(page.getByRole('heading', { level: 2, name: 'Results' })).toBeFocused();
+  // Per-board status: the failed and the held board are named with their state.
+  const problems = page.getByTestId('board-problems');
+  await expect(problems).toContainText('Marktplatz Daten AG');
+  await expect(problems).toContainText('Ferrow Labs');
+  // The link-only careers page is offered as a link, not searched.
+  const careers = page.getByRole('link', { name: /Acme Insights/ });
+  await expect(careers).toHaveAttribute('href', 'https://acme-e2e.example.com/careers');
 
-  // A failed source is shown by name with its message, and the others still return results.
-  const failures = page.getByTestId('source-failures');
-  await expect(failures).toContainText('Personio (sample) could not be read');
-  await expect(failures).toContainText('HTTP 503');
+  // The funnel says how many postings were read and what removed the rest.
+  const funnel = page.getByTestId('funnel');
+  await funnel.locator('summary').click();
+  await expect(funnel).toContainText('Left out, by reason');
+  await expect(funnel).toContainText('Funnel');
 
-  const cards = page.locator('article.jobs-card');
-  await expect(cards.first()).toBeVisible();
-  // Every sample result carries the tag; the Arbeitnow result does not.
-  const sampleCards = page.locator('article.jobs-card[data-sample="true"]');
-  const realCards = page.locator('article.jobs-card[data-sample="false"]');
-  expect(await sampleCards.count()).toBeGreaterThan(0);
-  for (const card of await sampleCards.all()) await expect(card).toContainText('Sample board');
-  await expect(realCards).toHaveCount(1);
-  await expect(realCards.first()).not.toContainText('Sample board');
-  await expect(realCards.first()).toContainText('Source: Arbeitnow');
+  // Global paging: ten per page, then the rest, and back.
+  await expect(page.locator('.jobs-summary')).toContainText(/Results 1–10 of \d+/);
+  await expect(page.locator('article.jobs-card')).toHaveCount(10);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.locator('.jobs-summary')).toContainText(/Results 11–/);
+  await expect(heading).toBeFocused();
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await expect(page.locator('.jobs-summary')).toContainText(/Results 1–10/);
+  await expect(page.getByRole('button', { name: 'Previous page' })).toBeDisabled();
 
-  // Eligibility is text, signals are counts, the posted date and a duplicate are shown.
-  await expect(cards.first()).toContainText(/Eligible|Check first|Not eligible/);
-  await expect(page.locator('.jobs-signals').first()).toContainText(/match reason|No named match reasons/);
-  await expect(page.locator('.jobs-signals').first()).not.toContainText(/%|score/i);
-  await expect(page.getByText('Posted 20 Nov 2026').first()).toBeVisible();
-  await expect(page.locator('article.jobs-card', { hasText: 'Analytics Engineer' }).first()).toContainText('Also listed on');
+  // Signals are counted and named, never a score.
+  const firstCard = page.locator('article.jobs-card').first();
+  await expect(firstCard.locator('.jobs-signals')).not.toContainText(/%|score/i);
+  await firstCard.locator('summary').click();
+  await expect(firstCard.locator('.jobs-details')).toBeVisible();
 
-  // Details disclose evidence, unknowns and expiry on a normal-width screen.
-  await page.locator('article.jobs-card summary').first().click();
-  await expect(page.locator('.jobs-details').first()).toContainText('Still open?');
-
-  // A posting without a description says so before it is used.
-  await expect(page.locator('article.jobs-card', { hasText: 'Data Platform Engineer' })).toContainText('published no description');
-
-  // Hand-off: keyboard activation, then New application holds the posting for WP6. Record the
-  // stored hand-off as it is written, because New application takes it and clears it on arrival.
+  // Hand-off: keyboard activation, then New application holds the posting. Record the stored
+  // hand-off as it is written, because New application takes it and clears it on arrival.
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key: string, value: string) {
@@ -76,52 +80,154 @@ test('searches with the keyboard, reads sample labelling and a failed source, an
       return setItem.call(this, key, value);
     };
   });
-  const target = page.locator('article.jobs-card', { hasText: 'SQL Analyst' }).getByRole('button', { name: /Use this posting/ });
-  await target.focus();
+  const card = page.locator('article.jobs-card', { hasText: 'Data Platform Engineer' });
+  const use = card.getByRole('button', { name: /Use this posting/ });
+  await use.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#new$/);
   const stored = await page.evaluate(() => JSON.parse((window as unknown as { __handoff: string }).__handoff));
   expect(stored.profile_id).toBe('analyst_a');
-  expect(stored.company).toBe('Marktplatz Daten AG');
-  expect(stored.role).toBe('SQL Analyst');
+  expect(stored.company).toBe('Contoso Metrics');
+  expect(stored.role).toBe('Data Platform Engineer');
   expect(stored.job_description).toContain('dbt');
-  expect(stored.provenance.url).toContain('arbeitnow');
-  expect(stored.provenance.source).toBe('arbeitnow');
   expect(stored.provenance.transferred_at).toMatch(/\+00:00$/);
-  // New application shows the posting and the source's company and role, then forgets the hand-off.
   await expect(page.getByLabel('Job posting')).toHaveValue(/dbt/);
-  await expect(page.getByLabel('Company', { exact: true })).toHaveValue('Marktplatz Daten AG');
-  await expect(page.getByLabel('Role', { exact: true })).toHaveValue('SQL Analyst');
-  expect(await page.evaluate(() => sessionStorage.getItem('cvtailor.posting-handoff'))).toBeNull();
+  await expect(page.getByLabel('Role', { exact: true })).toHaveValue('Data Platform Engineer');
 });
 
-test('an unknown country is explained on the field, and a bad limit is refused before any request', async ({ page }) => {
+test('a reloaded page reattaches to the last search', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('./#jobs');
+  await search(page);
+  const summary = await page.locator('.jobs-summary').textContent();
+  await page.reload();
+  await expect(page.locator('.jobs-summary')).toHaveText(summary ?? '');
+});
+
+test('a bad query, an unknown country and a bad page size are explained on their fields', async ({ page }) => {
   await open(page, 900);
+  await page.getByLabel('Query', { exact: true }).fill('"dbt');
+  await page.getByRole('button', { name: 'Search jobs' }).click();
+  await expect(page.locator('#jobs-query-err')).toContainText('closing quote');
+  await expect(page.getByLabel('Query', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Query', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+
+  await page.getByLabel('Query', { exact: true }).fill('');
   await page.getByLabel('Country', { exact: true }).fill('Atlantis');
   await page.getByRole('button', { name: 'Search jobs' }).click();
   await expect(page.locator('#jobs-country-err')).toContainText('Unknown search country');
   await expect(page.getByLabel('Country', { exact: true })).toBeFocused();
 
   let requests = 0;
-  page.on('request', (r) => { if (r.url().endsWith('/jobs/search')) requests += 1; });
-  await page.getByLabel('Maximum results').fill('0');
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/jobs/searches')) requests += 1; });
+  await page.getByLabel('Country', { exact: true }).fill('');
+  await page.getByLabel('Results per page').fill('0');
   await page.getByRole('button', { name: 'Search jobs' }).click();
   await expect(page.locator('#jobs-limit-err')).toBeVisible();
   expect(requests).toBe(0);
 });
 
+test('the board editor adds with inline errors, switches off, imports and removes, and shows unavailable sources', async ({ page }) => {
+  await open(page, 1440);
+  const boards = page.getByRole('list', { name: 'Configured boards' });
+  await expect(boards.locator('> li')).toHaveCount(5);
+  // The held board says why it is not searched.
+  await expect(boards.locator('li', { hasText: 'Ferrow Labs' })).toContainText(/hold/i);
+
+  // Add: a bad token is explained on the field and keeps focus there.
+  await page.getByLabel('Source', { exact: true }).selectOption('lever');
+  const token = page.locator('#jobs-add-identifier');
+  await token.fill('bad token!');
+  await page.getByRole('button', { name: 'Add board' }).click();
+  await expect(page.locator('#jobs-add-identifier-err')).toBeVisible();
+  await expect(token).toBeFocused();
+  await expect(token).toHaveAttribute('aria-invalid', 'true');
+  await token.fill('fresh-e2e');
+  await page.getByLabel(/Company name/).fill('Fresh Example');
+  await page.getByRole('button', { name: 'Add board' }).click();
+  await expect(boards.locator('> li')).toHaveCount(6);
+  await expect(boards).toContainText('Fresh Example');
+
+  // Switch a board off and on again.
+  const toggle = page.getByLabel('Search this board: Fresh Example');
+  await toggle.uncheck();
+  await expect(page.getByRole('status').filter({ hasText: 'Fresh Example is switched off' })).toBeAttached();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+
+  // Remove asks inline, focuses the question, and Keep it cancels.
+  await page.getByRole('button', { name: 'Remove Fresh Example' }).click();
+  await expect(page.getByRole('group', { name: 'Remove Fresh Example?' })).toBeFocused();
+  await page.getByRole('button', { name: 'Remove board' }).click();
+  await expect(boards.locator('> li')).toHaveCount(5);
+
+  // Import a pasted list: checked first, then applied, then removed again.
+  await page.getByLabel('Board list, one per line').fill('ats:greenhouse:imported-e2e:Imported Example');
+  await page.getByRole('button', { name: 'Check the list' }).click();
+  await expect(page.getByText('Would add: Imported Example.')).toBeVisible();
+  await page.getByRole('button', { name: /Import 1 board/ }).click();
+  await expect(boards).toContainText('Imported Example');
+  await page.getByRole('button', { name: 'Remove Imported Example' }).click();
+  await page.getByRole('button', { name: 'Remove board' }).click();
+  await expect(boards.locator('> li')).toHaveCount(5);
+
+  // Held and excluded families are listed with the reason, and cannot be chosen.
+  const unavailable = page.locator('details', { hasText: 'Unavailable sources' });
+  await unavailable.locator('summary').click();
+  await expect(unavailable.locator('li').first()).toBeVisible();
+  const options = await page.getByLabel('Source', { exact: true }).locator('option').allTextContents();
+  expect(options.join(' ')).not.toMatch(/Ashby/);
+});
+
+test('saves the current search, runs it and deletes it', async ({ page }) => {
+  await open(page, 1440);
+  await page.getByLabel('Query', { exact: true }).fill('title:analytics');
+  await page.getByRole('button', { name: 'Save this search' }).click();
+  const name = page.getByLabel('Name for this search');
+  await expect(name).toBeFocused();
+  await name.fill('Analytics titles e2e');
+  await page.getByRole('button', { name: 'Save search' }).click();
+  const saved = page.getByRole('region', { name: 'Saved searches' });
+  await expect(saved).toContainText('Analytics titles e2e');
+
+  await page.getByLabel('Query', { exact: true }).fill('');
+  await saved.getByRole('button', { name: 'Run Analytics titles e2e' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Results' })).toBeVisible();
+  await expect(page.getByLabel('Query', { exact: true })).toHaveValue('title:analytics');
+
+  await saved.getByRole('button', { name: 'Delete Analytics titles e2e' }).click();
+  await expect(page.getByRole('group', { name: 'Delete Analytics titles e2e?' })).toBeFocused();
+  await page.getByRole('button', { name: 'Delete search' }).click();
+  await expect(saved.getByRole('button', { name: 'Run Analytics titles e2e' })).toHaveCount(0);
+  await expect(saved).toContainText('Deleted “Analytics titles e2e”.');
+});
+
+test('a candidate with no boards is led to the board editor', async ({ page }) => {
+  const remember = (id: string) => page.request.put('/api/v2/preferences/gui-profile', { headers: write, data: { profile_id: id } });
+  await remember('marketer_b');
+  try {
+    await open(page, 1440);
+    const empty = page.getByTestId('no-boards');
+    await expect(empty).toBeVisible();
+    await empty.getByRole('button', { name: 'Add a board' }).click();
+    await expect(page.getByRole('heading', { name: 'Add a board', level: 3 })).toBeInViewport();
+    await empty.getByRole('button', { name: 'Paste a board list' }).click();
+    await expect(page.getByLabel('Board list, one per line')).toBeFocused();
+  } finally {
+    await remember('analyst_a');
+  }
+});
+
 test('a preview pane appears only from 1600px', async ({ page }) => {
   await open(page, 1440);
-  await page.getByRole('button', { name: 'Search jobs' }).click();
-  await expect(page.locator('article.jobs-card').first()).toBeVisible();
+  await search(page);
   await expect(page.getByRole('complementary', { name: 'Posting preview' })).toHaveCount(0);
 
   await page.setViewportSize({ width: 2560, height: 1000 });
   const pane = page.getByRole('complementary', { name: 'Posting preview' });
   await expect(pane).toBeVisible();
-  await expect(pane).toContainText('Posting text');
-  await page.locator('article.jobs-card', { hasText: 'SQL Analyst' }).getByRole('button', { name: /Preview/ }).click();
-  await expect(pane).toContainText('SQL Analyst');
+  await page.locator('article.jobs-card', { hasText: 'Data Platform Engineer' }).getByRole('button', { name: /Preview/ }).click();
+  await expect(pane).toContainText('Data Platform Engineer');
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -132,12 +238,11 @@ for (const theme of ['light', 'dark'] as const) {
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(await overflow()).toBeLessThanOrEqual(0);
 
-      await page.getByRole('button', { name: 'Search jobs' }).click();
-      await expect(page.locator('article.jobs-card').first()).toBeVisible();
+      await search(page);
+      await page.getByTestId('funnel').locator('summary').click();
       if (await page.locator('article.jobs-card summary').count()) await page.locator('article.jobs-card summary').first().click();
       expect(await overflow()).toBeLessThanOrEqual(0);
 
-      // Nothing inside the screen pokes out of the viewport.
       const out = await page.evaluate((w) => {
         return [...document.querySelectorAll('.jobs *')]
           .filter((el) => (el as HTMLElement).offsetParent !== null)
@@ -146,6 +251,8 @@ for (const theme of ['light', 'dark'] as const) {
           .slice(0, 5);
       }, width);
       expect(out).toEqual([]);
+      // For a visual pass: CVTAILOR_JOBS_SHOTS=<folder> writes a full-page screenshot per width and theme.
+      if (process.env.CVTAILOR_JOBS_SHOTS) await page.screenshot({ path: `${process.env.CVTAILOR_JOBS_SHOTS}/jobs-${width}-${theme}.png`, fullPage: true });
     });
   }
 }

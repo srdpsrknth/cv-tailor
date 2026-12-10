@@ -209,8 +209,13 @@ def present_saved(saved) -> dict:
 
 def present_board(status) -> dict:
     label, group, tone = BOARD_STATES.get(status.state.value, (status.state.value, "failed", "bad"))
-    return {**status.as_dict(), "family_name": FAMILY_NAMES.get(status.family, status.family),
+    data = {**status.as_dict(), "family_name": FAMILY_NAMES.get(status.family, status.family),
             "state_label": label, "group": group, "tone": tone}
+    message = data.get("message")
+    if message:
+        # The engine's messages start in lower case ("the provider is unavailable"); shown as a sentence.
+        data["message"] = message[0].upper() + message[1:]
+    return data
 
 
 def present_request(request) -> dict:

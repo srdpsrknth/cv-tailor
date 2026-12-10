@@ -72,9 +72,6 @@ def main() -> None:
     import make_store
 
     make_store.main(str(store), rules=args.newapp, answers=args.answers)
-    import stub_jobs
-
-    stub_jobs.install()  # Job search reads invented, offline sources (WP11).
     os.environ["CVTAILOR_STORE"] = str(store)
     # The fixture applications carry fixed 2026 dates; keep them from ageing into the Desk's "Older" group.
     os.environ["CVTAILOR_DESK_OLD_AFTER_DAYS"] = "36500"
@@ -89,6 +86,9 @@ def main() -> None:
     import main as backend
     import stub_provider
 
+    import stub_jobs
+
+    stub_jobs.install(store)  # Job search reads invented, recorded boards; no network (WP7a, R25).
     stub_provider.install_answers_provider()  # drafting returns canned text; no key, no cost
     if args.newapp:
         os.environ["CVTAILOR_MAX_COST_USD"] = "2"

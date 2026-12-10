@@ -1,52 +1,75 @@
-"""Offline job sources for the Jobs screen's end-to-end tests (WP11).
+"""Offline job boards for the Jobs screen's end-to-end tests (WP7a, R25).
 
-``install()`` replaces ``build_default_sources`` so a search reads these invented postings and
-nothing else: no network, no real employer. It mirrors today's real set (three sample families and
-Arbeitnow) so the "sample board" labelling is exercised on the same names the real connectors use.
-One source (Personio) always fails, to show a per-source failure.
+``install(store)`` gives the synthetic analyst a ``job_sources.yaml`` and points the
+``/api/v2`` job search at a :class:`services.job_http.RecordingTransport`, so a search reads
+these invented postings and nothing else: no network, no real employer. A URL that is not
+recorded fails the board loudly instead of going online.
+
+The boards cover every state the screen shows: two that read in full (Lever, Greenhouse),
+one that fails (Personio answers HTTP 503), one held by policy (Ashby) and one link-only
+careers page (Workday). The second synthetic profile has no boards, for the empty state.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import sys
+from pathlib import Path
 
-from models.job import Job, JobField, JobSource, JobSourceError
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "tests"))
 
-LONG = " ".join(["Responsibilities include owning a tested dbt project on Snowflake and coaching analysts."] * 12)
+from jobsearch_support import (  # noqa: E402
+    greenhouse_entry,
+    greenhouse_posting,
+    lever_entry,
+    lever_posting,
+    personio_entry,
+    status,
+    transport_for,
+)
 
+PROFILE_ID = "analyst_a"
 
-def _job(source, source_id, title, company, description=LONG, location="Berlin, Germany", day=20):
-    return Job(
-        source=source, source_id=source_id, url=f"https://jobs.example.test/{source.replace(':', '-')}/{source_id}",
-        title=title, company=company, description=description, location_raw=location,
-        country=JobField.absent(), posted_at=datetime(2026, 11, day, tzinfo=timezone.utc),
-    )
+EN = ("We are looking for a colleague to join our analytics team. You will own a tested dbt project on "
+      "Snowflake, build SQL pipelines with the product team and coach analysts on the tools we use.")
 
-
-class _Stub(JobSource):
-    def __init__(self, name, jobs=(), error=None):
-        self.name = name
-        self._jobs = list(jobs)
-        self._error = error
-
-    def search(self, query):
-        if self._error:
-            raise JobSourceError(self.name, self._error)
-        return iter(self._jobs)
-
-
-def sources():
-    return [
-        _Stub("softgarden", [_job("softgarden", "7", "Analytics Engineer (m/w/d)", "Nordwind Analytics GmbH")]),
-        _Stub("personio", error="The board answered HTTP 503 (stubbed)."),
-        _Stub("ats", [
-            _job("ats:lever", "1", "Analytics Engineer", "Nordwind Analytics GmbH"),
-            _job("ats:greenhouse", "2", "Data Platform Engineer", "Contoso Metrics", description="", day=18),
-        ]),
-        _Stub("arbeitnow", [_job("arbeitnow", "5", "SQL Analyst", "Marktplatz Daten AG", day=22)]),
-    ]
+TITLES = [
+    "Analytics Engineer", "Senior Analytics Engineer", "Data Analyst", "BI Developer", "Analytics Engineer (dbt)",
+    "Data Engineer", "Product Analyst", "Analytics Lead", "Junior Data Analyst", "Reporting Analyst",
+    "Analytics Engineer, Platform", "Marketing Analyst",
+]
 
 
-def install() -> None:
-    from services import job_connectors
+def boards():
+    lever = lever_entry("nordwind-e2e", company="Nordwind Analytics GmbH")
+    greenhouse = greenhouse_entry("contoso-e2e", company="Contoso Metrics")
+    personio = personio_entry("marktplatz-e2e", company="Marktplatz Daten AG")
+    from jobsearch.config import parse_source_spec
 
-    job_connectors.build_default_sources = lambda *args, **kwargs: sources()
+    ashby = parse_source_spec("ashby", "held-e2e", company="Ferrow Labs")
+    workday = parse_source_spec("workday_link", "acme-e2e", company="Acme Insights",
+                                careers_url="https://acme-e2e.example.com/careers")
+    return lever, greenhouse, personio, ashby, workday
+
+
+def transport():
+    lever, greenhouse, personio, _, _ = boards()
+    return transport_for({
+        lever: [lever_posting(str(n), title, description=EN, created=1764500000000 - n * 86_400_000)
+                for n, title in enumerate(TITLES, start=1)]
+        + [lever_posting("99", "Office Manager", description=EN)],
+        greenhouse: {"jobs": [
+            greenhouse_posting(7, "Data Platform Engineer", content=EN),
+            greenhouse_posting(8, "Analytics Engineer", content=EN, location="Remote"),
+        ]},
+        personio: status(503, b"Service Unavailable"),
+    }, robots=True)
+
+
+def install(store) -> None:
+    from api_v2 import routes_jobs
+    from jobsearch.config import SourceConfig, save_sources
+    from jobsearch.fetch import FakeClock
+    from services.profile_store import ProfileStore
+
+    save_sources(PROFILE_ID, SourceConfig(sources=boards()), expected_revision=None, store=ProfileStore.at(Path(store)))
+    routes_jobs.SEARCH_RUNTIME.update({"transport": transport(), "clock": FakeClock()})
