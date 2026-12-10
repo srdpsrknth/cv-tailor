@@ -88,7 +88,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | done (f1def50) | `arundhathi/job-search-redesign` (via `--wp4`) | `f1def50` |
 | WP0b | Merge `refactor/architecture-v2`, remove the hardcoded credential (R26) | done (see log) | `arundhathi/job-search-redesign` | |
-| WP7a | UI on the new engine: API v2 jobs routes, Jobs screen, sources editor, progress and cancel | in review: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp7a` | `b22ce1a` |
+| WP7a | UI on the new engine: API v2 jobs routes, Jobs screen, sources editor, progress and cancel | in review: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp7a` | `0ea3eed` |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | Superseded by WP7a (2026-12-09 revision) | — | | |
