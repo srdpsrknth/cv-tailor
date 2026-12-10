@@ -293,11 +293,17 @@ class SyncConflict(BaseModel):
     device: Optional[str] = Field(default=None, description="The device the copy names, when the name carries one.")
     file_modified: Optional[str] = Field(default=None, description="When the file was last changed (UTC), or null if missing.")
     copy_modified: Optional[str] = Field(default=None, description="When the copy was last changed (UTC).")
+    newer: Optional[Literal["file", "copy"]] = Field(
+        default=None, description="Which version changed last, or null when the times are equal or unknown.")
 
 
 class SyncConflictChoice(BaseModel):
     file: str
     copy_file: str
+    file_modified: Optional[str] = Field(
+        description="The file_modified the user was shown; 409 sync_conflict_changed if the file changed since.")
+    copy_modified: Optional[str] = Field(
+        description="The copy_modified the user was shown; 409 sync_conflict_changed if the copy changed since.")
     keep: Literal["file", "copy"] = Field(
         description="file keeps the version under the file's own name; copy puts the copy under that name.")
 

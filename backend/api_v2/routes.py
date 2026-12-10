@@ -27,7 +27,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from config import Config
 from services.profile_store import validate_profile_id
-from services.sync_conflicts import is_sync_conflict
+from services.sync_conflicts import is_sync_conflict, sibling_names
 
 from . import runs as run_module
 from . import schemas as s
@@ -134,10 +134,12 @@ def _check_revision(revision: str, *, original: bool = False) -> str:
     return revision
 
 
-def _safe_name(name: str) -> str:
-    """Refuse traversal, hidden files and sync-conflict copies before any whitelist lookup."""
+def _safe_name(name: str, siblings=None) -> str:
+    """Refuse traversal, hidden files and sync-conflict copies before any whitelist lookup.
+
+    ``siblings`` are the names beside the file, for the OneDrive forms (``services.sync_conflicts``)."""
     if (not name or name != Path(name).name or name.startswith(".") or ".." in name
-            or "/" in name or "\\" in name or "\x00" in name or is_sync_conflict(name)):
+            or "/" in name or "\\" in name or "\x00" in name or is_sync_conflict(name, siblings, is_dir=False)):
         raise api_error(400, "invalid_artifact", "Invalid document name.")
     return name
 
@@ -522,8 +524,8 @@ def application_artifacts(app: Application = Depends(application)):
             responses={**_ERRORS, 200: {"content": {"application/octet-stream": {}}}})
 def application_artifact(name: str, app: Application = Depends(application), inline: bool = False):
     """One listed document. Names outside the listing, symlinks and sync-conflict copies are refused."""
-    _safe_name(name)
     folder = bridge.job_folder(app.config, app.profile_id, app.job_id)
+    _safe_name(name, sibling_names(folder))
     if name not in {row["name"] for row in _artifacts(folder)}:
         raise api_error(404, "unknown_artifact", "Document not found in this application.")
     with translate():

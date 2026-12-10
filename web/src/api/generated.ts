@@ -1024,11 +1024,17 @@ export interface SyncConflict {
   file_modified?: string | null;
   /** When the copy was last changed (UTC). */
   copy_modified?: string | null;
+  /** Which version changed last, or null when the times are equal or unknown. */
+  newer?: "file" | "copy" | null;
 }
 
 export interface SyncConflictChoice {
   file: string;
   copy_file: string;
+  /** The file_modified the user was shown; 409 sync_conflict_changed if the file changed since. */
+  file_modified: string | null;
+  /** The copy_modified the user was shown; 409 sync_conflict_changed if the copy changed since. */
+  copy_modified: string | null;
   /** file keeps the version under the file's own name; copy puts the copy under that name. */
   keep: "file" | "copy";
 }

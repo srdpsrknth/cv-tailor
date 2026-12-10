@@ -407,19 +407,18 @@ def list_artifacts(folder: Optional[Path]) -> List[dict]:
 
 
 def _recent_folders(config, profile_id):
-    from services.sync_conflicts import is_sync_conflict, sibling_names
+    from services.sync_conflicts import is_conflict_folder
 
     resolved = validate_profile_id(profile_id)
     outputs = config.store.outputs_dir(resolved)
     if not outputs.is_dir():
         return []
-    names = sibling_names(outputs)
     return sorted(
         (
             entry
             for entry in outputs.iterdir()
             if entry.is_dir() and entry.resolve().parent == outputs.resolve()
-            and not is_sync_conflict(entry.name, names)
+            and not is_conflict_folder(entry.name)
         ),
         key=lambda entry: entry.stat().st_mtime,
         reverse=True,
@@ -1274,12 +1273,14 @@ def application_conflicts(config, profile_id, job_id):
     return found(application_folder(config, profile_id, job_id))
 
 
-def resolve_application_conflict(config, profile_id, job_id, file, copy_file, keep):
-    """Keep one version of a conflicted application file; the other goes to ``conflicts/``."""
+def resolve_application_conflict(config, profile_id, job_id, file, copy_file, keep, seen=None):
+    """Keep one version of a conflicted application file; the other goes to ``conflicts/``.
+
+    ``seen``: the ``file_modified`` and ``copy_modified`` the user was shown."""
     from services.application_review import application_folder
     from services.sync_conflict_report import resolve_application_conflict as resolve
 
-    return resolve(application_folder(config, profile_id, job_id), file, copy_file, keep)
+    return resolve(application_folder(config, profile_id, job_id), file, copy_file, keep, seen=seen)
 
 
 def profile_conflicts(config, profile_id):
@@ -1289,8 +1290,8 @@ def profile_conflicts(config, profile_id):
     return found(config.store.profile_dir(validate_profile_id(profile_id)))
 
 
-def resolve_profile_conflict(config, profile_id, file, copy_file, keep):
+def resolve_profile_conflict(config, profile_id, file, copy_file, keep, seen=None):
     """Keep one version of a conflicted profile file; the other goes to ``conflicts/``."""
     from services.sync_conflict_report import resolve_profile_conflict as resolve
 
-    return resolve(config.store.profile_dir(validate_profile_id(profile_id)), file, copy_file, keep)
+    return resolve(config.store.profile_dir(validate_profile_id(profile_id)), file, copy_file, keep, seen=seen)

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from services.sync_conflict_report import application_conflicts
-from services.sync_conflicts import is_sync_conflict, sibling_names
+from services.sync_conflicts import is_conflict_folder, is_sync_conflict, list_files
 
 CURRENT = "current"
 STALE = "stale"
@@ -46,14 +46,19 @@ def _scope(path: Path, manifest: dict) -> str:
     return "cover_letter" if "cover_letter" in path.stem.lower() else "cv"
 
 
-def page_counts(folder: Path, manifest: dict) -> Dict[str, Optional[int]]:
-    """Pages of the saved CV and cover-letter PDFs (the highest, if several), else ``None``."""
+def page_counts(folder: Path, manifest: dict, listing: Optional[dict] = None) -> Dict[str, Optional[int]]:
+    """Pages of the saved CV and cover-letter PDFs (the highest, if several), else ``None``.
+
+    ``listing`` reuses :func:`services.sync_conflicts.list_files` output. Sync conflict copies are skipped."""
     from pypdf import PdfReader
 
     counts: Dict[str, Optional[int]] = {"cv": None, "cover_letter": None}
-    names = sibling_names(folder)
-    for path in sorted(folder.glob("*.pdf")):
-        if path.is_symlink() or not path.is_file() or is_sync_conflict(path.name, names):
+    listing = list_files(folder) if listing is None else listing
+    names = set(listing or {})
+    for name in sorted(names):
+        path = folder / name
+        if (not name.lower().endswith(".pdf") or not listing[name]
+                or is_sync_conflict(name, names, is_dir=False)):
             continue
         scope = _scope(path, manifest)
         try:
@@ -93,17 +98,17 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
         return []
     checks = {check.job_id: check for check in check_applications(profile, outputs)}
     current_profile = json.loads(profile.model_dump_json())
-    names = sibling_names(outputs)
     folders = sorted(
         (f for f in outputs.iterdir() if f.is_dir() and not f.is_symlink() and f.resolve().parent == outputs.resolve()
-         and not is_sync_conflict(f.name, names)),
+         and not is_conflict_folder(f.name)),
         key=lambda f: f.stat().st_mtime, reverse=True,
     )
     rows = []
     for folder in folders:
         manifest, content, _ = _review_metadata(folder)
         snapshot = _read_json(folder / "source" / "profile_snapshot.json")
-        counts = page_counts(folder, manifest)
+        listing = list_files(folder) or {}  # one listing for pages, freshness and conflicts
+        counts = page_counts(folder, manifest, listing)
         check = checks.get(folder.name)
         problems: List[str] = []
         stale: List[str] = []
@@ -116,7 +121,7 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
         if check is not None:
             provenance = manifest.get("artifact_provenance")
             freshness = artifact_freshness(
-                config.project_root, content, _document_files(folder),
+                config.project_root, content, _document_files(folder, listing),
                 provenance if isinstance(provenance, dict) else {}, profile_snapshot=snapshot or None,
             )
             for name, row in freshness.items():
@@ -143,7 +148,7 @@ def application_health(config, profile_id: str, profile) -> List[dict]:
             "cv_pages": counts["cv"], "cv_page_limit": PAGE_LIMITS["cv"],
             "letter_pages": counts["cover_letter"], "letter_page_limit": PAGE_LIMITS["cover_letter"],
             "cost_usd": _cost(manifest),
-            "conflicts": application_conflicts(folder),
+            "conflicts": application_conflicts(folder, listing=listing),
         })
     return rows
 

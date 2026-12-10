@@ -60,11 +60,10 @@ def find_saved_contents(outputs_dir: Path) -> List[Path]:
     """Every ``*/source/content.json`` under one candidate's outputs, ordered by job id."""
     if not Path(outputs_dir).is_dir():
         return []
-    from services.sync_conflicts import is_sync_conflict, sibling_names
+    from services.sync_conflicts import is_conflict_folder
 
-    names = sibling_names(Path(outputs_dir))
     return sorted((path for path in Path(outputs_dir).glob("*/source/content.json")
-                   if not is_sync_conflict(path.parent.parent.name, names)),
+                   if not is_conflict_folder(path.parent.parent.name)),
                   key=lambda p: p.parent.parent.name)
 
 

@@ -24,6 +24,7 @@ from .routes_library import router as library_router  # noqa: E402
 from .routes_profile import router as profile_router  # noqa: E402
 from .routes_jobs import router as jobs_router  # noqa: E402
 from .routes_conflicts import router as conflicts_router  # noqa: E402
+from .activity import TrackWrites  # noqa: E402
 
 __all__ = ["PREFIX", "install_api_v2", "router"]
 
@@ -38,3 +39,18 @@ def install_api_v2(app: FastAPI) -> None:
     app.include_router(profile_router)  # WP10: sections, settings, key check, setup checks
     app.include_router(jobs_router)
     app.include_router(conflicts_router)  # S2: sync conflict copies
+    app.add_middleware(TrackWrites)  # S2: a conflict is not settled while a write is in progress
+    app.router.on_startup.append(_register_device)
+
+
+def _register_device() -> None:
+    """Record this computer in the store's device list, so OneDrive copies naming it are recognised (S2)."""
+    import logging
+
+    try:
+        from config import Config
+        from services.sync_conflicts import register_device
+
+        register_device(Config.from_env().store.root)
+    except Exception:  # noqa: BLE001 -- never stop the server over this; matching still knows this computer
+        logging.getLogger(__name__).warning("Could not register this device in the store.", exc_info=True)

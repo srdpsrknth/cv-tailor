@@ -20,7 +20,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from collections import Counter
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from services.sync_conflicts import conflicts_of
 
@@ -79,13 +79,16 @@ def record_paid_call(
     return record
 
 
-def _read_log(path: Path) -> List[dict]:
+def _read_log(path: Path) -> Optional[List[dict]]:
+    """The log's records; ``None`` when it exists but is too large or not a plain file to read."""
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOG_BYTES:
+        if not path.exists() and not path.is_symlink():
             return []
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOG_BYTES:
+            return None
         text = path.read_text(encoding="utf-8")
     except OSError:
-        return []
+        return None
     records = []
     for line in text.splitlines():
         try:
@@ -97,28 +100,40 @@ def _read_log(path: Path) -> List[dict]:
     return records
 
 
-def read_paid_calls(source_folder: Path) -> List[dict]:
-    """Every readable record, oldest first. Unreadable lines are skipped, never repaired.
+def read_paid_calls_checked(source_folder: Path) -> Tuple[List[dict], List[str]]:
+    """``(records, unread)``: every readable record, oldest first, and the names of logs that could not be read.
 
-    A sync tool may have left conflict copies of the log beside it (``paid_calls-DESKTOP-AB12CD.jsonl``,
-    ``paid_calls.sync-conflict-....jsonl``): each device appended its own calls to its own copy. All
-    copies are read so no spend is lost. The copies share the records written before they parted,
-    so a record is counted as many times as the copy holding it most often holds it, never once per copy.
+    A sync tool may have left conflict copies of the log beside it (``paid_calls-DESKTOP-AB12CD3.jsonl``,
+    ``paid_calls.sync-conflict-....jsonl``, ``paid_calls-DESKTOP-AB12CD3-1.jsonl``): each device appended its
+    own calls to its own copy. All copies are read so no spend is lost. The copies share the records written
+    before they parted, so a record is counted as many times as the copy holding it most often holds it,
+    never once per copy. A log too large or unsafe to read is named in ``unread`` so the caller can say so.
     """
     folder = Path(source_folder)
     logs = [folder / LOG_NAME] + [folder / c.copy for c in conflicts_of(folder, LOG_NAME)]
     counts: Dict[str, int] = {}
     first: Dict[str, dict] = {}
+    unread: List[str] = []
     for path in logs:
+        rows = _read_log(path)
+        if rows is None:
+            unread.append(path.name)
+            continue
         seen: Counter = Counter()
-        for row in _read_log(path):
+        for row in rows:
             key = json.dumps(row, sort_keys=True, separators=(",", ":"))
             seen[key] += 1
             first.setdefault(key, row)
         for key, number in seen.items():
             counts[key] = max(counts.get(key, 0), number)
     records = [row for key, row in first.items() for _ in range(counts[key])]
-    return sorted(records, key=lambda row: str(row.get("at") or ""))
+    return sorted(records, key=lambda row: str(row.get("at") or "")), unread
+
+
+def read_paid_calls(source_folder: Path) -> List[dict]:
+    """Every readable record, oldest first, conflict copies merged (:func:`read_paid_calls_checked`).
+    Unreadable lines are skipped, never repaired."""
+    return read_paid_calls_checked(source_folder)[0]
 
 
 def safe_record(source_folder: Path, **record) -> None:

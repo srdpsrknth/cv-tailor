@@ -22,8 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Tuple
 
-from services.paid_call_log import read_paid_calls
-from services.sync_conflicts import is_sync_conflict
+from services.paid_call_log import read_paid_calls_checked
+from services.sync_conflicts import is_conflict_folder
 
 SCOPE_NOTE = (
     "Counts every paid call recorded in this candidate's applications: generation and "
@@ -32,6 +32,12 @@ SCOPE_NOTE = (
     "own charges; estimated costs were priced from token counts. Drafts made before "
     "29 November 2026 were not recorded."
 )
+
+
+def _unread_note(count: int) -> str:
+    logs = "1 paid-call record was" if count == 1 else f"{count} paid-call records were"
+    return (f" {logs} too large or unsafe to read (a damaged file or a sync conflict copy), "
+            "so the spend in it is not counted.")
 
 
 def _number(value) -> Optional[float]:
@@ -106,13 +112,13 @@ def spend_summary(outputs_dir: Path, *, job_id: Optional[str] = None, now: Optio
     totals = {"generation": 0.0, "drafts": 0.0, "reported": 0.0, "estimated": 0.0}
     counted = 0
     drafts_counted = 0
+    unread = 0
     run_cost: Optional[float] = None
     root = outputs_dir.resolve() if outputs_dir.is_dir() else None
     folders = sorted(root.iterdir()) if root else []
-    names = {folder.name for folder in folders}
     for folder in folders:
         if (not folder.is_dir() or folder.is_symlink() or folder.resolve().parent != root
-                or is_sync_conflict(folder.name, names)):
+                or is_conflict_folder(folder.name)):
             continue
         manifest = _read_manifest(folder)
         cost = manifest_cost(manifest)
@@ -126,7 +132,9 @@ def spend_summary(outputs_dir: Path, *, job_id: Optional[str] = None, now: Optio
             totals["estimated"] += estimated
             counted += 1
         modified = datetime.fromtimestamp(folder.stat().st_mtime, timezone.utc)
-        for call in read_paid_calls(folder / "source"):
+        calls, missed = read_paid_calls_checked(folder / "source")
+        unread += len(missed)
+        for call in calls:
             when = _moment(call.get("at"), modified)
             value = _number(call.get("cost_usd"))
             if (when.year, when.month) != month or value is None:
@@ -154,5 +162,5 @@ def spend_summary(outputs_dir: Path, *, job_id: Optional[str] = None, now: Optio
         "drafts_counted": drafts_counted,
         "run_job_id": job_id if run_cost is not None else None,
         "run_cost_usd": None if run_cost is None else round(run_cost, 6),
-        "scope_note": SCOPE_NOTE,
+        "scope_note": SCOPE_NOTE + (_unread_note(unread) if unread else ""),
     }
