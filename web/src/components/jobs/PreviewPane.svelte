@@ -1,17 +1,16 @@
 <script lang="ts">
-  import type { JobResult } from '../../api/generated';
-  import { postedLabel } from '../../lib/jobs';
+  import type { JobResultView } from '../../api/generated';
+  import { metaLine, postedLabel } from '../../lib/jobs';
   import MatchDetails from './MatchDetails.svelte';
 
-  let { result }: { result: JobResult | null } = $props();
+  let { result }: { result: JobResultView | null } = $props();
 </script>
 
 <aside class="jobs-preview" aria-label="Posting preview">
   {#if result}
     <h2>{result.job.title}</h2>
-    <p class="jobs-meta">{[result.job.company, result.job.location_raw].filter(Boolean).join(' · ')}</p>
+    <p class="jobs-meta">{metaLine(result.job)}</p>
     <p class="jobs-tags">
-      {#if result.is_sample}<span class="tag sample">Sample board</span>{/if}
       <span class="muted">Source: {result.source_label}</span>
       <span class="muted">{postedLabel(result.job.posted_at)}</span>
     </p>

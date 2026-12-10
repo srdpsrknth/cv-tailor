@@ -15,14 +15,18 @@ import type { RunSubscription } from '../api/edit';
 
 export type WatchState = 'live' | 'reconnecting' | 'unreachable' | 'lost' | 'finished';
 
-export interface RunWatchApi {
+/** Anything shaped like a run event: a generation run's, or a job search's (WP7a). */
+export interface WatchedEvent { type: string; seq: number }
+export interface WatchedStatus { state: string; events?: WatchedEvent[] }
+
+export interface RunWatchApi<E extends WatchedEvent = RunEvent, S extends WatchedStatus = RunStatus> {
   subscribeRun(
     profileId: string,
     runId: string,
-    onEvent: (event: RunEvent) => void,
+    onEvent: (event: E) => void,
     options?: { after?: number; onError?: (error: Event) => void },
   ): RunSubscription;
-  runStatus(profileId: string, runId: string): Promise<RunStatus>;
+  runStatus(profileId: string, runId: string): Promise<S>;
 }
 
 export interface RunWatch {
@@ -34,11 +38,11 @@ export interface RunWatch {
 
 const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 
-export function watchRun(
-  api: RunWatchApi,
+export function watchRun<E extends WatchedEvent = RunEvent, S extends WatchedStatus = RunStatus>(
+  api: RunWatchApi<E, S>,
   profileId: string,
   runId: string,
-  handlers: { onEvent: (event: RunEvent) => void; onState: (state: WatchState) => void },
+  handlers: { onEvent: (event: E) => void; onState: (state: WatchState) => void },
   options: { maxTries?: number; delays?: number[]; setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (t: unknown) => void } = {},
 ): RunWatch {
   const delays = options.delays ?? [1000, 2000, 4000, 8000, 15000];
@@ -52,7 +56,7 @@ export function watchRun(
   let subscription: RunSubscription | null = null;
   let timer: unknown = null;
 
-  const deliver = (event: RunEvent): void => {
+  const deliver = (event: E): void => {
     if (closed || ended || event.seq <= lastSeq) return;
     lastSeq = event.seq;
     if (tries) { tries = 0; handlers.onState('live'); }
@@ -86,7 +90,7 @@ export function watchRun(
   /** Read the run's status, replay what was missed, and follow it again if it still runs. */
   async function reach(): Promise<void> {
     if (closed || ended) return;
-    let status: RunStatus;
+    let status: S;
     try {
       status = await api.runStatus(profileId, runId);
     } catch (error) {
@@ -96,7 +100,7 @@ export function watchRun(
       return;
     }
     if (closed || ended) return;
-    for (const event of status.events ?? []) deliver(event);
+    for (const event of (status.events ?? []) as E[]) deliver(event);
     if (ended) return;
     if (status.state === 'finished') {
       // Finished, but its terminal event was not in the buffer: the outcome still settles it.

@@ -1,65 +1,279 @@
-import type { JobResult, JobsSearchRequest, JobsSearchResponse } from './generated';
+import type {
+  BoardStatusView, ConfiguredSource, JobResultView, JobSearchDefaults, JobSearchPage, JobSearchStart, JobSourcesView,
+  SavedSearchView, SearchEvent, SearchRunStatus, SearchValues, SourceFamily,
+} from './generated';
 import { ApiError } from './http';
 import type { JobsApi } from './types';
 
-const SAMPLE_NOTICE =
-  'These results come from a small built-in list of sample employer boards, not from a search of the whole job market. Choosing your own sources is planned.';
+/*
+ * Fixture job search for `?api=mock` and design work (WP7a). No network. Every board here is a
+ * labelled SAMPLE board and every posting is invented: sample boards exist only in mock mode and
+ * never reach a real search (D12, R1). The labels stand in for the server's (`jobsearch.present`).
+ */
 
-function result(n: number, over: Partial<JobResult> & { title: string; company: string; source: string; sample: boolean }): JobResult {
-  const { title, company, source, sample, ...rest } = over;
+const FAMILIES: SourceFamily[] = [
+  { family: 'lever', name: 'Lever', status: 'active', status_label: 'Available', addable: true, reason: null, identifier: { field: 'token', label: 'Board token', hint: 'The name after jobs.lever.co/' }, regions: [{ value: 'global', label: 'Global (api.lever.co)' }, { value: 'eu', label: 'EU (api.eu.lever.co)' }], needs_company: false, needs_careers_url: false },
+  { family: 'personio', name: 'Personio', status: 'active', status_label: 'Available', addable: true, reason: null, identifier: { field: 'tenant', label: 'Tenant', hint: 'The name before .jobs.personio.de' }, regions: [{ value: 'de', label: 'jobs.personio.de' }, { value: 'com', label: 'jobs.personio.com' }], needs_company: false, needs_careers_url: false },
+  { family: 'greenhouse', name: 'Greenhouse', status: 'active', status_label: 'Available', addable: true, reason: null, identifier: { field: 'token', label: 'Board token', hint: 'The name after boards.greenhouse.io/' }, regions: [], needs_company: false, needs_careers_url: false },
+  { family: 'arbeitnow', name: 'Arbeitnow', status: 'active', status_label: 'Available', addable: true, reason: null, identifier: null, regions: [], needs_company: false, needs_careers_url: false },
+  { family: 'workday_link', name: 'Workday careers link', status: 'link_only', status_label: 'Link card only', addable: true, reason: 'Shown as a link to the careers page; never fetched.', identifier: { field: 'slug', label: 'Short name', hint: 'Your own short name for this employer, such as acme' }, regions: [], needs_company: true, needs_careers_url: true },
+  { family: 'ashby', name: 'Ashby', status: 'hold', status_label: 'On hold', addable: false, reason: 'Ashby is on hold until its API robots policy can be verified (ADR 0033 §1).', identifier: { field: 'token', label: 'Board token', hint: '' }, regions: [], needs_company: false, needs_careers_url: false },
+  { family: 'smartrecruiters', name: 'SmartRecruiters', status: 'excluded', status_label: 'Excluded', addable: false, reason: 'Excluded by the source policy: wildcard disallows the API origin.', identifier: null, regions: [], needs_company: false, needs_careers_url: false },
+];
+
+const STATES: Record<string, [string, string, string]> = {
+  ok: ['Read in full', 'ok', 'ok'], cached: ['Cached copy', 'cached', 'ok'], partial: ['Partly read', 'partial', 'warn'],
+  failed: ['Failed', 'failed', 'bad'], policy_blocked: ['Held by policy', 'held', 'warn'], cancelled: ['Cancelled', 'partial', 'warn'],
+  link_only: ['Link only', 'link', 'neutral'],
+};
+
+const EXCLUSIONS: [string, string][] = [
+  ['query_mismatch', 'Did not match the query'], ['country_mismatch', 'In another country'],
+  ['location_unknown', 'Location unknown or uncertain'], ['city_mismatch', 'In another city'], ['not_remote', 'Not remote'],
+  ['not_english', 'Posting not in English'], ['seniority_mismatch', 'Another seniority level'],
+  ['eligibility_check_hidden', 'Marked check, hidden'], ['ineligible_hidden', 'Not eligible, hidden'],
+];
+
+function source(family: string, identifier: string | null, label: string, enabled = true): ConfiguredSource {
+  const f = FAMILIES.find((x) => x.family === family)!;
   return {
-    job: { title, company, url: `https://example.test/${source}/${n}`, location_raw: 'Berlin, Germany', remote: 'hybrid', posted_at: '2026-11-20T00:00:00+00:00', description: `Synthetic posting ${n}.` },
-    key: `k${n}`,
-    source,
-    source_label: sample ? `${source} (sample)` : source,
-    is_sample: sample,
-    match_count: 2,
-    eligibility: 'eligible',
-    evidence: [{ reason: 'title_keyword', detail: 'Title mentions "analytics"', terms: ['analytics'] }],
-    blockers: [],
-    unknowns: [],
-    unmatched_keywords: [],
-    explanation: [],
-    has_description: true,
-    duplicates: [],
-    expiry: { status: 'new', reason: 'Seen for the first time', is_live: true },
-    handoff: { job_description: `Synthetic posting ${n}.`, company, role: title, work_country: 'DE', provenance: { url: `https://example.test/${source}/${n}`, source, posted_at: '2026-11-20T00:00:00+00:00', transferred_at: null } },
-    ...rest,
+    source_id: identifier ? `${family}:${identifier}` : family, family, family_name: f.name, label, identifier,
+    company: null, country_hint: null, enabled, status: f.status, status_label: f.status_label,
+    available: f.status === 'active' || f.status === 'link_only', reason: f.reason ?? null,
   };
 }
 
-/** Fixture job search for `?api=mock` and design work. No network, synthetic postings only. */
-export function createJobsMock(wait: () => Promise<void>): JobsApi {
+function posting(n: number, title: string, company: string, board: ConfiguredSource, over: Partial<JobResultView> = {}): JobResultView {
+  const url = `https://example.test/${board.family}/${n}`;
+  const description = `Synthetic posting ${n}. ${company} is hiring for its analytics team: dbt models, SQL pipelines and dashboards.`;
   return {
-    async getJobDefaults() {
+    key: `k${n}`, rank: n,
+    job: { title, company, url, location_raw: 'Berlin, Germany', country: 'DE', remote: 'hybrid', posted_at: '2026-11-20T00:00:00+00:00', description, description_kind: 'full', attribution: null },
+    source: board.source_id, source_label: board.label, family_name: board.family_name, score: 2,
+    signals: [{ name: 'query_in_title', label: 'Query in the title', detail: 'analytics' }, { name: 'skills', label: 'Your skills', detail: 'SQL, dbt' }],
+    eligibility: 'eligible', eligibility_label: 'Eligible', eligibility_tone: 'ok', eligibility_meaning: 'Nothing found in the posting rules you out.',
+    findings: [], posting_language: 'en', posting_language_label: 'English', language_requirements: [], seniority: [],
+    location_confidence: 'verified', location_label: 'Country stated by the source', has_description: true, duplicates: [],
+    handoff: { job_description: description, company, role: title, work_country: 'DE', provenance: { url, source: board.source_id, posted_at: '2026-11-20T00:00:00+00:00', transferred_at: null } },
+    ...over,
+  };
+}
+
+/** Fixture job search for `?api=mock` and design work. No network, synthetic sample boards only. */
+export function createJobsMock(wait: () => Promise<void>): JobsApi {
+  let sources: ConfiguredSource[] = [
+    source('lever', 'sample-nordwind', 'Sample: Nordwind Analytics'),
+    source('personio', 'sample-team', 'Sample: Personio team'),
+    source('arbeitnow', null, 'Sample: Arbeitnow feed'),
+    source('ashby', 'sample-held', 'Sample: Ashby board'),
+  ];
+  let sourceRevision: string | null = 'mock-1';
+  let saved: SavedSearchView[] = [];
+  let savedRevision: string | null = null;
+  const runs = new Map<string, { values: SearchValues; events: SearchEvent[]; cancelled: boolean; finished: boolean }>();
+  let counter = 0;
+
+  const view = (): JobSourcesView => ({ revision: sourceRevision, sources: sources.map((s) => ({ ...s })), enabled_count: sources.filter((s) => s.enabled).length, families: FAMILIES });
+  const bump = () => { sourceRevision = `mock-${++counter}`; };
+  const check = (revision: string | null) => {
+    if (revision !== sourceRevision) throw new ApiError(409, 'stale_sources', 'The profile document changed. Reload it and review the edit.');
+  };
+
+  const values = (body: JobSearchStart = {}): SearchValues => ({
+    query: body.query ?? 'analytics', title_only: body.title_only ?? false, country: body.country ?? 'DE', city: body.city ?? '',
+    remote_only: body.remote_only ?? false, english_only: body.english_only ?? false,
+    include_uncertain_locations: body.include_uncertain_locations ?? true, include_uncertain_eligibility: body.include_uncertain_eligibility ?? true,
+    show_ineligible: body.show_ineligible ?? false, seniority: body.seniority ?? [], limit: body.limit ?? 10,
+    source_ids: body.source_ids ?? null, saved_search_id: body.saved_search_id ?? null,
+  });
+
+  function boardStatus(s: ConfiguredSource, cancelled: boolean): BoardStatusView {
+    const state = cancelled ? 'cancelled' : s.status === 'hold' ? 'policy_blocked' : s.family === 'personio' ? 'failed' : 'ok';
+    const [state_label, group, tone] = STATES[state];
+    return {
+      source_id: s.source_id, family: s.family, family_name: s.family_name, label: s.label, state, state_label, group, tone,
+      jobs: state === 'ok' ? 7 : 0, raw_records: state === 'ok' ? 7 : 0, requests: state === 'policy_blocked' ? 0 : 1,
+      message: state === 'failed' ? 'The board answered HTTP 503 (sample).' : state === 'policy_blocked' ? s.reason : null,
+      retry_at: null, complete: state === 'ok', notes: [],
+    };
+  }
+
+  function page(runId: string, cursor?: string | null): JobSearchPage {
+    const run = runs.get(runId)!;
+    const enabled = sources.filter((s) => s.enabled);
+    const boards = enabled.map((s) => boardStatus(s, run.cancelled));
+    const readable = enabled.filter((s) => boardStatus(s, run.cancelled).state === 'ok');
+    const titles = ['Analytics Engineer', 'SQL Analyst', 'Marketing Data Analyst', 'BI Developer', 'Data Analyst (Werkstudent)', 'Analytics Lead', 'Product Analyst'];
+    const all = readable.length ? Array.from({ length: 14 }, (_, i) => {
+      const board = readable[i % readable.length];
+      const over: Partial<JobResultView> = i === 1
+        ? { eligibility: 'uncertain', eligibility_label: 'Check first', eligibility_tone: 'warn', eligibility_meaning: 'Something open decides whether you can apply.', findings: [{ code: 'language_level_unknown', eligibility: 'uncertain', detail: 'The posting asks for German; your level is not confirmed.', evidence: 'gute Deutschkenntnisse' }], posting_language: 'de', posting_language_label: 'German', location_confidence: 'inferred', location_label: 'Country inferred' }
+        : i === 2 ? { has_description: false, job: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).job, description: '', description_kind: 'none' }, handoff: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).handoff, job_description: '', work_country: '' } }
+          : {};
+      return posting(i + 1, titles[i % titles.length], i % 2 ? 'Sample Metrics' : 'Nordwind Analytics (sample)', board, over);
+    }) : [];
+    const limit = run.values.limit;
+    const offset = cursor ? Number(cursor) : 0;
+    const results = all.slice(offset, offset + limit).map((r, i) => ({ ...r, rank: offset + i + 1 }));
+    const exclusions = EXCLUSIONS.map(([reason, label]) => ({ reason, label, count: readable.length && reason === 'query_mismatch' ? 6 : readable.length && reason === 'ineligible_hidden' ? 1 : 0 }));
+    const hidden = exclusions.reduce((n, e) => n + e.count, 0);
+    return {
+      request: run.values, query: run.values.query, snapshot_id: 'mock', fetched_at: '2026-12-10T09:00:00+00:00', boards,
+      link_cards: [],
+      funnel: { raw_records: all.length + hidden, normalized: all.length + hidden + 1, parse_errors: 0, deduplicated: all.length + hidden, duplicates_merged: 1, matched: all.length + 1, eligible: all.length - 1, check: 1, ineligible: 1, hidden, ranked: all.length, displayed: results.length, exclusions },
+      results, page: { first: results.length ? offset + 1 : 0, last: results.length ? offset + results.length : 0, total: all.length, size: limit },
+      next_cursor: offset + limit < all.length ? String(offset + limit) : null, notes: [], cancelled: run.cancelled,
+    };
+  }
+
+  return {
+    async getJobDefaults(): Promise<JobSearchDefaults> {
       await wait();
-      return { keywords: 'analytics', country: 'Germany', city: '', remote: false, limit: 50 };
+      return {
+        values: values(), page_size_max: 100, enabled_boards: sources.filter((s) => s.enabled).length, configured_boards: sources.length,
+        vocabulary: {
+          board_states: Object.entries(STATES).map(([state, [label, group, tone]]) => ({ state, label, group, tone })),
+          exclusions: EXCLUSIONS.map(([reason, label]) => ({ reason, label })),
+          seniority: [['intern', 'Intern'], ['werkstudent', 'Working student'], ['thesis', 'Thesis'], ['entry', 'Entry level'], ['junior', 'Junior'], ['mid', 'Mid level'], ['senior', 'Senior'], ['lead', 'Lead']].map(([value, label]) => ({ value, label })),
+        },
+      };
     },
-    async searchJobs(_profileId: string, body: JobsSearchRequest): Promise<JobsSearchResponse> {
+    async startJobSearch(profileId, body) {
       await wait();
-      if ((body.country ?? '').toLowerCase() === 'atlantis') {
-        throw new ApiError(400, 'bad_request', 'Unknown search country. Supply a supported country name or code.');
-      }
-      const results = [
-        result(1, { title: 'Analytics Engineer', company: 'Nordwind Analytics', source: 'lever', sample: true }),
-        result(2, { title: 'SQL Analyst', company: 'Real Co', source: 'arbeitnow', sample: false, eligibility: 'uncertain', blockers: [{ blocker: 'language', severity: 'uncertain', detail: 'German level not stated' }] }),
+      if ((body.country ?? '').toLowerCase() === 'atlantis') throw new ApiError(400, 'invalid_request', 'Unknown search country. Use a supported country name or code.');
+      if ((body.query ?? '').split('"').length % 2 === 0) throw new ApiError(400, 'invalid_query', 'A quoted phrase is missing its closing quote.');
+      const runId = `mockrun${++counter}`;
+      const saved_values = body.saved_search_id ? saved.find((s) => s.id === body.saved_search_id) : undefined;
+      const v = values(saved_values ? { query: saved_values.query ?? '', ...(saved_values.filters as JobSearchStart) } : body);
+      runs.set(runId, { values: v, events: [], cancelled: false, finished: false });
+      const base = `/api/v2/profiles/${profileId}/jobs/searches/${runId}`;
+      return { run_id: runId, profile_id: profileId, events_url: `${base}/events`, cancel_url: `${base}/cancel`, results_url: `${base}/results`, values: v };
+    },
+    subscribeJobSearch(_profileId, runId, onEvent, options = {}) {
+      const run = runs.get(runId)!;
+      let closed = false;
+      const enabled = sources.filter((s) => s.enabled);
+      const at = '2026-12-10T09:00:00.000Z';
+      const script: SearchEvent[] = [
+        { type: 'start', seq: 1, at, label: `Reading ${enabled.length} boards`, data: { total: enabled.length, boards: enabled.map((s) => ({ source_id: s.source_id, label: s.label, family_name: s.family_name })) } },
       ];
-      return {
-        query: {}, jobs_read: 3, results,
-        failures: [{ source: 'personio', label: 'Personio (sample)', is_sample: true, message: 'HTTP 503 from the board' }],
-        notes: [], duplicates_removed: 1, expiry_counts: { new: 2 }, not_shown: 0, any_sample: true, sample_notice: SAMPLE_NOTICE,
+      let step = 0;
+      const tick = () => {
+        if (closed) return;
+        let event: SearchEvent | undefined = script[step];
+        if (!event) {
+          const seq = step + 1;
+          const index = step - 1;
+          if (run.cancelled) event = { type: 'cancelled', seq, at, label: 'Search cancelled', data: { state: 'cancelled' } };
+          else if (index < enabled.length) event = { type: 'board', seq, at, label: '', data: { ...boardStatus(enabled[index], false), done: index + 1, total: enabled.length } };
+          else event = { type: 'done', seq, at, label: 'Search finished', data: { state: 'partial' } };
+        }
+        step += 1;
+        run.events.push(event);
+        if (event.seq > (options.after ?? 0)) onEvent(event);
+        if (['done', 'cancelled', 'failed'].includes(event.type)) { run.finished = true; return; }
+        setTimeout(tick, 150);
       };
+      setTimeout(tick, 0);
+      return { close: () => { closed = true; } };
     },
-    async getJobSources() {
+    async jobSearchStatus(_profileId, runId): Promise<SearchRunStatus> {
       await wait();
-      return {
-        sources: [
-          { name: 'softgarden', label: 'Softgarden (sample)', is_sample: true, description: 'Reads a few example employer boards that ship with the app. Your own employers are not included.' },
-          { name: 'arbeitnow', label: 'Arbeitnow', is_sample: false, description: 'A public job feed.' },
-        ],
-        sample_notice: SAMPLE_NOTICE,
-        customisable: false,
-      };
+      const run = runs.get(runId);
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such search for this candidate.');
+      return { run_id: runId, profile_id: _profileId, state: run.finished ? 'finished' : 'running', created_at: '', cancel_requested: run.cancelled, last_seq: run.events.length, events: [...run.events] };
+    },
+    async cancelJobSearch(_profileId, runId) {
+      await wait();
+      const run = runs.get(runId);
+      if (run) run.cancelled = true;
+    },
+    async jobSearchResults(_profileId, runId, cursor) {
+      await wait();
+      if (!runs.has(runId)) throw new ApiError(404, 'unknown_run', 'No such search for this candidate.');
+      return page(runId, cursor);
+    },
+    async listJobSources() {
+      await wait();
+      return view();
+    },
+    async validateJobSource(_profileId, spec) {
+      await wait();
+      if (!spec.identifier && spec.family !== 'arbeitnow') return { valid: false, message: "Enter the board's name.", problems: [{ path: 'identifier', message: "Enter the board's name." }] };
+      if (spec.identifier && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(spec.identifier)) {
+        const message = "Use the board's name as it appears in its address: letters, digits and hyphens only.";
+        return { valid: false, message, problems: [{ path: 'identifier', message }] };
+      }
+      return { valid: true, source: source(spec.family, spec.identifier?.toLowerCase() ?? null, spec.company || spec.identifier || spec.family) };
+    },
+    async addJobSource(profileId, spec, expectedRevision) {
+      check(expectedRevision);
+      const result = await this.validateJobSource(profileId, spec);
+      if (!result.valid || !result.source) throw new ApiError(422, 'source_invalid', result.message ?? 'Invalid board.', (result.problems ?? []) as { path: string; message: string }[]);
+      if (sources.some((s) => s.source_id === result.source!.source_id)) throw new ApiError(422, 'source_invalid', 'This board is already in the list.', [{ path: 'identifier', message: 'This board is already in the list.' }]);
+      sources = [...sources, result.source];
+      bump();
+      return view();
+    },
+    async setJobSourceEnabled(_profileId, sourceId, enabled, expectedRevision) {
+      await wait();
+      check(expectedRevision);
+      sources = sources.map((s) => (s.source_id === sourceId ? { ...s, enabled } : s));
+      bump();
+      return view();
+    },
+    async removeJobSource(_profileId, sourceId, expectedRevision) {
+      await wait();
+      check(expectedRevision);
+      sources = sources.filter((s) => s.source_id !== sourceId);
+      bump();
+      return view();
+    },
+    async previewJobSourceImport(_profileId, text) {
+      await wait();
+      const added: ConfiguredSource[] = [];
+      const issues: { line: number; code: string; message: string }[] = [];
+      text.split('\n').forEach((raw, i) => {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) return;
+        const m = /^(?:ats:(lever|greenhouse):([A-Za-z0-9_-]+)(?::(.+))?|(personio|softgarden):([A-Za-z0-9-]+))$/.exec(line);
+        if (!m) { issues.push({ line: i + 1, code: 'invalid', message: 'Expected ats:family:token[:Company], personio:tenant or softgarden:tenant.' }); return; }
+        const family = m[1] ?? m[4];
+        if (!FAMILIES.some((f) => f.family === family)) { issues.push({ line: i + 1, code: 'invalid', message: 'A supported source family is required.' }); return; }
+        const id = (m[2] ?? m[5]).toLowerCase();
+        if ([...sources, ...added].some((s) => s.source_id === `${family}:${id}`)) { issues.push({ line: i + 1, code: 'duplicate', message: 'Source identity duplicates an earlier or saved entry.' }); return; }
+        added.push(source(family, id, m[3] ?? id));
+      });
+      return { added, issues, valid: !issues.length && added.length > 0 };
+    },
+    async importJobSources(profileId, text, expectedRevision) {
+      check(expectedRevision);
+      const preview = await this.previewJobSourceImport(profileId, text);
+      if (!preview.valid) throw new ApiError(422, 'source_invalid', 'Fix the lines marked below before importing.', preview.issues.map((x) => ({ path: `line ${x.line}`, message: x.message })));
+      sources = [...sources, ...preview.added];
+      bump();
+      return view();
+    },
+    async listSavedSearches() {
+      await wait();
+      return { revision: savedRevision, searches: saved.map((s) => ({ ...s })) };
+    },
+    async createSavedSearch(_profileId, body) {
+      await wait();
+      if (body.expected_revision !== savedRevision) throw new ApiError(409, 'stale_sources', 'The profile document changed. Reload it and review the edit.');
+      if (!body.name.trim()) throw new ApiError(422, 'source_invalid', 'Give the search a name of up to 120 characters.', [{ path: 'name', message: 'Give the search a name of up to 120 characters.' }]);
+      if (saved.some((s) => s.name.toLowerCase() === body.name.trim().toLowerCase())) throw new ApiError(422, 'source_invalid', 'A saved search already has this name.', [{ path: 'name', message: 'A saved search already has this name.' }]);
+      const { name, query, expected_revision: _r, source_ids, ...filters } = body;
+      saved = [...saved, { id: name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: name.trim(), query, source_ids: source_ids ?? null, filters, missing_source_ids: [] }];
+      savedRevision = `saved-${++counter}`;
+      return { revision: savedRevision, searches: saved.map((s) => ({ ...s })) };
+    },
+    async deleteSavedSearch(_profileId, searchId, expectedRevision) {
+      await wait();
+      if (expectedRevision !== savedRevision) throw new ApiError(409, 'stale_sources', 'The profile document changed. Reload it and review the edit.');
+      saved = saved.filter((s) => s.id !== searchId);
+      savedRevision = `saved-${++counter}`;
+      return { revision: savedRevision, searches: saved.map((s) => ({ ...s })) };
     },
   };
 }

@@ -44,13 +44,7 @@ def _without_comments(text: str) -> str:
 
 
 #: Lines that contain one of the limits' numbers by coincidence, with the reason.
-ALLOWED_NUMBERS = {
-    # The job search's "Maximum results" field starts at 50 until the profile's saved default
-    # arrives; it is a search option, not a document rule.
-    ("web/src/screens/Jobs.svelte",
-     "let values = $state<FormValues>({ keywords: '', country: '', city: '', remote: false, limit: '50', includeIneligible: false });"),
-    ("web/src/screens/Jobs.svelte", "limit: values.limit === '50' ? String(d.limit) : values.limit,"),
-}
+ALLOWED_NUMBERS: set[tuple[str, str]] = set()
 
 
 @pytest.fixture(scope="module")

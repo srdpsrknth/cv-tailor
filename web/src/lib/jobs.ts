@@ -1,44 +1,19 @@
 /**
- * Presentation logic for the Jobs screen (WP11). Pure functions over the /api/v2 job-search
- * response. The screen only displays what the server decided: eligibility, match reasons,
- * duplicates and expiry arrive computed, and nothing here re-ranks or scores.
+ * Presentation logic for the Jobs screen (WP7a). Pure functions over the /api/v2 jobs responses.
+ * The screen only displays what the server decided: eligibility, signals, board states, the funnel
+ * and every label arrive computed (`jobsearch.present`), and nothing here filters, ranks or scores.
  */
-import type { JobResult, JobsSearchResponse, SourceFailure } from '../api/generated';
+import type {
+  BoardStatusView, FunnelView, JobResultView, JobSearchStart, PageInfo, SavedSearchCreate, SearchEvent, SearchValues,
+} from '../api/generated';
 
-export type Tone = 'ok' | 'warn' | 'bad';
+export type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
 
-export interface EligibilityView {
-  /** Visible text. Colour is never the only signal. */
-  text: string;
-  tone: Tone;
-  /** One line saying what the status means. */
-  meaning: string;
-}
-
-const ELIGIBILITY: Record<string, EligibilityView> = {
-  eligible: { text: 'Eligible', tone: 'ok', meaning: 'Nothing in the posting rules you out.' },
-  uncertain: { text: 'Check first', tone: 'warn', meaning: 'The posting leaves something open that decides whether you can apply.' },
-  ineligible: { text: 'Not eligible', tone: 'bad', meaning: 'The posting states something that rules you out.' },
-};
-
-export function eligibilityView(value: string): EligibilityView {
-  return ELIGIBILITY[value] ?? { text: 'Unknown', tone: 'warn', meaning: 'The server returned an eligibility this screen does not know.' };
+export function tone(value: string | null | undefined): Tone {
+  return value === 'ok' || value === 'warn' || value === 'bad' ? value : 'neutral';
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** "3 match reasons" / "No named match reasons". A count of named reasons, never a score or a percentage. */
-export function matchCountLabel(count: number): string {
-  return count <= 0 ? 'No named match reasons' : plural(count, 'match reason');
-}
-
-/** The one-line summary under a result's title: reasons, blockers and unknowns as counts. */
-export function signalSummary(result: Pick<JobResult, 'match_count' | 'blockers' | 'unknowns'>): string {
-  const parts = [matchCountLabel(result.match_count)];
-  if (result.blockers.length) parts.push(plural(result.blockers.length, 'blocker'));
-  if (result.unknowns.length) parts.push(`${result.unknowns.length} not stated`);
-  return parts.join(' · ');
-}
 
 /** "Posted 20 Nov 2026" (UTC, so the label never shifts with the viewer's zone), or an honest absence. */
 export function postedLabel(iso: string | null | undefined): string {
@@ -49,71 +24,219 @@ export function postedLabel(iso: string | null | undefined): string {
   return `Posted ${text}`;
 }
 
-/** The expiry verdict in words, or null when the server gave none or the posting is simply live. */
-export function expiryLabel(expiry: JobResult['expiry']): string | null {
-  if (!expiry) return null;
-  switch (expiry.status) {
-    case 'new': return 'First seen in this search';
-    case 'active': return 'Still listed since your last search';
-    case 'disappeared': return 'No longer listed by its source';
-    default: return expiry.status;
-  }
-}
-
-/** Where a posting was read, always saying "sample" for sample boards. */
-export function sourceTagText(result: Pick<JobResult, 'is_sample' | 'source_label'>): string {
-  return result.is_sample ? 'Sample board' : result.source_label;
-}
-
-export function failureText(failure: SourceFailure): string {
-  return `${failure.label} could not be read: ${failure.message}`;
-}
-
-/** The line above the results: what was read and what was left out, in plain counts. */
-export function searchSummary(response: Pick<JobsSearchResponse, 'results' | 'jobs_read' | 'duplicates_removed' | 'not_shown'>): string {
-  const shown = response.results.length;
-  const parts = [`${plural(shown, 'posting')} shown`, `${plural(response.jobs_read, 'posting')} read`];
-  if (response.duplicates_removed) parts.push(`${plural(response.duplicates_removed, 'duplicate')} merged`);
-  if (response.not_shown) parts.push(`${response.not_shown} left out (not eligible, or missing a keyword)`);
-  return parts.join(' · ');
-}
-
-export interface FormValues {
-  keywords: string;
-  country: string;
-  city: string;
-  remote: boolean;
-  limit: string;
-  includeIneligible: boolean;
-}
-
-export const LIMIT_MIN = 1;
-export const LIMIT_MAX = 200;
-
-/** Field errors for the search form. The server rejects an unknown country; the limit is checked here only for range. */
-export function validateForm(values: FormValues): { limit?: string } {
-  const text = values.limit.trim();
-  if (text === '') return { limit: `Enter a number from ${LIMIT_MIN} to ${LIMIT_MAX}.` };
-  const n = Number(text);
-  if (!Number.isInteger(n) || n < LIMIT_MIN || n > LIMIT_MAX) return { limit: `Enter a whole number from ${LIMIT_MIN} to ${LIMIT_MAX}.` };
-  return {};
-}
-
-export function toRequest(values: FormValues) {
-  return {
-    keywords: values.keywords.trim(),
-    country: values.country.trim(),
-    city: values.city.trim(),
-    remote: values.remote,
-    limit: Number(values.limit),
-    include_ineligible: values.includeIneligible,
-  };
+/** "2 match signals" / "No named match signals". A count of named reasons, never a score or a percentage. */
+export function signalCountLabel(count: number): string {
+  return count <= 0 ? 'No named match signals' : plural(count, 'match signal');
 }
 
 /** What the "Use this posting" button promises, so a posting without text is not a surprise. */
-export function useHint(result: Pick<JobResult, 'has_description' | 'handoff'>): string {
+export function useHint(result: Pick<JobResultView, 'has_description' | 'handoff' | 'job'>): string {
   const bits: string[] = [];
   if (!result.has_description) bits.push('The source published no description, so you will paste it.');
+  else if (result.job.description_kind === 'snippet') bits.push('The source published only a snippet; paste the full posting if you have it.');
   if (!result.handoff.work_country) bits.push('The source did not verify a country, so you will choose it.');
   return bits.join(' ');
+}
+
+/** The line under a result's title: company, place and remote mode. */
+export function metaLine(job: JobResultView['job']): string {
+  return [job.company, job.location_raw, job.remote && job.remote !== 'unknown' ? `Remote: ${job.remote}` : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+// --- the form ---------------------------------------------------------------------------------
+
+export interface FormValues {
+  query: string;
+  titleOnly: boolean;
+  country: string;
+  city: string;
+  remoteOnly: boolean;
+  englishOnly: boolean;
+  seniority: string[];
+  includeUncertainLocations: boolean;
+  includeCheck: boolean;
+  showIneligible: boolean;
+  limit: string;
+  refresh: boolean;
+}
+
+export function formFrom(values: SearchValues): FormValues {
+  return {
+    query: values.query,
+    titleOnly: values.title_only,
+    country: values.country,
+    city: values.city,
+    remoteOnly: values.remote_only,
+    englishOnly: values.english_only,
+    seniority: [...values.seniority],
+    includeUncertainLocations: values.include_uncertain_locations,
+    includeCheck: values.include_uncertain_eligibility,
+    showIneligible: values.show_ineligible,
+    limit: String(values.limit),
+    refresh: false,
+  };
+}
+
+/** Field errors the form can tell before asking: only the page size's range. The server checks the rest. */
+export function validateForm(values: FormValues, max: number): { limit?: string } {
+  const text = values.limit.trim();
+  const n = Number(text);
+  if (text === '' || !Number.isInteger(n) || n < 1 || n > max) return { limit: `Enter a whole number from 1 to ${max}.` };
+  return {};
+}
+
+type Seniority = NonNullable<JobSearchStart['seniority']>[number];
+
+/** Every value explicit, so the search runs exactly what the form shows. */
+export function toStart(values: FormValues): JobSearchStart {
+  return {
+    query: values.query.trim(),
+    title_only: values.titleOnly,
+    country: values.country.trim(),
+    city: values.city.trim(),
+    remote_only: values.remoteOnly,
+    english_only: values.englishOnly,
+    seniority: values.seniority as Seniority[],
+    include_uncertain_locations: values.includeUncertainLocations,
+    include_uncertain_eligibility: values.includeCheck,
+    show_ineligible: values.showIneligible,
+    limit: Number(values.limit),
+    refresh: values.refresh,
+  };
+}
+
+export function toSaved(name: string, values: FormValues, expectedRevision: string | null): SavedSearchCreate {
+  const start = toStart(values);
+  return {
+    name: name.trim(),
+    query: start.query,
+    country: start.country,
+    city: start.city,
+    remote_only: start.remote_only,
+    english_only: start.english_only,
+    include_uncertain_locations: start.include_uncertain_locations,
+    include_uncertain_eligibility: start.include_uncertain_eligibility,
+    show_ineligible: start.show_ineligible,
+    seniority: start.seniority,
+    limit: start.limit,
+    expected_revision: expectedRevision,
+  };
+}
+
+/** A saved search's stored values, for its one-line description. */
+export function savedSummary(search: { query?: string | null; filters: Record<string, unknown> }): string {
+  const bits: string[] = [];
+  if (search.query) bits.push(`“${search.query}”`);
+  const f = search.filters;
+  if (f.country) bits.push(String(f.country));
+  if (f.city) bits.push(String(f.city));
+  if (f.remote_only) bits.push('remote only');
+  if (f.english_only) bits.push('English only');
+  if (Array.isArray(f.seniority) && f.seniority.length) bits.push(f.seniority.join(', '));
+  return bits.join(' · ') || 'Profile defaults';
+}
+
+// --- progress ---------------------------------------------------------------------------------
+
+export interface BoardProgress {
+  source_id: string;
+  label: string;
+  family_name: string;
+  /** null while the board has not reported yet. */
+  status: BoardStatusView | null;
+}
+
+export interface Progress {
+  total: number;
+  done: number;
+  boards: BoardProgress[];
+  finished: 'done' | 'cancelled' | 'failed' | null;
+  error: string | null;
+}
+
+export const emptyProgress = (): Progress => ({ total: 0, done: 0, boards: [], finished: null, error: null });
+
+/** Fold one server-sent event into the progress view. Pure: returns a new object. */
+export function applyEvent(progress: Progress, event: SearchEvent): Progress {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  switch (event.type) {
+    case 'start': {
+      const boards = (data.boards as { source_id: string; label: string; family_name: string }[] | undefined) ?? [];
+      return { ...progress, total: Number(data.total ?? boards.length), boards: boards.map((b) => ({ ...b, status: null })) };
+    }
+    case 'board': {
+      const status = data as unknown as BoardStatusView & { done?: number };
+      const known = progress.boards.some((b) => b.source_id === status.source_id);
+      const boards = known
+        ? progress.boards.map((b) => (b.source_id === status.source_id ? { ...b, status } : b))
+        : [...progress.boards, { source_id: status.source_id, label: status.label, family_name: status.family_name, status }];
+      return { ...progress, boards, done: Number(status.done ?? progress.done + 1) };
+    }
+    case 'done':
+    case 'cancelled':
+      return { ...progress, finished: event.type };
+    case 'failed':
+      return { ...progress, finished: 'failed', error: String(data.error ?? 'The search stopped.') };
+    default:
+      return progress;
+  }
+}
+
+export function progressLabel(progress: Progress): string {
+  if (!progress.total && !progress.boards.length) return 'Starting the search';
+  return `${progress.done} of ${plural(progress.total, 'board')} read`;
+}
+
+// --- results ----------------------------------------------------------------------------------
+
+/** Board states by the server's group, for the one-line summary: "4 read · 1 held by policy". */
+export function boardSummary(boards: Pick<BoardStatusView, 'group' | 'state_label'>[]): string {
+  const order = ['ok', 'cached', 'partial', 'failed', 'held', 'link'];
+  const words: Record<string, [string, string]> = {
+    ok: ['read in full', 'read in full'],
+    cached: ['from the cache', 'from the cache'],
+    partial: ['partly read', 'partly read'],
+    failed: ['failed', 'failed'],
+    held: ['held by policy', 'held by policy'],
+    link: ['link only', 'link only'],
+  };
+  const counts = new Map<string, number>();
+  for (const board of boards) counts.set(board.group, (counts.get(board.group) ?? 0) + 1);
+  return order.filter((g) => counts.get(g)).map((g) => `${counts.get(g)} ${words[g][counts.get(g) === 1 ? 0 : 1]}`).join(' · ');
+}
+
+export function boardsNeedingAttention(boards: BoardStatusView[]): BoardStatusView[] {
+  return boards.filter((b) => b.group !== 'ok' && b.group !== 'cached' && b.group !== 'link');
+}
+
+/** "Results 11–20 of 57", or the honest empty case. */
+export function pageLabel(page: PageInfo): string {
+  if (!page.total) return 'No results';
+  return page.first === page.last ? `Result ${page.first} of ${page.total}` : `Results ${page.first}–${page.last} of ${page.total}`;
+}
+
+/** The funnel as plain rows: what was read and what each stage removed. Counts come from the server. */
+export function funnelRows(funnel: FunnelView): { label: string; value: number }[] {
+  const rows = [
+    { label: 'Postings read', value: funnel.normalized },
+    { label: 'Duplicates merged', value: funnel.duplicates_merged },
+    { label: 'Matched the query', value: funnel.matched },
+    { label: 'Eligible', value: funnel.eligible },
+    { label: 'Marked check', value: funnel.check },
+    { label: 'Not eligible', value: funnel.ineligible },
+    { label: 'In the ranking', value: funnel.ranked },
+  ];
+  if (funnel.parse_errors) rows.splice(1, 0, { label: 'Records that could not be read', value: funnel.parse_errors });
+  return rows;
+}
+
+export function hiddenReasons(funnel: FunnelView): { label: string; count: number }[] {
+  return funnel.exclusions.filter((e) => e.count > 0).map((e) => ({ label: e.label, count: e.count }));
+}
+
+/** First line of the problems an API error carries for one field, if any. */
+export function problemFor(problems: { path: string; message: string }[] | undefined, path: string): string | null {
+  return problems?.find((p) => p.path === path)?.message ?? null;
 }

@@ -1,4 +1,4 @@
-/* Jobs screen (WP11). Tokens only, from docs/design/tokens.css. No horizontal scroll from 360px to 5120px:
+/* Jobs screen (WP11, WP7a). Tokens only, from docs/design/tokens.css. No horizontal scroll from 360px to 5120px:
    every grid child has min-width 0 and long text wraps. */
 
 .jobs { display: grid; gap: 24px; min-width: 0 }
@@ -9,7 +9,16 @@
 .jobs-fields { align-items: start; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) }
 .jobs-form .f input[type="text"], .jobs-form .f input[type="number"] { border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 0 12px; min-height: 36px; width: 100%; min-width: 0 }
 .jobs-form .f input[aria-invalid="true"] { border-color: var(--bad); border-width: 2px }
-.jobs-checks { display: flex; flex-wrap: wrap; gap: 8px 24px }
+.jobs-form .f select { min-height: 36px }
+.jobs-help { font-size: var(--text-sm) }
+.jobs-help summary { cursor: pointer; color: var(--signal); min-height: 24px; display: inline-flex; align-items: center }
+.jobs-help ul { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 2px }
+.jobs-help code, .jobs-import code { font-family: var(--num); font-size: var(--text-xs); overflow-wrap: anywhere }
+.jobs-filters { display: grid; gap: 12px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) }
+.jobs-group { border: 0; padding: 0; margin: 0; display: grid; gap: 2px; min-width: 0 }
+.jobs-group legend { font-weight: 600; font-size: var(--text-sm); padding: 0; margin-bottom: 4px }
+.jobs-level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 12px }
+.small-check { font-size: var(--text-sm) }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px }
 .check input { width: 18px; height: 18px; accent-color: var(--signal) }
 .jobs-submit { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
@@ -58,12 +67,6 @@
 .jobs-details ul { margin: 0; padding-left: 20px }
 .jobs-details a { color: var(--signal) }
 
-/* Sources */
-.jobs-sources { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 8px; max-width: 80ch }
-.jobs-sources h2 { font-size: var(--text-lg) }
-.jobs-source-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
-.jobs-source-list li { font-size: var(--text-sm); overflow-wrap: anywhere }
-
 /* Preview pane: wide screens only (the screen renders it only at >= 1600px). */
 .jobs-preview { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: grid; gap: 8px; min-width: 0; position: sticky; top: calc(var(--top-h, var(--header-h)) + 16px); max-height: calc(100vh - var(--top-h, var(--header-h)) - 64px); overflow: auto; align-content: start }
 .jobs-preview h2 { overflow-wrap: anywhere }
@@ -79,4 +82,62 @@
   .jobs-form { padding: 12px }
   .jobs-card { padding: 12px }
   .jobs-submit .btn { width: 100% }
+}
+
+/* WP7a: the top row (form and saved searches), progress, report, pager, sources editor */
+.jobs-top { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start }
+.jobs-section-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between }
+.jobs-section-head h2, .jobs-progress h2, .jobs-empty-state h2 { font-size: var(--text-lg) }
+.jobs-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.jobs-confirm { border-left: 3px solid var(--warn); padding-left: 8px }
+.jobs-confirm:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.jobs-saved { display: grid; gap: 8px; align-content: start; min-width: 0 }
+.jobs-save-form { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--panel) }
+.jobs-save-form input { border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 0 12px; min-height: 36px; width: 100%; min-width: 0 }
+.jobs-save-form input[aria-invalid="true"] { border-color: var(--bad); border-width: 2px }
+.jobs-saved-list, .jobs-source-rows, .jobs-board-list, .jobs-families ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
+.jobs-saved-list > li, .jobs-source-rows > li { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 8px; min-width: 0 }
+.jobs-saved-text, .jobs-source-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 24ch; overflow-wrap: anywhere }
+.jobs-source-rows > li.off .jobs-source-text b { color: var(--muted) }
+
+.jobs-progress { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; max-width: 80ch }
+.jobs-progress-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center }
+.jobs-progress progress { width: 100%; height: 8px; accent-color: var(--signal) }
+.jobs-board-list > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: var(--text-sm); min-width: 0 }
+.jobs-board-name { flex: 1 1 20ch; min-width: 0; overflow-wrap: anywhere }
+.chip.neutral { color: var(--muted) }
+
+.jobs-results-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline }
+.jobs-report { display: grid; gap: 12px; min-width: 0 }
+.jobs-report ul { margin: 4px 0 0; padding-left: 20px }
+.jobs-report .banner ul { overflow-wrap: anywhere }
+.jobs-links h3, .jobs-funnel h3 { font-size: var(--text-sm); font-weight: 600; margin: 8px 0 4px }
+.jobs-funnel { font-size: var(--text-sm); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--panel) }
+.jobs-funnel summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--signal); overflow-wrap: anywhere }
+.jobs-funnel-body { display: grid; gap: 8px 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) }
+.jobs-funnel .jobs-board-list { padding: 0 }
+.jobs-counts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; margin: 0 }
+.jobs-counts dt { overflow-wrap: anywhere }
+.jobs-counts dd { margin: 0; font-family: var(--num); font-variant-numeric: tabular-nums; text-align: right }
+.jobs-rank { color: var(--muted); font-family: var(--num); font-size: var(--text-sm); font-variant-numeric: tabular-nums; margin-right: 4px }
+.jobs-pager { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between }
+
+.jobs-empty-state { display: grid; gap: 8px; border: 1px solid var(--ctl); border-radius: var(--radius); padding: 16px; background: var(--panel); max-width: 80ch }
+
+.jobs-sources { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 12px; min-width: 0 }
+.jobs-sources h2 { font-size: var(--text-lg) }
+.jobs-sources h2:focus, .jobs-add h3:focus { outline: none }
+.jobs-sources h3 { font-size: var(--text-md) }
+.jobs-sources-forms { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start }
+.jobs-add, .jobs-import { display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0 }
+.jobs-add input, .jobs-import textarea { border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel); padding: 0 12px; min-height: 36px; width: 100%; min-width: 0 }
+.jobs-import textarea { padding: 8px 12px; font-family: var(--num); font-size: var(--text-sm) }
+.jobs-add input[aria-invalid="true"] { border-color: var(--bad); border-width: 2px }
+.jobs-preview-list ul { margin: 4px 0 0; padding-left: 20px }
+.jobs-families { font-size: var(--text-sm) }
+.jobs-families summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--signal) }
+.jobs-families li { overflow-wrap: anywhere }
+
+@media (min-width: 1200px) {
+  .jobs-top { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px) }
 }

@@ -55,11 +55,19 @@ import type {
   RevisionTimeline,
   JobSearchDefaults,
   LayoutPreview,
-  JobsSearchRequest,
-  JobsSearchResponse,
-  SourcesResponse,
+  JobSearchPage,
+  JobSearchStart,
+  JobSourcesView,
+  SavedSearchCreate,
+  SavedSearchesView,
+  SearchEvent,
+  SearchRunStatus,
+  SearchStarted,
+  SourceImportPreview,
+  SourceSpec,
+  SourceValidation,
 } from './generated';
-import type { EditApi } from './edit';
+import type { EditApi, RunSubscription } from './edit';
 
 /**
  * The application library and workspace (WP5). Every limit, label and measurement the
@@ -131,13 +139,32 @@ export interface ShellApi {
   getStatus(profileId: string): Promise<StatusLine>;
 }
 
-/** Job search (WP11). Free: reads public job boards, never calls a model. */
+/** Job search on the shared engine (WP7a). Free: reads the candidate's own boards, never calls a model. */
 export interface JobsApi {
-  /** The profile's saved search preferences, as the form's starting values. */
+  /** The form's starting values (profile defaults) and every label the screen shows. */
   getJobDefaults(profileId: string): Promise<JobSearchDefaults>;
-  searchJobs(profileId: string, body: JobsSearchRequest): Promise<JobsSearchResponse>;
-  /** Today's sources, with sample boards labelled. */
-  getJobSources(): Promise<SourcesResponse>;
+  /** Start a search run; follow it with `subscribeJobSearch`. */
+  startJobSearch(profileId: string, body: JobSearchStart): Promise<SearchStarted>;
+  subscribeJobSearch(
+    profileId: string,
+    runId: string,
+    onEvent: (event: SearchEvent) => void,
+    options?: { after?: number; onError?: (error: Event) => void },
+  ): RunSubscription;
+  jobSearchStatus(profileId: string, runId: string): Promise<SearchRunStatus>;
+  cancelJobSearch(profileId: string, runId: string): Promise<void>;
+  /** One page of a finished search, read from its snapshot (no board is read again). */
+  jobSearchResults(profileId: string, runId: string, cursor?: string | null): Promise<JobSearchPage>;
+  listJobSources(profileId: string): Promise<JobSourcesView>;
+  validateJobSource(profileId: string, source: SourceSpec): Promise<SourceValidation>;
+  addJobSource(profileId: string, source: SourceSpec, expectedRevision: string | null): Promise<JobSourcesView>;
+  setJobSourceEnabled(profileId: string, sourceId: string, enabled: boolean, expectedRevision: string | null): Promise<JobSourcesView>;
+  removeJobSource(profileId: string, sourceId: string, expectedRevision: string | null): Promise<JobSourcesView>;
+  previewJobSourceImport(profileId: string, text: string): Promise<SourceImportPreview>;
+  importJobSources(profileId: string, text: string, expectedRevision: string | null): Promise<JobSourcesView>;
+  listSavedSearches(profileId: string): Promise<SavedSearchesView>;
+  createSavedSearch(profileId: string, body: SavedSearchCreate): Promise<SavedSearchesView>;
+  deleteSavedSearch(profileId: string, searchId: string, expectedRevision: string | null): Promise<SavedSearchesView>;
 }
 
 /** The full client the app runs on: the shell, the workspace, its screens, the library, profile, settings and job search. */

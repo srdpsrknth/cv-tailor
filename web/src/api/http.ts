@@ -153,7 +153,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     ...newAppHttp(request),
     ...answersHttp(request),
     ...createProfileSettingsHttp(request), // WP10
-    ...createJobsHttp(request),
+    ...createJobsHttp(request, base, openEvents),
 
     listApplications(profileId) {
       return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);

@@ -1,81 +1,99 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { JobResult, JobsSearchResponse } from '../../src/api/generated';
+import type { BoardStatusView, FunnelView, SearchValues } from '../../src/api/generated';
 import { clearHandoff, HANDOFF_KEY, peekHandoff, setHandoff, stampHandoff } from '../../src/lib/handoff';
 import {
-  eligibilityView, expiryLabel, failureText, matchCountLabel, postedLabel, searchSummary, signalSummary,
-  sourceTagText, toRequest, useHint, validateForm, type FormValues,
+  applyEvent, boardSummary, boardsNeedingAttention, emptyProgress, formFrom, funnelRows, hiddenReasons, pageLabel,
+  postedLabel, progressLabel, savedSummary, signalCountLabel, toSaved, toStart, tone, useHint, validateForm,
 } from '../../src/lib/jobs';
 
-const form = (over: Partial<FormValues> = {}): FormValues => ({ keywords: ' dbt ', country: ' Germany', city: '', remote: false, limit: '50', includeIneligible: false, ...over });
+/** WP7a: the Jobs screen's pure helpers. They display what the server decided and compute no rule. */
 
-describe('eligibility', () => {
-  it('always has visible text, never colour alone', () => {
-    for (const value of ['eligible', 'uncertain', 'ineligible']) {
-      expect(eligibilityView(value).text.length).toBeGreaterThan(3);
-    }
-    expect(eligibilityView('uncertain').text).toBe('Check first');
-    expect(eligibilityView('mystery').text).toBe('Unknown');
+const resolved: SearchValues = {
+  query: ' dbt OR looker ', title_only: false, country: 'DE', city: '', remote_only: false, english_only: true,
+  include_uncertain_locations: true, include_uncertain_eligibility: true, show_ineligible: false, seniority: ['junior'], limit: 10,
+};
+
+const board = (over: Partial<BoardStatusView>): BoardStatusView => ({
+  source_id: 'lever:a', family: 'lever', family_name: 'Lever', label: 'A', state: 'ok', state_label: 'Read in full',
+  group: 'ok', tone: 'ok', jobs: 3, raw_records: 3, requests: 1, complete: true, notes: [], ...over,
+});
+
+describe('form values', () => {
+  it('start from the resolved server values and send every value explicitly', () => {
+    const form = formFrom(resolved);
+    expect(form.limit).toBe('10');
+    const start = toStart(form);
+    expect(start).toMatchObject({ query: 'dbt OR looker', country: 'DE', english_only: true, seniority: ['junior'], limit: 10, refresh: false });
+    expect(Object.values(start).every((v) => v !== undefined && v !== null)).toBe(true);
+  });
+  it('checks only the page size range, against the server maximum', () => {
+    const form = formFrom(resolved);
+    expect(validateForm(form, 100)).toEqual({});
+    for (const bad of ['0', '101', '', '2.5']) expect(validateForm({ ...form, limit: bad }, 100).limit).toMatch(/1 to 100/);
+  });
+  it('saves the form under a trimmed name with the list revision', () => {
+    const saved = toSaved('  Analytics DE ', formFrom(resolved), 'rev1');
+    expect(saved).toMatchObject({ name: 'Analytics DE', query: 'dbt OR looker', expected_revision: 'rev1', seniority: ['junior'] });
+    expect(savedSummary({ query: 'dbt', filters: { country: 'DE', remote_only: true, seniority: ['junior'] } })).toBe('“dbt” · DE · remote only · junior');
+    expect(savedSummary({ query: null, filters: {} })).toBe('Profile defaults');
   });
 });
 
-describe('match signals are counts of named reasons', () => {
-  it('says how many, with no score or percentage', () => {
-    expect(matchCountLabel(0)).toBe('No named match reasons');
-    expect(matchCountLabel(1)).toBe('1 match reason');
-    expect(matchCountLabel(3)).toBe('3 match reasons');
-    expect(signalSummary({ match_count: 3, blockers: [{ blocker: 'x', severity: 'uncertain', detail: 'd' }], unknowns: ['a', 'b'] }))
-      .toBe('3 match reasons · 1 blocker · 2 not stated');
-    expect(signalSummary({ match_count: 2, blockers: [], unknowns: [] })).not.toMatch(/%|score|\/ ?10/i);
+describe('progress from server-sent events (R7)', () => {
+  it('lists every board, updates each as it reports and ends on the terminal event', () => {
+    let p = emptyProgress();
+    expect(progressLabel(p)).toBe('Starting the search');
+    p = applyEvent(p, { type: 'start', seq: 1, at: '', data: { total: 2, boards: [{ source_id: 'lever:a', label: 'A', family_name: 'Lever' }, { source_id: 'personio:b', label: 'B', family_name: 'Personio' }] } });
+    expect(p.boards.map((b) => b.status)).toEqual([null, null]);
+    p = applyEvent(p, { type: 'board', seq: 2, at: '', data: { ...board({ source_id: 'personio:b', state: 'failed', group: 'failed' }), done: 1, total: 2 } });
+    expect(progressLabel(p)).toBe('1 of 2 boards read');
+    expect(p.boards[1].status?.state).toBe('failed');
+    p = applyEvent(p, { type: 'cancelled', seq: 3, at: '', data: {} });
+    expect(p.finished).toBe('cancelled');
+    expect(applyEvent(emptyProgress(), { type: 'failed', seq: 1, at: '', data: { error: 'Boom.' } })).toMatchObject({ finished: 'failed', error: 'Boom.' });
   });
 });
 
-describe('dates and expiry', () => {
+describe('results', () => {
+  it('summarises boards by the server group and lists those that need attention', () => {
+    const boards = [board({}), board({ source_id: 'b' }), board({ source_id: 'c', group: 'held', state: 'policy_blocked' }), board({ source_id: 'd', group: 'link', state: 'link_only' })];
+    expect(boardSummary(boards)).toBe('2 read in full · 1 held by policy · 1 link only');
+    expect(boardsNeedingAttention(boards).map((b) => b.source_id)).toEqual(['c']);
+  });
+  it('labels a page of the global ranking', () => {
+    expect(pageLabel({ first: 11, last: 20, total: 57, size: 10 })).toBe('Results 11–20 of 57');
+    expect(pageLabel({ first: 3, last: 3, total: 3, size: 10 })).toBe('Result 3 of 3');
+    expect(pageLabel({ first: 0, last: 0, total: 0, size: 10 })).toBe('No results');
+  });
+  it('shows the funnel counts and only the reasons that removed something', () => {
+    const funnel: FunnelView = {
+      raw_records: 12, normalized: 11, parse_errors: 1, deduplicated: 10, duplicates_merged: 1, matched: 6, eligible: 3,
+      check: 2, ineligible: 1, hidden: 5, ranked: 5, displayed: 5,
+      exclusions: [{ reason: 'query_mismatch', label: 'Did not match the query', count: 4 }, { reason: 'not_remote', label: 'Not remote', count: 0 }, { reason: 'ineligible_hidden', label: 'Not eligible, hidden', count: 1 }],
+    };
+    expect(funnelRows(funnel)[1]).toEqual({ label: 'Records that could not be read', value: 1 });
+    expect(hiddenReasons(funnel)).toEqual([{ label: 'Did not match the query', count: 4 }, { label: 'Not eligible, hidden', count: 1 }]);
+  });
+  it('counts named signals, never a score', () => {
+    expect(signalCountLabel(0)).toBe('No named match signals');
+    expect(signalCountLabel(2)).toBe('2 match signals');
+    expect(tone('warn')).toBe('warn');
+    expect(tone('purple')).toBe('neutral');
+  });
   it('formats the posted date in UTC and is honest about a missing one', () => {
     expect(postedLabel('2026-11-20T00:00:00+00:00')).toBe('Posted 20 Nov 2026');
     expect(postedLabel(null)).toBe('Posted date not given');
     expect(postedLabel('not a date')).toBe('Posted date not given');
   });
-  it('words the expiry verdicts', () => {
-    expect(expiryLabel(null)).toBeNull();
-    expect(expiryLabel({ status: 'new', reason: '', is_live: true })).toBe('First seen in this search');
-    expect(expiryLabel({ status: 'disappeared', reason: '', is_live: false })).toBe('No longer listed by its source');
-  });
-});
-
-describe('sample sources never look real', () => {
-  it('tags a sample result as a sample board and a real one with its source', () => {
-    expect(sourceTagText({ is_sample: true, source_label: 'Lever board (sample)' })).toBe('Sample board');
-    expect(sourceTagText({ is_sample: false, source_label: 'Arbeitnow' })).toBe('Arbeitnow');
-  });
-});
-
-describe('summary and failures', () => {
-  it('counts what was read and left out', () => {
-    const base = { results: [{}, {}] as JobResult[], jobs_read: 5, duplicates_removed: 1, not_shown: 2 } as Pick<JobsSearchResponse, 'results' | 'jobs_read' | 'duplicates_removed' | 'not_shown'>;
-    expect(searchSummary(base)).toBe('2 postings shown · 5 postings read · 1 duplicate merged · 2 left out (not eligible, or missing a keyword)');
-    expect(searchSummary({ ...base, results: [{}] as JobResult[], jobs_read: 1, duplicates_removed: 0, not_shown: 0 })).toBe('1 posting shown · 1 posting read');
-  });
-  it('names the failed source and its message', () => {
-    expect(failureText({ source: 'personio', label: 'Personio (sample)', is_sample: true, message: 'HTTP 503' })).toBe('Personio (sample) could not be read: HTTP 503');
-  });
-});
-
-describe('form', () => {
-  it('checks the limit range and builds a trimmed request', () => {
-    expect(validateForm(form())).toEqual({});
-    expect(validateForm(form({ limit: '0' })).limit).toMatch(/1 to 200/);
-    expect(validateForm(form({ limit: '201' })).limit).toBeDefined();
-    expect(validateForm(form({ limit: '' })).limit).toBeDefined();
-    expect(validateForm(form({ limit: '2.5' })).limit).toBeDefined();
-    expect(toRequest(form())).toEqual({ keywords: 'dbt', country: 'Germany', city: '', remote: false, limit: 50, include_ineligible: false });
-  });
 });
 
 describe('use hint', () => {
   const handoff = (work_country: string) => ({ job_description: '', company: 'c', role: 'r', work_country, provenance: {} });
-  it('warns when the description or country is missing', () => {
-    expect(useHint({ has_description: true, handoff: handoff('DE') })).toBe('');
-    expect(useHint({ has_description: false, handoff: handoff('') })).toMatch(/paste it.*choose it/);
+  const job = (description_kind: string) => ({ title: 't', company: 'c', url: '', remote: 'unknown', description: '', description_kind });
+  it('warns when the description or country is missing, or the text is a snippet', () => {
+    expect(useHint({ has_description: true, handoff: handoff('DE'), job: job('full') })).toBe('');
+    expect(useHint({ has_description: false, handoff: handoff(''), job: job('none') })).toMatch(/paste it.*choose it/);
+    expect(useHint({ has_description: true, handoff: handoff('DE'), job: job('snippet') })).toMatch(/snippet/);
   });
 });
 
