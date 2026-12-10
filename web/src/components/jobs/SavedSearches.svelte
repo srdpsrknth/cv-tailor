@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { SavedSearchView, SavedSearchesView } from '../../api/generated';
   import { ApiError } from '../../api/http';
   import type { JobsApi } from '../../api/types';
@@ -11,8 +11,17 @@
     profileId,
     current,
     busy,
+    sourcesRevision,
     onrun,
-  }: { api: JobsApi; profileId: string; current: FormValues; busy: boolean; onrun: (search: SavedSearchView) => void } = $props();
+  }: {
+    api: JobsApi;
+    profileId: string;
+    current: FormValues;
+    busy: boolean;
+    /** The board list's revision: a change (a board added or removed) reloads which boards each search misses. */
+    sourcesRevision: string | null | undefined;
+    onrun: (search: SavedSearchView) => void;
+  } = $props();
 
   let view = $state<SavedSearchesView | null>(null);
   let loadError = $state<string | null>(null);
@@ -35,7 +44,10 @@
     }
   }
 
-  onMount(() => { void load(); });
+  $effect(() => {
+    void sourcesRevision;
+    untrack(() => { void load(); });
+  });
 
   async function startNaming(): Promise<void> {
     naming = true;

@@ -118,15 +118,23 @@
     }
   }
 
-  async function toggle(source: ConfiguredSource, enabled: boolean): Promise<void> {
+  async function toggle(source: ConfiguredSource, box: HTMLInputElement): Promise<void> {
     if (!view) return;
+    const enabled = box.checked;
     pending = source.source_id;
     listError = null;
     try {
       set(await api.setJobSourceEnabled(profileId, source.source_id, enabled, view.revision ?? null));
       message = `${source.label} ${enabled ? 'will be searched' : 'is switched off'}.`;
     } catch (e) {
-      listError = (await stale(e)) ? 'The board list changed in another window. It is reloaded; try again.' : e instanceof Error ? e.message : 'The board could not be changed.';
+      // The box shows what is saved, not the click that failed. A reloaded list may leave
+      // `source.enabled` unchanged, so Svelte would not rewrite the box: set it here.
+      box.checked = source.enabled;
+      listError = (await stale(e))
+        ? 'The board list changed in another window. It is reloaded; try again.'
+        : `${source.label} could not be ${enabled ? 'switched on' : 'switched off'}. ${e instanceof Error ? e.message : ''}`.trim();
+      const saved = view?.sources.find((s) => s.source_id === source.source_id);
+      if (saved) box.checked = saved.enabled;
     } finally {
       pending = null;
     }
@@ -213,7 +221,7 @@
             <div class="jobs-inline-actions">
               <label class="check">
                 <input type="checkbox" checked={source.enabled} disabled={pending === source.source_id}
-                  onchange={(e) => toggle(source, e.currentTarget.checked)} />
+                  onchange={(e) => toggle(source, e.currentTarget)} />
                 Search this board<span class="vh">: {source.label}</span>
               </label>
               {#if confirming === source.source_id}

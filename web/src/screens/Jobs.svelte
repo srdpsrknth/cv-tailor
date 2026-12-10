@@ -38,6 +38,16 @@
   let page = $state<JobSearchPage | null>(null);
   let cursors = $state<(string | null)[]>([null]);
   let paging = $state(false);
+  /** A results request that failed; the page already shown stays (review fix 2). */
+  let pageError = $state<string | null>(null);
+  /** What "Try again" beside a page error repeats: the load or the page move that failed. */
+  let retry: (() => void) | null = null;
+  /** What "Search again" repeats: the last request sent, a saved search included. */
+  let lastRequest = $state<JobSearchStart | null>(null);
+  /** A reattached search loads its results without taking focus from the page heading. */
+  let quiet = false;
+  /** Bumped by every new search, so an older reattach cannot overwrite it. */
+  let generation = 0;
   let selectedKey = $state<string | null>(null);
   let wide = $state(false);
   let announce = $state('');
@@ -46,6 +56,9 @@
   let watch: RunWatch | null = null;
 
   const running = $derived(runId !== null && progress.finished === null && !searchError);
+  /** Between the terminal event and the first page (up to a few seconds, or a reattach). */
+  const awaitingResults = $derived(runId !== null && progress.finished !== null && progress.finished !== 'failed'
+    && !searchError && page === null && pageError === null);
   const selected = $derived(page?.results.find((r) => r.key === selectedKey) ?? page?.results[0] ?? null);
   const noBoards = $derived(sources !== null && sources.sources.length === 0);
   const allOff = $derived(sources !== null && sources.sources.length > 0 && sources.enabled_count === 0);
@@ -89,14 +102,18 @@
   });
 
   async function reattach(id: string): Promise<void> {
+    const mine = generation;
     try {
       const status = await api.jobSearchStatus(profileId, id);
+      // The user started a search while this request was out: theirs wins.
+      if (mine !== generation || runId !== null) return;
       runId = id;
+      quiet = true;
       progress = emptyProgress();
       follow(id);
       if (status.state === 'finished') announce = 'Showing your last search.';
     } catch {
-      remember(null);
+      if (mine === generation) remember(null);
     }
   }
 
@@ -110,7 +127,7 @@
       {
         onEvent: (event) => {
           progress = applyEvent(progress, event);
-          if (event.type === 'done' || event.type === 'cancelled') void loadPage(id, null, true);
+          if (event.type === 'done' || event.type === 'cancelled') void loadPage(id, null, { focus: !quiet });
           if (event.type === 'failed') { searchError = progress.error; remember(null); }
         },
         onState: (state) => {
@@ -122,37 +139,53 @@
   }
 
   async function start(body: JobSearchStart): Promise<void> {
+    generation += 1;
+    quiet = false;
     searchError = null;
+    pageError = null;
     fieldErrors = {};
     page = null;
     cancelling = false;
     progress = emptyProgress();
+    lastRequest = body;
     try {
       const started = await api.startJobSearch(profileId, body);
+      watch?.close();
       runId = started.run_id;
       cursors = [null];
       if (body.saved_search_id) values = formFrom(started.values);
       remember(started.run_id);
       announce = 'Search started.';
       follow(started.run_id);
+      // The search button disables itself: keep focus on the search, not on the page body.
+      await tick();
+      document.getElementById('jobs-progress-h')?.focus();
     } catch (e) {
       runId = null;
-      if (e instanceof ApiError && e.code === 'invalid_query') {
-        fieldErrors = { query: e.message };
+      const field = e instanceof ApiError ? fieldOf(e) : null;
+      if (field) {
+        fieldErrors = { [field]: e instanceof Error ? e.message : '' };
         await tick();
-        document.getElementById('jobs-query')?.focus();
-      } else if (e instanceof ApiError && e.status === 400 && /country/i.test(e.message)) {
-        fieldErrors = { country: e.message };
-        await tick();
-        document.getElementById('jobs-country')?.focus();
+        document.getElementById(`jobs-${field}`)?.focus();
       } else {
         searchError = e instanceof Error ? e.message : 'The search could not start.';
       }
     }
   }
 
+  /** The form field a refused search names: the query, or a value the server marks by path. */
+  function fieldOf(e: ApiError): 'query' | 'country' | null {
+    if (e.code === 'invalid_query') return 'query';
+    return e.problems.some((p) => p.path === 'country') ? 'country' : null;
+  }
+
   function search(): void {
     if (values) void start(toStart(values));
+  }
+
+  function searchAgain(): void {
+    if (lastRequest) void start(lastRequest);
+    else search();
   }
 
   function runSaved(saved: SavedSearchView): void {
@@ -162,6 +195,9 @@
   async function cancel(): Promise<void> {
     if (!runId) return;
     cancelling = true;
+    // The Cancel button disables itself; keep focus inside the progress section.
+    await tick();
+    document.getElementById('jobs-progress-h')?.focus();
     try {
       await api.cancelJobSearch(profileId, runId);
     } catch (e) {
@@ -170,18 +206,35 @@
     }
   }
 
-  async function loadPage(id: string, cursor: string | null, first = false): Promise<void> {
+  /** Load one page of the run. A failure leaves the page shown as it is and says so above it. */
+  async function loadPage(id: string, cursor: string | null, { focus = true } = {}): Promise<boolean> {
     paging = true;
+    pageError = null;
     try {
       const next = await api.jobSearchResults(profileId, id, cursor);
+      if (id !== runId) return false;
       page = next;
       selectedKey = next.results[0]?.key ?? null;
       announce = `${pageLabel(next.page)}.`;
-      await tick();
-      resultsHeading?.focus();
-      if (first) cursors = [null];
+      if (cursor === null) cursors = [null];
+      if (focus) {
+        await tick();
+        resultsHeading?.focus();
+      }
+      return true;
     } catch (e) {
-      searchError = e instanceof Error ? e.message : 'The results could not be loaded.';
+      if (id !== runId) return false;
+      if (e instanceof ApiError && e.status === 404) {
+        // The server no longer keeps this search (restarted, or it is old).
+        remember(null);
+        runId = null;
+        page = null;
+        searchError = 'This search is no longer kept on the server. Search again.';
+        return false;
+      }
+      pageError = e instanceof Error ? e.message : 'The results could not be loaded.';
+      retry = () => { void loadPage(id, cursor, { focus }); };
+      return false;
     } finally {
       paging = false;
     }
@@ -190,15 +243,19 @@
   async function nextPage(): Promise<void> {
     if (!runId || !page?.next_cursor) return;
     const cursor = page.next_cursor;
-    await loadPage(runId, cursor);
-    cursors = [...cursors, cursor];
+    if (await loadPage(runId, cursor)) cursors = [...cursors, cursor];
+    else retry = () => { void nextPage(); };
   }
 
   async function previousPage(): Promise<void> {
     if (!runId || cursors.length < 2) return;
     const back = cursors.slice(0, -1);
-    await loadPage(runId, back[back.length - 1]);
-    cursors = back;
+    if (await loadPage(runId, back[back.length - 1])) cursors = back;
+    else retry = () => { void previousPage(); };
+  }
+
+  function retryPage(): void {
+    retry?.();
   }
 
   function use(result: JobResultView): void {
@@ -236,7 +293,7 @@
   {#if values && defaults}
     <div class="jobs-top">
       <SearchForm bind:values seniorityOptions={defaults.vocabulary.seniority} pageSizeMax={defaults.page_size_max} busy={running} {fieldErrors} onsearch={search} />
-      <SavedSearches {api} {profileId} current={values} busy={running} onrun={runSaved} />
+      <SavedSearches {api} {profileId} current={values} busy={running} sourcesRevision={sources?.revision} onrun={runSaved} />
     </div>
   {:else if !defaultsError}
     <p class="muted" role="status">Loading the search settings</p>
@@ -245,7 +302,11 @@
   {#if running}
     <SearchProgress {progress} {cancelling} {connection} oncancel={cancel} oncheck={() => watch?.check()} />
   {:else if searchError}
-    <div class="banner bad" role="alert"><span>The search stopped. {searchError}</span><button class="linkbtn" onclick={search}>Search again</button></div>
+    <div class="banner bad" role="alert"><span>The search stopped. {searchError}</span><button class="linkbtn" onclick={searchAgain}>Search again</button></div>
+  {:else if awaitingResults}
+    <p class="muted jobs-wait" role="status">Loading the results</p>
+  {:else if pageError && !page}
+    <div class="banner bad" role="alert" data-testid="page-error"><span>The results could not be loaded. {pageError}</span><button class="linkbtn" onclick={retryPage}>Try again</button></div>
   {:else if page}
     <div class="jobs-results">
       <div class="jobs-list-col">
@@ -253,6 +314,9 @@
           <h2 bind:this={resultsHeading} tabindex="-1" class="jobs-results-h">Results</h2>
           <p class="muted jobs-summary">{pageLabel(page.page)}{page.query ? ` for ${page.query}` : ''}</p>
         </div>
+        {#if pageError}
+          <div class="banner bad" role="alert" data-testid="page-error"><span>That page could not be loaded; the results below are unchanged. {pageError}</span><button class="linkbtn" onclick={retryPage}>Try again</button></div>
+        {/if}
         <SearchReport {page} />
 
         {#if page.results.length === 0}

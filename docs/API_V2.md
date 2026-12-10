@@ -196,7 +196,7 @@ The status line reads `{p}/spend` through `getStatus`, and labels each figure by
 | Method | Path | Notes |
 |---|---|---|
 | GET | `defaults` | The profile's resolved search values, `page_size_max`, board counts, and the vocabulary (board states, exclusion reasons, signals, eligibility, seniority, languages). The screen shows these labels and restates no rule |
-| POST | `searches` | 202 with `run_id`, `events_url`, `cancel_url` and the resolved `values`. Body fields left out (or null) take the profile's values; `saved_search_id` runs a saved search. An invalid query is 400 `invalid_query` and an unknown country 400 `invalid_request`, both before any request. 409 `search_active` while this profile has a search running |
+| POST | `searches` | 202 with `run_id`, `events_url`, `cancel_url` and the resolved `values`. Body fields left out (or null) take the profile's values; `saved_search_id` runs a saved search. An invalid query is 400 `invalid_query`; an unknown country is 400 `invalid_request` with `problems: [{path: "country"}]`. Both are refused before any request. 409 `search_active` while this profile has a search running |
 | GET | `searches/{run_id}` | Run state and the events so far |
 | GET | `searches/{run_id}/events` | SSE: `start` (`total`, `boards`), one `board` per board as it finishes (its state, counts, `done`, `total`), then `done` or `cancelled` (`state`: `complete`, `partial` or `cancelled`) or `failed`. Reattach with `Last-Event-ID` or `?after=` (R7) |
 | POST | `searches/{run_id}/cancel` | Stops after the requests already sent; the boards read so far are kept |
@@ -210,7 +210,7 @@ The status line reads `{p}/spend` through `getStatus`, and labels each figure by
 | GET, POST | `saved-searches` | List, or save the current query and filters under a name (a duplicate name is refused on `name`) |
 | DELETE | `saved-searches/{id}?expected_revision=` | |
 
-Search runs use their own registry (`runs.search_registry`), so a search never blocks a generation run. Tests set `routes_jobs.SEARCH_RUNTIME` to a `RecordingTransport` and a `FakeClock`; the end-to-end server does the same in `web/tests/e2e/server/stub_jobs.py`. The legacy `/api/v2/job-sources`, `{p}/job-search`, `{p}/jobs/search` and `/api/v2/jobs/sources` routes were removed (D12, D16).
+Search runs use their own registry (`runs.search_registry`), so a search never blocks a generation run. Each finished search holds its result for paging, so the registry keeps at most `SEARCH_RUNS_PER_PROFILE` (3) finished searches per candidate and none older than `SEARCH_RUN_TTL_SECONDS` (30 minutes); after that its routes answer 404 and the screen asks for a new search. Every board-list or saved-search write keeps the previous file as a backup, the newest 10 per file (`jobsearch.storage.MAX_BACKUPS`). Tests set `routes_jobs.SEARCH_RUNTIME` to a `RecordingTransport` and a `FakeClock`; the end-to-end server does the same in `web/tests/e2e/server/stub_jobs.py`. The legacy `/api/v2/job-sources`, `{p}/job-search`, `{p}/jobs/search` and `/api/v2/jobs/sources` routes were removed (D12, D16).
 
 ### Posting hand-off from Jobs (WP11 → WP6)
 

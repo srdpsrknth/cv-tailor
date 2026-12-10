@@ -140,7 +140,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
     },
     async startJobSearch(profileId, body) {
       await wait();
-      if ((body.country ?? '').toLowerCase() === 'atlantis') throw new ApiError(400, 'invalid_request', 'Unknown search country. Use a supported country name or code.');
+      if ((body.country ?? '').toLowerCase() === 'atlantis') { const m = 'Unknown search country. Use a supported country name or code.'; throw new ApiError(400, 'invalid_request', m, [{ path: 'country', message: m }]); }
       if ((body.query ?? '').split('"').length % 2 === 0) throw new ApiError(400, 'invalid_query', 'A quoted phrase is missing its closing quote.');
       const runId = `mockrun${++counter}`;
       const saved_values = body.saved_search_id ? saved.find((s) => s.id === body.saved_search_id) : undefined;

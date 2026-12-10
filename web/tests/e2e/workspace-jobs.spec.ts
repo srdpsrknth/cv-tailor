@@ -202,6 +202,41 @@ test('saves the current search, runs it and deletes it', async ({ page }) => {
   await expect(saved).toContainText('Deleted “Analytics titles e2e”.');
 });
 
+test('a failed page move keeps the page and the cursor, and Try again repeats it', async ({ page }) => {
+  await open(page, 1440);
+  let fail = true;
+  await page.route(/\/jobs\/searches\/[^/]+\/results\?cursor=/, (route) =>
+    fail ? route.fulfill({ status: 500, contentType: 'application/json',
+      body: JSON.stringify({ detail: { code: 'internal_error', message: 'Synthetic paging failure.', problems: [] } }) })
+      : route.fallback());
+  await search(page);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  const error = page.getByTestId('page-error');
+  await expect(error).toContainText('Synthetic paging failure.');
+  await expect(page.locator('.jobs-summary')).toContainText(/Results 1–10/);
+  await expect(page.locator('article.jobs-card')).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  fail = false;
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('.jobs-summary')).toContainText(/Results 11–/);
+  await expect(page.getByTestId('page-error')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Previous page' })).toBeEnabled();
+});
+
+test('a board switch that fails is put back and explained', async ({ page }) => {
+  await open(page, 1440);
+  await page.route(/\/jobs\/sources\/[^/?]+$/, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, contentType: 'application/json',
+        body: JSON.stringify({ detail: { code: 'internal_error', message: 'Synthetic write failure.', problems: [] } }) })
+      : route.fallback());
+  const toggle = page.getByLabel('Search this board: Nordwind Analytics GmbH');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'could not be switched off' })).toContainText('Synthetic write failure.');
+  await expect(toggle).toBeChecked();
+});
+
 test('a candidate with no boards is led to the board editor', async ({ page }) => {
   const remember = (id: string) => page.request.put('/api/v2/preferences/gui-profile', { headers: write, data: { profile_id: id } });
   await remember('marketer_b');

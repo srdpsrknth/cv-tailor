@@ -9,7 +9,7 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
 - **WP4:** The owner approved integration and the redesign branch fast-forwarded to `f1def50`. See [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
 - **Next step:** The plan was revised on 2026-12-09 (see the plan's [Revision 2026-12-09](JOB_SEARCH_REDESIGN_PLAN.md#revision-2026-12-09)). The owner confirmed it on 2026-12-10. WP0b is done. WP7a is **in review** on `arundhathi/job-search-redesign--wp7a`: the orchestrator reviews it and, with the owner's OK, merges it into `arundhathi/job-search-redesign`. After that, WP5, WP6 and WP10 can start in parallel.
-- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02); 2,451 passed, 5 skipped after WP0b (2026-12-10); 2,458 passed, 5 skipped on `--wp7a` (2026-12-10).
+- **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02); 2,451 passed, 5 skipped after WP0b (2026-12-10); 2,458 passed, 5 skipped on `--wp7a` (2026-12-10); 2,467 passed, 5 skipped after the WP7a review fixes.
 
 ## Connector→engine contract (WP3, published for WP4)
 
@@ -93,7 +93,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | Superseded by WP7a (2026-12-09 revision) | — | | |
 | WP8 | Optional paid enrichment | todo | | |
-| WP9 | Retire old modules, docs, ADR approval, final PR | todo | | |
+| WP9 | Retire old modules, docs, ADR approval, final PR | todo | | Since WP7a these are unreachable dead code (no route, CLI command or test calls them): `app_bridge.search_from_fields`, `app_bridge.run_job_search`, `app_bridge.source_coverage` and `services/job_connectors.py` with its `SAMPLE_*` boards. Delete them with the other `services/job_*.py` modules. |
 | WP10 | Source coverage: catalogues, per-profile domains, careers-page connector, keyed aggregators, source health | todo | | |
 | WP11 | User intent: suggested searches, intent filters, must-have terms | todo | | |
 
@@ -153,6 +153,8 @@ Newest first. Use this format:
 - Changed: `/api/v2/profiles/{id}/jobs/*` now runs on `jobsearch.service` only (R22): search as an SSE run with progress per board, cancel and reattach (R7), global paging over the run's snapshot, the funnel and per-board status; boards (list, validate, add, enable, remove, import) and saved searches through `jobsearch.manage` with revision checks and backups; labels from `jobsearch.present`. Removed the legacy `/job-sources`, `{p}/job-search`, `{p}/jobs/search` and `/jobs/sources` routes and their schemas (D12, D16). `services/job_*.py` are untouched (WP9). The Jobs screen was rebuilt: query grammar help, filters, progress with cancel, board status, funnel, paging, saved searches, an empty state that leads to the new board editor, and the kept result card, match details, preview pane and hand-off. Sample boards exist only with `?api=mock`.
 - Tests: `pytest -q` → 2,458 passed, 5 skipped. `npm run check` clean; vitest 288 passed; Playwright `workspace-jobs` 15 passed (offline boards in `web/tests/e2e/server/stub_jobs.py`); full Playwright run 159 passed (one palette focus test failed once and passed on rerun; not touched by WP7a). `check:dist` current; API types regenerated.
 - Commits: `074b8ed` (API), `94cdb60` (screen), `f6303ae` (e2e), `b22ce1a` (docs).
+- Review fixes (orchestrator review, 2026-12-10): search runs keep at most 3 finished snapshots per candidate and none older than 30 minutes; a cancel after the last board leaves the run complete; country and page-size errors carry a `problems` path; only a duplicate board is reported as one; pydantic errors never echo their input; `job_sources.yaml` and `saved_searches.yaml` keep their newest 10 backups. The screen puts a failed board switch back, keeps the page and cursor when a page move fails (inline error with Try again), shows "Loading the results" between the last event and the first page, ignores a slow reattach once the user has started a search, moves focus to the progress heading on start and cancel, refreshes saved searches when boards change, and "Search again" repeats the last request.
+- Tests after the review fixes: `pytest -q` → 2,467 passed, 5 skipped; `npm run check` clean; vitest 295 passed; Playwright 161 passed; `check:dist` current.
 - Next: review and merge WP7a; then WP5, WP6 and WP10.
 - Blockers or questions: the CLI `jobs sources` commands do not use `jobsearch.manage` yet, so the CLI and the API keep separate edit code (follow-up, WP8 or WP9). A search of the owner's real boards was not run (it needs the owner's OK). The Ashby hold reason shown to users cites "ADR 0033 §1", which is internal wording.
 

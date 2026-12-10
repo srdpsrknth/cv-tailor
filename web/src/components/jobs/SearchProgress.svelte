@@ -19,7 +19,7 @@
 
 <section class="jobs-progress" aria-labelledby="jobs-progress-h">
   <div class="jobs-progress-head">
-    <h2 id="jobs-progress-h">Searching</h2>
+    <h2 id="jobs-progress-h" tabindex="-1">Searching</h2>
     <button type="button" class="btn" onclick={oncancel} disabled={cancelling}>{cancelling ? 'Cancelling' : 'Cancel search'}</button>
   </div>
   <progress max={progress.total || 1} value={progress.done} aria-labelledby="jobs-progress-h" aria-describedby="jobs-progress-text"></progress>
