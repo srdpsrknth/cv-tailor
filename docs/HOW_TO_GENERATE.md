@@ -798,6 +798,60 @@ clearer errors. `python cvtailor.py doctor` diagnoses most setup problems.
 
 ---
 
+## OneDrive sync
+
+To use the same profiles and applications on a Mac and a Windows PC, three folders of the
+private store are links into one OneDrive folder: `profiles/`, `outputs/` (the
+applications) and `applications/` (the older archive). Everything else in the store stays
+on each device. The full plan, and the rules while it is in progress, are in
+[ONEDRIVE_SYNC_PLAN.md](ONEDRIVE_SYNC_PLAN.md).
+
+**Check a device** (read-only, free, works offline):
+
+```bash
+python cvtailor.py store doctor              # folders named in words
+python cvtailor.py store doctor --show-paths # also print where each link points
+```
+
+It reports, one line each, whether each folder is a plain folder, a symbolic link or a
+directory junction and whether its OneDrive folder exists; files that are online-only;
+sync conflict copies; on Windows, the longest path against the 260-character limit and
+whether long paths are enabled; the PDF compiler; and this device's app version. It exits
+with 1 if anything is marked FAIL. `python cvtailor.py doctor` mentions it when the store
+is linked.
+
+**Create or repair the links.** Both scripts only print what they would do until you add
+`--apply` (macOS) or `-Apply` (Windows), and they are safe to run again. The first
+argument is the store (`CVTAILOR_STORE`), the second the CV Tailor folder inside OneDrive.
+
+```bash
+# macOS: symbolic links
+scripts/link_onedrive_store.sh ~/cvtailor-store ~/Library/CloudStorage/OneDrive-Personal/CV\ Tailor
+scripts/link_onedrive_store.sh ~/cvtailor-store ~/Library/CloudStorage/OneDrive-Personal/CV\ Tailor --apply
+```
+```powershell
+# Windows: directory junctions (no administrator rights needed)
+.\scripts\link_onedrive_store.ps1 -Store C:\cvtailor-store -OneDrive "$env:OneDrive\CV Tailor"
+.\scripts\link_onedrive_store.ps1 -Store C:\cvtailor-store -OneDrive "$env:OneDrive\CV Tailor" -Apply
+```
+
+The scripts never delete anything. A local folder with content is moved to
+`<store>/.backups/onedrive-link-<time>/` and copied into the OneDrive folder if that is
+empty. If both have content, or an existing link already points at another folder with
+content, the script leaves that folder alone and says so: reconcile by hand, then run it
+again. Run `store doctor` afterwards.
+
+**Keep the files on the device.** In Finder or File Explorer, right-click the CV Tailor
+OneDrive folder and choose **Always keep on this device**. The doctor warns about
+online-only files.
+
+**Windows path length.** New application folders get shorter names so the deepest file
+stays within 160 characters of the store. If the doctor still reports paths near 260,
+enable long paths (an administrator sets `LongPathsEnabled`) or move OneDrive closer to
+the drive root; MiKTeX may fail on long paths even when Windows allows them.
+
+---
+
 ## If something goes wrong
 
 | Symptom | Cause and fix |
