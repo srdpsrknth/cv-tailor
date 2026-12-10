@@ -88,7 +88,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP3 | Engine: fetch, orchestration, query, match, eligibility, rank, service | done (7c96e2a) | `arundhathi/job-search-redesign` (via `--wp3`) | `7c96e2a` |
 | WP4 | Connectors: fixes, country inference, language detection, new families, Workday | done (f1def50) | `arundhathi/job-search-redesign` (via `--wp4`) | `f1def50` |
 | WP0b | Merge `refactor/architecture-v2`, remove the hardcoded credential (R26) | done (see log) | `arundhathi/job-search-redesign` | |
-| WP7a | UI on the new engine: API v2 jobs routes, Jobs screen, sources editor, progress and cancel | in review: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp7a` | LASTCOMMIT |
+| WP7a | UI on the new engine: API v2 jobs routes, Jobs screen, sources editor, progress and cancel | in review: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp7a` | `b22ce1a` |
 | WP5 | State: sweep and expiry, shortlist | todo | | |
 | WP6 | Hand-off and paste-URL import | todo | | |
 | WP7 | Superseded by WP7a (2026-12-09 revision) | — | | |
@@ -152,7 +152,7 @@ Newest first. Use this format:
 ### 2026-12-10, Claude Code (Sonnet 5.5), WP7a
 - Changed: `/api/v2/profiles/{id}/jobs/*` now runs on `jobsearch.service` only (R22): search as an SSE run with progress per board, cancel and reattach (R7), global paging over the run's snapshot, the funnel and per-board status; boards (list, validate, add, enable, remove, import) and saved searches through `jobsearch.manage` with revision checks and backups; labels from `jobsearch.present`. Removed the legacy `/job-sources`, `{p}/job-search`, `{p}/jobs/search` and `/jobs/sources` routes and their schemas (D12, D16). `services/job_*.py` are untouched (WP9). The Jobs screen was rebuilt: query grammar help, filters, progress with cancel, board status, funnel, paging, saved searches, an empty state that leads to the new board editor, and the kept result card, match details, preview pane and hand-off. Sample boards exist only with `?api=mock`.
 - Tests: `pytest -q` → 2,458 passed, 5 skipped. `npm run check` clean; vitest 288 passed; Playwright `workspace-jobs` 15 passed (offline boards in `web/tests/e2e/server/stub_jobs.py`); full Playwright run 159 passed (one palette focus test failed once and passed on rerun; not touched by WP7a). `check:dist` current; API types regenerated.
-- Commits: `074b8ed` (API), `94cdb60` (screen), `f6303ae` (e2e), LASTCOMMIT (docs).
+- Commits: `074b8ed` (API), `94cdb60` (screen), `f6303ae` (e2e), `b22ce1a` (docs).
 - Next: review and merge WP7a; then WP5, WP6 and WP10.
 - Blockers or questions: the CLI `jobs sources` commands do not use `jobsearch.manage` yet, so the CLI and the API keep separate edit code (follow-up, WP8 or WP9). A search of the owner's real boards was not run (it needs the owner's OK). The Ashby hold reason shown to users cites "ADR 0033 §1", which is internal wording.
 
