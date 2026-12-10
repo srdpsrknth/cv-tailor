@@ -27,6 +27,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from config import Config
 from services.profile_store import validate_profile_id
+from services.sync_conflicts import is_sync_conflict
 
 from . import runs as run_module
 from . import schemas as s
@@ -136,7 +137,7 @@ def _check_revision(revision: str, *, original: bool = False) -> str:
 def _safe_name(name: str) -> str:
     """Refuse traversal, hidden files and sync-conflict copies before any whitelist lookup."""
     if (not name or name != Path(name).name or name.startswith(".") or ".." in name
-            or "/" in name or "\\" in name or "\x00" in name or ".sync-conflict-" in name.lower()):
+            or "/" in name or "\\" in name or "\x00" in name or is_sync_conflict(name)):
         raise api_error(400, "invalid_artifact", "Invalid document name.")
     return name
 
@@ -487,6 +488,7 @@ def application_detail(app: Application = Depends(application), include_quality:
         detail["artifacts"] = _artifacts(folder)
         detail["manifest"] = _without_paths(detail.get("manifest"), app.config)
         detail["links"] = bridge.application_links(folder)
+        detail["conflicts"] = bridge.application_conflicts(app.config, app.profile_id, app.job_id)
         return detail
 
 

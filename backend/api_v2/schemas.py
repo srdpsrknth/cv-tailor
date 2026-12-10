@@ -284,6 +284,31 @@ class Artifact(BaseModel):
     kind: str
 
 
+class SyncConflict(BaseModel):
+    """A file a sync tool saved twice because two devices changed it before syncing (F4)."""
+
+    file: str = Field(description="The file, relative to the application or profile folder.")
+    copy_file: str = Field(description="The sync tool's copy of the other device's version, in the same folder.")
+    label: str = Field(description="What the file is, for the user (\"CV and cover letter content\").")
+    device: Optional[str] = Field(default=None, description="The device the copy names, when the name carries one.")
+    file_modified: Optional[str] = Field(default=None, description="When the file was last changed (UTC), or null if missing.")
+    copy_modified: Optional[str] = Field(default=None, description="When the copy was last changed (UTC).")
+
+
+class SyncConflictChoice(BaseModel):
+    file: str
+    copy_file: str
+    keep: Literal["file", "copy"] = Field(
+        description="file keeps the version under the file's own name; copy puts the copy under that name.")
+
+
+class SyncConflictResolved(BaseModel):
+    kept: str
+    backup: Optional[str] = Field(
+        default=None, description="Where the other version was moved, relative to the folder; null if nothing was replaced.")
+    conflicts: List[SyncConflict] = Field(description="The conflicts that remain in the folder.")
+
+
 class ApplicationSummary(_Open):
     job_id: str
     title: str
@@ -337,6 +362,7 @@ class ApplicationDetail(_Open):
     letter_words: Optional[int] = None
     artifacts: List[Artifact] = Field(default_factory=list)
     links: ApplicationLinks = Field(default_factory=lambda: ApplicationLinks())
+    conflicts: List[SyncConflict] = Field(default_factory=list)
 
 
 class PostingText(BaseModel):

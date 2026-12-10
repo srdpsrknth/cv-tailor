@@ -23,6 +23,7 @@ from .routes_newapp import router as newapp_router  # noqa: E402
 from .routes_library import router as library_router  # noqa: E402
 from .routes_profile import router as profile_router  # noqa: E402
 from .routes_jobs import router as jobs_router  # noqa: E402
+from .routes_conflicts import router as conflicts_router  # noqa: E402
 
 __all__ = ["PREFIX", "install_api_v2", "router"]
 
@@ -36,3 +37,4 @@ def install_api_v2(app: FastAPI) -> None:
     app.include_router(library_router)  # WP8
     app.include_router(profile_router)  # WP10: sections, settings, key check, setup checks
     app.include_router(jobs_router)
+    app.include_router(conflicts_router)  # S2: sync conflict copies
