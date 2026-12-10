@@ -216,3 +216,58 @@ def test_portal_answers_round_trip(config):
     saved = save_answer_sheet(config, **target, expected_revision=None, questions=questions,
                               edits=[AnswerEdit(question_id="q", text="First draft.")])
     assert load_answer_sheet(config, **target) == saved
+
+
+# --- guidance scripts (F2) ----------------------------------------------------------------
+
+
+def declare_rules(config, profile_id=PROFILE) -> Path:
+    path = config.store.profile_path(profile_id)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["rules"] = {"employers": {}, "banned_tools": [], "summary_forbidden_verbs": None,
+                     "visa_label": None, "home_countries": [], "local_permit_countries": []}
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return path.parent
+
+
+def alias_another_candidate(config) -> str:
+    """A candidate folder that is a link to another candidate's folder."""
+    from linked_store_support import link_directory
+
+    link_directory(config.store.profile_dir("alias"), config.store.profile_dir(PROFILE).resolve())
+    return "alias"
+
+
+def test_capture_candidate_policy_runs_on_the_store(config):
+    from scripts.capture_candidate_policy import capture
+
+    directory = declare_rules(config)
+    capture(config.store.root, PROFILE)
+    assert (directory / "candidate_guidance_snapshot.json").is_file()
+
+
+def test_capture_candidate_policy_refuses_an_alias_of_another_candidate(config):
+    from scripts.capture_candidate_policy import capture
+
+    directory = declare_rules(config)
+    with pytest.raises(ValueError, match="outside the store"):
+        capture(config.store.root, alias_another_candidate(config))
+    assert not (directory / "candidate_guidance_snapshot.json").exists()
+
+
+def test_migrate_candidate_guidance_runs_on_the_store(config, monkeypatch):
+    from scripts import migrate_candidate_guidance as migration
+
+    directory = declare_rules(config)
+    (directory / "candidate_guidance_snapshot.json").write_text('{"version": 1}', encoding="utf-8")
+    monkeypatch.setattr(migration, "convert", lambda archive, profile: {"version": 1})
+    assert migration.migrate(config.store.root, PROFILE, check=True) == "ready"
+
+
+def test_migrate_candidate_guidance_refuses_an_alias_of_another_candidate(config):
+    from scripts import migrate_candidate_guidance as migration
+
+    directory = declare_rules(config)
+    (directory / "candidate_guidance_snapshot.json").write_text('{"version": 1}', encoding="utf-8")
+    with pytest.raises(ValueError, match="alias"):
+        migration.migrate(config.store.root, alias_another_candidate(config), check=True)

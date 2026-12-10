@@ -27,9 +27,11 @@ from services.validation import ProfileRules
 
 def capture(store: Path, profile_id: str) -> None:
     candidate = validate_profile_id(profile_id)
+    # The store's profiles folder may be linked to a sync folder (F2), so compare
+    # resolved with resolved; a candidate folder linked to another candidate is refused.
     directory = (store / "profiles" / candidate).resolve()
-    if not directory.is_relative_to(store.resolve() / "profiles"):
-        raise ValueError("Profile directory is outside the store")
+    if directory != (store / "profiles").resolve() / candidate:
+        raise ValueError("Profile directory is outside the store or links to another candidate")
     profile_path = directory / "profile.yaml"
     voice_path = directory / "writing_style.json"
     sidecar_path = directory / "candidate_guidance_snapshot.json"

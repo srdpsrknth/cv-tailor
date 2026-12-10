@@ -63,10 +63,9 @@ def convert(archive, profile):
 
 def migrate(store: Path, profile_id: str, *, check: bool = False) -> str:
     candidate = validate_profile_id(profile_id)
-    store_root = store.resolve()
+    # The store's profiles folder may be linked to a sync folder (F2): whatever it
+    # resolves to is the store's own. A candidate folder must not alias another one.
     profiles = (store / "profiles").resolve()
-    if profiles.parent != store_root:
-        raise ValueError("Profiles directory must remain inside the selected store")
     directory = profiles / candidate
     if directory.resolve() != directory:
         raise ValueError("Profile directory must not alias another directory")
