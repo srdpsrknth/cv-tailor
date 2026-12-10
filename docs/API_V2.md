@@ -9,7 +9,7 @@ This is the JSON API the Svelte UI at `/app/` uses ([ADR 0031](DECISIONS/0031-we
   - `routes_answers.py`: the portal-answers estimate (WP9)
   - `routes_library.py`: Library health and the Desk (WP8)
   - `routes_profile.py`: profile sections, Settings, key verification and setup checks (WP10)
-  - `routes_jobs.py`: the Jobs screen's search, defaults and sources (WP11)
+  - `routes_jobs.py`: the Jobs screen's search runs, defaults, boards and saved searches on the `jobsearch` engine (WP7a)
   - `schemas.py`: the pydantic models
   - `security.py`: the local-only guard
   - `runs.py`: generation runs and server-sent events
@@ -154,11 +154,8 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 | GET | `/api/v2/settings` | `Config`, `price_freshness` | Provider, models, key state (`present`/`missing` and the variable's name), cost cap, price freshness. Never a key (WP10) |
 | POST | `/api/v2/settings/verify-key` | `doctor.check_api_key(verify=True)` | Free. Contacts the provider's key-metadata endpoint, generates nothing. `{state: verified|failed|missing, detail, fix, limit_remaining_usd}`; the key is scrubbed from every string (WP10) |
 | GET | `/api/v2/setup/checks` | `doctor` checks | The doctor's local checks plus fonts and LibreOffice, each with a `fix` hint; no profile check, and the key is not verified (WP10). Each check has a `label` in words; `detail` and `fix` describe local folders in words, and `technical` holds the exact text with paths, for a collapsed "Technical details" (WP12) |
-| GET | `/api/v2/job-sources` | `source_coverage` | |
-| POST | `{p}/job-search` | `search_from_fields` | Free; `limit: null` uses the service default |
-| GET | `{p}/jobs/defaults` | profile search preferences | The form's starting values (WP11, `routes_jobs.py`) |
-| POST | `{p}/jobs/search` | `search_from_fields` | Free. Like `job-search`, plus per-result source labels, `is_sample`, duplicates, expiry and the posting `handoff` (`posting_handoff`). Writes only `jobs/<profile>/sweep.json` |
-| GET | `/api/v2/jobs/sources` | `source_coverage` | Today's sources, sample boards labelled |
+
+The job-search routes are listed under [Job search (WP7a)](#job-search-wp7a).
 
 ## Undo, restore and `lines_spare` (WP7)
 
@@ -192,9 +189,32 @@ Read-only routes for the New application screen. None calls a model or writes an
 
 The status line reads `{p}/spend` through `getStatus`, and labels each figure by its scope: "This run" and "All paid calls in <month>", with ", estimated" or ", partly estimated". The generated types are in `web/src/api/generated.ts`.
 
+### Job search (WP7a)
+
+`backend/api_v2/routes_jobs.py` delegates to `jobsearch.service`, `jobsearch.manage` and `jobsearch.present` only (R22); no route reads the old `services/job_*.py`. Every route is under `{p}/jobs/`, takes the profile in the path and never falls back to another profile. Every write needs `X-CV-Tailor: 1`. Search is free and builds no provider.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `defaults` | The profile's resolved search values, `page_size_max`, board counts, and the vocabulary (board states, exclusion reasons, signals, eligibility, seniority, languages). The screen shows these labels and restates no rule |
+| POST | `searches` | 202 with `run_id`, `events_url`, `cancel_url` and the resolved `values`. Body fields left out (or null) take the profile's values; `saved_search_id` runs a saved search. An invalid query is 400 `invalid_query` and an unknown country 400 `invalid_request`, both before any request. 409 `search_active` while this profile has a search running |
+| GET | `searches/{run_id}` | Run state and the events so far |
+| GET | `searches/{run_id}/events` | SSE: `start` (`total`, `boards`), one `board` per board as it finishes (its state, counts, `done`, `total`), then `done` or `cancelled` (`state`: `complete`, `partial` or `cancelled`) or `failed`. Reattach with `Last-Event-ID` or `?after=` (R7) |
+| POST | `searches/{run_id}/cancel` | Stops after the requests already sent; the boards read so far are kept |
+| GET | `searches/{run_id}/results?cursor=` | One page of the run's global ranking: `results`, `page` (`first`, `last`, `total`, `size`), `next_cursor`, `boards`, `funnel` (with `exclusions` as `{reason, label, count}`), `link_cards`, `notes`, `cancelled`. Paging reads the run's snapshot and never fetches again. 400 `invalid_cursor` |
+| GET | `sources` | The profile's boards with `revision`, and every family with `addable`, its policy status and reason, identifier label and hint, and regions |
+| POST | `sources/validate` | Checks one board without saving: `{valid, message, problems}` with field paths (`identifier`, `careers_url`, `company`) |
+| POST | `sources` | Adds a board (`expected_revision`). 422 `source_invalid` with `problems`; 409 `stale_sources` on a stale revision. The previous file is kept as a backup |
+| PATCH | `sources/{source_id}` | `{enabled, expected_revision}` |
+| DELETE | `sources/{source_id}?expected_revision=` | Removes a board, with a backup |
+| POST | `sources/import/preview`, `sources/import` | The board-list format (`ats:lever:token:Company`, `personio:tenant`, …). Preview lists `added` and per-line `issues`; import refuses a list with issues (`line N`) or with nothing new |
+| GET, POST | `saved-searches` | List, or save the current query and filters under a name (a duplicate name is refused on `name`) |
+| DELETE | `saved-searches/{id}?expected_revision=` | |
+
+Search runs use their own registry (`runs.search_registry`), so a search never blocks a generation run. Tests set `routes_jobs.SEARCH_RUNTIME` to a `RecordingTransport` and a `FakeClock`; the end-to-end server does the same in `web/tests/e2e/server/stub_jobs.py`. The legacy `/api/v2/job-sources`, `{p}/job-search`, `{p}/jobs/search` and `/api/v2/jobs/sources` routes were removed (D12, D16).
+
 ### Posting hand-off from Jobs (WP11 → WP6)
 
-Each `jobs/search` result carries `handoff`: `job_description`, `company`, `role`, `work_country` (an ISO code, only when the source verified it, else empty) and `provenance` (`url`, `source`, `posted_at`, `transferred_at`). "Use this posting" stores it in `sessionStorage` (`web/src/lib/handoff.ts`), keyed to the candidate, and opens `#new`. New application takes it for that candidate only: an empty form is filled (the country code shown as its name) and the hand-off is cleared; text already in the form is replaced only after "Replace with the posting from Jobs". Since WP12 the provenance fills "Posting URL" and "Posted on" and is sent with the run (below).
+Each job-search result (`{p}/jobs/searches/{run_id}/results`) carries `handoff`: `job_description`, `company`, `role`, `work_country` (an ISO code, only when the source verified it, else empty) and `provenance` (`url`, `source`, `posted_at`, `transferred_at`). "Use this posting" stores it in `sessionStorage` (`web/src/lib/handoff.ts`), keyed to the candidate, and opens `#new`. New application takes it for that candidate only: an empty form is filled (the country code shown as its name) and the hand-off is cleared; text already in the form is replaced only after "Replace with the posting from Jobs". Since WP12 the provenance fills "Posting URL" and "Posted on" and is sent with the run (below).
 
 ### Provenance and portal questions with a run (WP12)
 

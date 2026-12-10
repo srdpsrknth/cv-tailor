@@ -653,6 +653,18 @@ CLI job search reads configured public job boards. It is **free** and uses no AI
 API key. Source and saved-search commands work offline. Put the global
 `--profile-id` before `jobs`.
 
+### In the web app
+
+Open **Jobs**. It searches the same boards as the CLI, for the candidate chosen in the header, and is free.
+
+- **No boards yet:** the screen says so. Use **Add a board** (choose the source, enter the board's token or tenant; errors appear on the field) or **Paste a board list** (one entry per line, in the format below; **Check the list** first, then **Import**). Sources that cannot be added are listed under **Unavailable sources** with the reason.
+- **Query:** words, `"quoted phrases"`, `OR`, `-excluded` and `title:` work; **How to write a query** shows examples. A mistake is explained on the field before anything is fetched.
+- **Filters:** country and city, remote only, English only, seniority, and whether to include postings with an uncertain location, postings marked "check first", or postings you are not eligible for.
+- **While it runs:** each board reports as it finishes; **Cancel search** keeps the boards already read. Reloading the page returns to the same search.
+- **Results:** one ranking across all boards, paged with **Previous page** and **Next page**. Boards that failed, were held by policy or came from the cache are named above the results; **How N postings became M results** shows the funnel and what each filter removed. Workday careers pages appear as links to check yourself.
+- **Saved searches:** **Save this search** keeps the query and filters under a name; **Run** and **Delete** are beside each one.
+- **Use this posting** opens New application with the posting, company, role and its link filled in.
+
 ### Configure sources
 
 Each profile starts with an empty list. Add the public boards you want to search,
