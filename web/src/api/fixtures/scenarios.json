@@ -29,6 +29,12 @@
     ],
     "remembered": null
   },
+  "sync-conflict": {
+    "profiles": [
+      { "id": "mira-okafor", "name": "Mira Okafor", "usable": true }
+    ],
+    "remembered": null
+  },
   "none": {
     "profiles": [
       { "id": "old-draft", "name": "Old Draft", "usable": false, "unusable_reason": "profile.yaml does not pass validation" }

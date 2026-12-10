@@ -6,7 +6,7 @@ import { createEditMock } from './edit-mock';
 import { createAnswersMock } from './answers-mock';
 import { ApiError } from './http';
 import { createNewAppMock } from './newapp-mock';
-import { createLibraryMock, createStageStore, type StageStore } from './mock-library';
+import { createConflictStore, createLibraryMock, createStageStore, type StageStore } from './mock-library';
 import { createProfileSettingsMock, type ProfileMockOptions } from './profileApi';
 import { createJobsMock } from './jobsmock';
 import type { ApiClient, ProfileSummary, StatusLine } from './types';
@@ -186,12 +186,17 @@ export function createMockApi(options: MockOptions = {}): ApiClient {
   const wait = () => new Promise<void>((resolve) => setTimeout(resolve, options.delayMs ?? 0));
 
   const stages = createStageStore();
+  const conflicts = createConflictStore(options.scenario);
+  const workspaceMock = createWorkspaceMock(options, wait, stages);
   return {
-    ...createWorkspaceMock(options, wait, stages),
+    ...workspaceMock,
+    async getApplication(profileId: string, jobId: string) {
+      return { ...(await workspaceMock.getApplication(profileId, jobId)), conflicts: structuredClone(conflicts.get(jobId) ?? []) };
+    },
     ...createEditMock(options, wait),
     ...createNewAppMock(wait),
     ...createAnswersMock(options.scenario, wait),
-    ...createLibraryMock(wait, stages),
+    ...createLibraryMock(wait, stages, conflicts),
     ...createProfileSettingsMock(options.profile ?? {}, wait), // WP10
     ...createJobsMock(wait),
     async listProfiles() {

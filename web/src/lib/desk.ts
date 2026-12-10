@@ -1,6 +1,7 @@
 import type { ApplicationSummary, Desk } from '../api/generated';
+import { conflictLine } from './conflicts';
 
-export type NeedKind = 'suggestions' | 'stale' | 'answers';
+export type NeedKind = 'suggestions' | 'stale' | 'answers' | 'conflict';
 
 export interface Need {
   id: string;
@@ -16,7 +17,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const who = (company: string | undefined, role: string | undefined, fallback: string) =>
   [company, role].filter(Boolean).join(', ') || fallback;
 
-/** One "needs you" list across the three kinds, oldest application first (the server's order within a kind is kept). */
+/** One "needs you" list across the four kinds, oldest application first (the server's order within a kind is kept). */
 export function buildNeeds(desk: Desk): Need[] {
   const needs: Need[] = [
     ...desk.suggestions.map((s): Need => ({
@@ -33,6 +34,12 @@ export function buildNeeds(desk: Desk): Need[] {
       id: `answers:${s.job_id}`, kind: 'answers', job_id: s.job_id, company: s.company ?? s.job_id, created_at: s.created_at,
       title: `Answer ${plural(s.unanswered, 'portal question', 'portal questions')}`,
       detail: `${who(s.company, s.title, s.job_id)}. ${s.unanswered} of ${s.total} unanswered.`,
+    })),
+    // Sync conflicts (F4) are listed for every application, whatever its stage.
+    ...(desk.conflicts ?? []).map((s): Need => ({
+      id: `conflict:${s.job_id}`, kind: 'conflict', job_id: s.job_id, company: s.company ?? s.job_id, created_at: s.created_at,
+      title: 'Sync conflict',
+      detail: `${who(s.company, s.title, s.job_id)}. ${s.files.map(conflictLine).join(' ')}`,
     })),
   ];
   return needs.sort((a, b) => a.created_at.localeCompare(b.created_at));

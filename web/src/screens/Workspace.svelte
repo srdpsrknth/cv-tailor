@@ -13,6 +13,9 @@
   import RenderBar from '../components/workspace/RenderBar.svelte';
   import ReviewPanel from '../components/workspace/ReviewPanel.svelte';
   import Versions from '../components/workspace/Versions.svelte';
+  import SyncConflicts from '../components/sync/SyncConflicts.svelte';
+  import type { SyncConflictResolved } from '../api/generated';
+  import type { ConflictChoice } from '../lib/conflicts';
   import type { CandidateStore } from '../lib/candidate.svelte';
   import { screenCommands } from '../lib/commands.svelte';
   import type { Command } from '../lib/palette';
@@ -135,6 +138,13 @@
     if (card) activeClaim = Number(card.dataset.number);
   }
 
+  /** After a sync conflict is settled: the server's remaining list, and the files again when the other version was kept. */
+  function conflictResolved(result: SyncConflictResolved, choice: ConflictChoice): void {
+    if (store.detail) store.detail = { ...store.detail, conflicts: result.conflicts };
+    if (choice.keep === 'copy') void store.load();
+  }
+  const conflictBlocked = $derived(store.edit.dirty ? 'Save or discard your unsaved edits before choosing a version.' : null);
+
   function skipToClaims(event: Event): void {
     event.preventDefault();
     if (doc !== 'cv') doc = 'cv';
@@ -164,6 +174,11 @@
       </div>
     </div>
   </div>
+
+  {#if detail}
+    <SyncConflicts conflicts={detail.conflicts ?? []} blocked={conflictBlocked} onresolved={conflictResolved}
+                   resolve={(choice) => api.resolveApplicationConflict(profileId, jobId, choice)} />
+  {/if}
 
   {#if store.loading}
     <p class="muted" role="status">Loading the application</p>

@@ -58,6 +58,9 @@ import type {
   JobsSearchRequest,
   JobsSearchResponse,
   SourcesResponse,
+  SyncConflict,
+  SyncConflictChoice,
+  SyncConflictResolved,
 } from './generated';
 import type { EditApi } from './edit';
 
@@ -117,6 +120,15 @@ export interface LibraryApi {
   getDesk(profileId: string): Promise<Desk>;
   /** Mark an application in progress, sent or not sending. Free and local; changes only a note beside it. */
   setApplicationStage(profileId: string, jobId: string, stage: ApplicationStage['stage']): Promise<ApplicationStage>;
+  /**
+   * Settle a sync conflict in an application (F4): keep one version, the server moves the other into a
+   * `conflicts/` folder beside it. Free and local. Rejects with `sync_conflict_gone` (409) when it is no longer there.
+   */
+  resolveApplicationConflict(profileId: string, jobId: string, choice: SyncConflictChoice): Promise<SyncConflictResolved>;
+  /** Sync conflicts in the profile folder (`profile.yaml` and its sidecars). Read-only. */
+  getProfileConflicts(profileId: string): Promise<SyncConflict[]>;
+  /** Settle a sync conflict in the profile folder, like `resolveApplicationConflict`. */
+  resolveProfileConflict(profileId: string, choice: SyncConflictChoice): Promise<SyncConflictResolved>;
 }
 
 /** What the shell needs: profiles, the remembered choice and the status line. */

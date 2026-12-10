@@ -1,4 +1,4 @@
-import type { ApplicationHealth, ApplicationSummary } from '../api/generated';
+import type { ApplicationHealth, ApplicationSummary, SyncConflict } from '../api/generated';
 import { STAGES, stageOf, type Stage } from './stage';
 
 /** One Library row: the saved application plus its health (absent while health is still being checked). */
@@ -22,6 +22,8 @@ export interface LibraryRow {
   note: string;
   problems: string[];
   files: string[];
+  /** Files a sync tool saved twice (F4); resolved in the workspace. */
+  conflicts: SyncConflict[];
 }
 
 export type SortKey = 'company' | 'title' | 'country' | 'created' | 'status' | 'stage' | 'pages' | 'cost' | 'health';
@@ -49,6 +51,7 @@ export function mergeRows(apps: ApplicationSummary[], health: ApplicationHealth[
       note: h?.note ?? '',
       problems: h?.problems ?? [],
       files: (app.artifacts ?? []).map((a) => a.label),
+      conflicts: h?.conflicts ?? [],
     };
   });
 }

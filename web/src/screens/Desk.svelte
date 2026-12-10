@@ -42,7 +42,7 @@
 
   onMount(() => { void load(); });
 
-  const ACTION: Record<NeedKind, string> = { suggestions: 'Review additions', stale: 'Review changes', answers: 'Open answers' };
+  const ACTION: Record<NeedKind, string> = { suggestions: 'Review additions', stale: 'Review changes', answers: 'Open answers', conflict: 'Choose a version' };
   const SETUP_TITLE: Record<string, string> = { fail: 'Needs fixing', warn: 'Needs a look', unverified: 'Not verified' };
 </script>
 
@@ -67,7 +67,7 @@
             <Mark shape="circle" tone="ok" />
             <div>
               <p class="t">Nothing is waiting for you.</p>
-              <p class="d">No suggested additions to review, no stale applications and no unanswered portal questions.</p>
+              <p class="d">No suggested additions to review, no stale applications, no unanswered portal questions and no sync conflicts.</p>
             </div>
           </div>
         {:else}
@@ -76,7 +76,7 @@
               <li>
                 <span class="glyph" aria-hidden="true">
                   {#if need.kind === 'suggestions'}<span class="balloon">S</span>
-                  {:else if need.kind === 'stale'}<Mark shape="triangle" tone="warn" />
+                  {:else if need.kind === 'stale' || need.kind === 'conflict'}<Mark shape="triangle" tone="warn" />
                   {:else}<Mark shape="ring" tone="ink" />{/if}
                 </span>
                 <div>
