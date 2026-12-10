@@ -8,7 +8,7 @@ Read this first to resume the job-search redesign on any device, with any coding
 - **Phase:** WP2 is complete. Versioned [source configuration](../backend/jobsearch/config.py) and [saved searches](../backend/jobsearch/saved.py), profile preferences and CLI commands are available. ADR 0033 remains Proposed.
 - **Phase (cont.):** WP3 (engine) is done and merged into the integration branch (fast-forward to `7c96e2a`, owner-approved 2026-11-30). `jobsearch.service.search` runs fetch → normalise → dedupe → query → filters → eligibility → rank → global page, and the CLI `jobs search` uses it.
 - **WP4:** The owner approved integration and the redesign branch fast-forwarded to `f1def50`. See [the source registry](../backend/jobsearch/registry.py) and [the CLI guide](HOW_TO_GENERATE.md#finding-jobs-to-apply-to).
-- **Next step:** Claim WP5 (state) or WP6 (hand-off). They can run in parallel on separate `--wpN` branches.
+- **Next step:** The plan was revised on 2026-12-09 (see the plan's [Revision 2026-12-09](JOB_SEARCH_REDESIGN_PLAN.md#revision-2026-12-09)). The owner confirmed it on 2026-12-10. Start WP0b, then WP7a.
 - **Test baseline:** `python scripts/test.py full` on 2026-11-30 → 2,259 passed, 5 skipped at WP2 code commit `715e336`; 2,342 passed, 5 skipped on `--wp3` at `5d31d30`; 2,448 passed, 5 skipped on `--wp4` at `5081aba` (2026-12-02).
 
 ## Connector→engine contract (WP3, published for WP4)
@@ -64,12 +64,17 @@ Don't reopen these without the user.
 | 2026-11-30 | user | **OpenRouter discovery research (R2):** authorize a one-time WP1 pilot of up to four generic DE/IE searches, with a USD 0.02 spend limit. The R24 confirm-first enrichment rules still apply. |
 | 2026-11-30 | Codex, WP1 | **Paid discovery verdict (R2):** defer an adapter. The four-query pilot found four open matches beyond the sample for USD 0.007266. Three required a separate employer-site lookup. Revisit when current, canonical posting links can be obtained reliably under the source policy. |
 | 2026-11-30 | user | **Bundesagentur credential (Q1, D17/R26):** leave Git history as is and remove the hardcoded value from `tools/probe_job_sources.py` in WP9. It is the widely published community key, the API refused it with 403, and job search does not use it, so no rotation or history rewrite. |
+| 2026-12-10 | owner | **Plan revision 2026-12-09 confirmed:** WP0b, WP7a first, then WP5, WP6 and WP10 in parallel, then WP11, WP8 and WP9. |
+| 2026-12-10 | owner | **Keyed aggregators (Q2, R31):** allow an official keyed API used within its published terms, even when the host's robots.txt disallows general crawling. One API at a time, starting with whichever covers Ireland. Each needs the owner's key and a dated terms check. |
+| 2026-12-10 | owner | **Domains and markets per profile (Q3, R31):** the tool serves several candidates with different targets. No hardcoded defaults. Each profile is offered suggestions from its own profile and the candidate confirms them. The 2026-11-30 target-domain list was primarily one candidate's and is only an optional starting point. |
+| 2026-12-10 | owner | **Paid enrichment (Q4, WP8):** keep it, optional and last. |
+| 2026-12-10 | owner | **Workflow (Q5):** WP sessions commit and push their `--wpN` branches. The orchestrator merges reviewed work into this branch and reports each merge to the owner. Nothing goes to `master`. |
 
 ## Open questions for the user
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-- *(none open; Q1 answered 2026-11-30, see Decisions)*
+- *(none open; Q2–Q5 answered 2026-12-10, see Decisions)*
 
 ## Work packages
 

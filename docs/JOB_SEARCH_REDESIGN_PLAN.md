@@ -1,6 +1,54 @@
 # Job-search redesign plan
 
-**Status:** Working plan, 2026-11-30. The design is decided in [ADR 0033](DECISIONS/0033-job-search-design.md) (Proposed) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
+**Status:** Working plan, 2026-11-30, **revised 2026-12-09** (proposed, awaiting owner confirmation; see [Revision 2026-12-09](#revision-2026-12-09)). The design is decided in [ADR 0033](DECISIONS/0033-job-search-design.md) (Proposed) and approved on the final PR. Progress and shared state: [HANDOFF-JOB-SEARCH](HANDOFF-JOB-SEARCH.md).
+
+## Revision 2026-12-09
+
+WP0–WP4 are done: the new engine, source config, saved searches and nine active source families exist, but only the CLI uses them. The web UI still runs the old engine against sample boards. The review found four problems with the remaining plan:
+
+1. **Value arrives last.** WP7 (the UI on the new engine) depended on WP5 and WP6, so a real search in the app would only work at the very end. WP7 is now split, and **WP7a** moves the UI onto the new engine first.
+2. **Coverage is thin for the target domains.** Medtech, CRO and health employers mostly use Workday, whose listing connector found no qualifying tenant. No aggregator is active, so Ireland and the EU are barely covered, and the public default config has no boards at all. Starter catalogues (R3) were scheduled for WP9. They move into a new **WP10, source coverage**, with an employer careers-page connector and a decision on keyed aggregators (open question Q2 in the handoff).
+3. **What users look for is only partly captured.** Nothing covers employment type, recency, remote mode beyond a yes/no switch, salary, multiple locations, must-have versus nice-to-have terms, or "new since my last search". Searches are also not built from the profile. New requirements **R28–R32** and a new **WP11** cover this.
+4. **Target domains are global, but candidates differ.** The store holds more than one candidate, and each searches for different work. Domains and markets become per-profile settings (R31). No profile gets hardcoded defaults: each candidate confirms their own in the Jobs screen, starting from suggestions derived from their profile (R28).
+
+The credential removal (R26) is trivial and moves to WP0b instead of waiting for WP9.
+
+### New requirements
+
+- **R28. Search from the profile.** A deterministic "Suggested searches" list built from the profile: current and target titles, core skills, target domains, markets and languages. Each suggestion is editable and can be saved as a saved search (R15). No LLM call.
+- **R29. Intent filters.**
+  - Employment type: full-time, part-time, working student, internship, thesis, contract.
+  - Posted within N days. A posting without a date is kept and labelled.
+  - Remote mode: on-site, hybrid or remote, any combination. This replaces the yes/no switch.
+  - Several locations, each a country or a city.
+  - Salary: shown when the posting states it, filterable, and a posting without a salary is never dropped.
+  - Every filter's exclusions appear in the funnel (R6).
+- **R30. Ranking and freshness.**
+  - Must-have and nice-to-have terms. Must-have terms filter; nice-to-have terms add named ranking evidence (R16).
+  - Each saved search shows "N new since your last run", based on the R17 seen-set.
+- **R31. Per-profile coverage.**
+  - Target domains and markets are stored per profile next to `job_sources.yaml`. There is no global default. The first time a profile opens Jobs, it is offered domains, titles and markets derived from that profile (R28), and the candidate confirms or edits them. The 2026-11-30 domain list is one optional starting point and is never applied without confirmation.
+  - A coverage report lists active boards per domain and market and names the gaps ("no boards for CRO in Ireland").
+  - An **employer careers-page connector** reads schema.org `JobPosting` data from careers pages the user adds, with the robots check and the R20 extractor. It covers employers whose ATS has no supported feed.
+  - Keyed aggregators (Adzuna, Jooble, Bundesagentur, EURES): an official keyed API used within its published terms is allowed even when the host's robots.txt disallows general crawling (owner decision Q2, 2026-12-10). One API at a time, starting with whichever covers Ireland; each needs the owner's key and a dated terms check.
+- **R32. Source health.** Each board shows its last success, last failure and cache age. After three failed runs in a row the board is marked failing, not removed, with a fix hint. A broken board never hides the others (R4).
+
+### Revised work packages
+
+These replace WP5–WP9 in the table below. WP0–WP4 are unchanged and done.
+
+| WP | Content | Depends on | Model | Done when |
+|---|---|---|---|---|
+| **WP0b** | Merge `refactor/architecture-v2` into the branch (it merges cleanly). Remove the hardcoded credential (R26). | — | Haiku | Full suite passes. `git grep` finds no credential literal. |
+| **WP7a** | **The UI on the new engine.** `/api/v2` jobs routes delegate to `jobsearch.service` (R22), with SSE progress and cancel (R7). The Jobs screen gets the query grammar, the ADR 0033 filters, global paging, the funnel and per-board status (R23 in part). A sources editor adds, removes, validates and imports boards (R1). The legacy routes and sample boards leave the real UI (D12, D16). | WP3, WP4 | Sonnet build, Opus review | `TestClient` and Playwright jobs specs pass. A visual pass at 390, 1440 and 2560px in both themes. `web/dist` rebuilt. A real search from the owner's boards works in the UI (with the owner's OK). |
+| **WP5** | State: sweep and expiry (R17), shortlist (R18), "new since last run" (R30, second part), with their UI | WP7a | Sonnet | The D9 scenarios are tested. The shortlist survives a restart. Dismissed postings stay hidden. |
+| **WP6** | Hand-off and paste-URL import (R19, R20), with the UI in New application | WP7a | Sonnet | As before: JSON-LD and fallback extraction on fixtures, the robots refusal path, provenance saved. The SSRF rules of ADR 0033 §9 have their own tests. |
+| **WP10** | **Source coverage** (R3, R31, R32). Live-verified starter catalogues per domain and market on the supported keyless ATS families. Per-profile domains and markets, with the coverage report. The careers-page connector (reuses WP6's extractor). Keyed aggregators as decided in Q2. Source health. | WP7a; the careers-page connector after WP6 | Sonnet research and build, Opus review | Every catalogue entry has a dated live check. Fixtures for each new adapter. The coverage report names the gaps for each profile. |
+| **WP11** | **User intent** (R28, R29, R30 first part): suggested searches from the profile, the intent filters, must-have and nice-to-have terms, with their UI | WP7a, WP5 | Sonnet | Tests per filter, including the never-drop-unknown rule. A UI review with the UI/UX and accessibility skills. |
+| **WP8** | Optional paid enrichment (R24), unchanged; only if the owner still wants it | WP11 | Sonnet | As before. |
+| **WP9** | Retire the old modules, docs (R27), ADR 0033 amended with R28–R32 and approved, final PR into `refactor/architecture-v2` | all | Sonnet, Opus review | As before, plus: each profile's suggested searches return results from its own boards in the UI. |
+
+**Order:** WP0b, then WP7a alone (it reshapes the API and the Jobs screen). Then WP5, WP6 and the catalogue research of WP10 run in parallel, in separate worktrees with separate files. Then WP11 and the rest of WP10. Then WP8 if wanted, and WP9.
 
 This plan replaces the job-search implementation described in [ADR 0018](DECISIONS/0018-job-discovery.md). It meets the requirements in [ADR 0030](DECISIONS/0030-job-search-redesign.md) and the scope the user set on 2026-11-30 (recorded in the handoff's Decisions table).
 
@@ -204,6 +252,8 @@ The new package is `backend/jobsearch/`:
 Tests that lock in wrong behaviour (the per-source limit; personio never claiming a country, when used to drop jobs) are rewritten against the R-numbers, not ported.
 
 ## Work packages
+
+Original table (2026-11-30). WP0–WP4 are done. For WP5–WP9, the [revised work packages](#revised-work-packages) take precedence.
 
 | WP | Content | Depends on | Suggested model | Done when |
 |---|---|---|---|---|
