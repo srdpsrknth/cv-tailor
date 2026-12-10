@@ -37,6 +37,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from services.application_review import application_folder
+from services.sync_conflicts import is_sync_conflict, sibling_names
 
 logger = logging.getLogger(__name__)
 
@@ -139,9 +140,10 @@ def _original_stem(folder: Path) -> str:
         name = ""
     if name.lower().endswith(".pdf") and (folder / name).is_file():
         return Path(name).stem
+    names = sibling_names(folder)
     pdfs = [p for p in folder.glob("*.pdf")
             if p.is_file() and not p.is_symlink() and "cover_letter" not in p.name.lower()
-            and ".sync-conflict-" not in p.name.lower()]
+            and not is_sync_conflict(p.name, names)]
     # A saved layout preview sits beside the original with a longer name, so the shortest is the CV.
     return min(pdfs, key=lambda p: (len(p.name), p.name)).stem if pdfs else "CV"
 

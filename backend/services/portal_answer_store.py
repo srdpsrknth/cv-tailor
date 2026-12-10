@@ -16,6 +16,7 @@ from config import Config
 from models.portal_answers import AnswerEdit, AnswerQuestion, AnswerSheet, PublicAnswerSource
 from services.application_review import application_folder
 from services.profile_store import UnknownProfileError, validate_profile_id
+from services.sync_conflicts import is_sync_conflict, sibling_names
 
 
 REVISION_NAME = re.compile(r"[a-f0-9]{32}\.json")
@@ -54,8 +55,9 @@ def _read_sheet(directory: Path, profile_id: str, job_id: str) -> AnswerSheet:
 
     warnings = set()
     history = {}
+    names = sibling_names(directory)
     for path in directory.iterdir():
-        if ".sync-conflict-" in path.name.lower():
+        if is_sync_conflict(path.name, names):
             warnings.add("A sync conflict copy exists in answer history. Recover the competing edits before saving.")
             continue
         if not REVISION_NAME.fullmatch(path.name):

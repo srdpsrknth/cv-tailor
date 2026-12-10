@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from services.paid_call_log import read_paid_calls
+from services.sync_conflicts import is_sync_conflict
 
 SCOPE_NOTE = (
     "Counts every paid call recorded in this candidate's applications: generation and "
@@ -108,8 +109,10 @@ def spend_summary(outputs_dir: Path, *, job_id: Optional[str] = None, now: Optio
     run_cost: Optional[float] = None
     root = outputs_dir.resolve() if outputs_dir.is_dir() else None
     folders = sorted(root.iterdir()) if root else []
+    names = {folder.name for folder in folders}
     for folder in folders:
-        if not folder.is_dir() or folder.is_symlink() or folder.resolve().parent != root:
+        if (not folder.is_dir() or folder.is_symlink() or folder.resolve().parent != root
+                or is_sync_conflict(folder.name, names)):
             continue
         manifest = _read_manifest(folder)
         cost = manifest_cost(manifest)

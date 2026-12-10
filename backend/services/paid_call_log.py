@@ -19,7 +19,10 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from collections import Counter
+from typing import Dict, List, Optional
+
+from services.sync_conflicts import conflicts_of
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +79,7 @@ def record_paid_call(
     return record
 
 
-def read_paid_calls(source_folder: Path) -> List[dict]:
-    """Every readable record, oldest first. Unreadable lines are skipped, never repaired."""
-    path = Path(source_folder) / LOG_NAME
+def _read_log(path: Path) -> List[dict]:
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOG_BYTES:
             return []
@@ -94,6 +95,30 @@ def read_paid_calls(source_folder: Path) -> List[dict]:
         if isinstance(row, dict) and row.get("kind") in KINDS:
             records.append(row)
     return records
+
+
+def read_paid_calls(source_folder: Path) -> List[dict]:
+    """Every readable record, oldest first. Unreadable lines are skipped, never repaired.
+
+    A sync tool may have left conflict copies of the log beside it (``paid_calls-DESKTOP-AB12CD.jsonl``,
+    ``paid_calls.sync-conflict-....jsonl``): each device appended its own calls to its own copy. All
+    copies are read so no spend is lost. The copies share the records written before they parted,
+    so a record is counted as many times as the copy holding it most often holds it, never once per copy.
+    """
+    folder = Path(source_folder)
+    logs = [folder / LOG_NAME] + [folder / c.copy for c in conflicts_of(folder, LOG_NAME)]
+    counts: Dict[str, int] = {}
+    first: Dict[str, dict] = {}
+    for path in logs:
+        seen: Counter = Counter()
+        for row in _read_log(path):
+            key = json.dumps(row, sort_keys=True, separators=(",", ":"))
+            seen[key] += 1
+            first.setdefault(key, row)
+        for key, number in seen.items():
+            counts[key] = max(counts.get(key, 0), number)
+    records = [row for key, row in first.items() for _ in range(counts[key])]
+    return sorted(records, key=lambda row: str(row.get("at") or ""))
 
 
 def safe_record(source_folder: Path, **record) -> None:
