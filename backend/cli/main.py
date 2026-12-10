@@ -28,6 +28,7 @@ cvtailor -- tailor a CV and cover letter from the terminal
   Common flows:
 
     cvtailor doctor                     Check your setup and what to fix
+    cvtailor store doctor               Check the store's OneDrive sync links
     cvtailor profile show               Show the profile being used
     cvtailor generate --job-file job.txt
                                         Tailor documents for a posting
@@ -83,6 +84,20 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="Check the local setup and what to fix.")
     doctor.add_argument("--verify-key", action="store_true",
                         help="Verify the selected provider's key via a metadata request.")
+
+    # --- store (OneDrive sync, S6) -------------------------------------------------------
+    store = subparsers.add_parser("store", help="Check the private store and its sync links.")
+    store_sub = store.add_subparsers(dest="store_action", metavar="<action>")
+    store_doctor = store_sub.add_parser(
+        "doctor",
+        help="Read-only check of the store's OneDrive links, downloads, conflicts and paths.",
+        description="Checks the profiles, applications and archive folders: plain folder or "
+                    "link, where they point, online-only files, sync conflict copies, Windows "
+                    "path lengths, the PDF compiler and this device's app version. Never "
+                    "writes. Exits 1 if any check fails.",
+    )
+    store_doctor.add_argument("--show-paths", action="store_true",
+                              help="Print exact folder paths (hidden by default for privacy).")
 
     # --- profile ----------------------------------------------------------------------
     profile = subparsers.add_parser("profile", help="Inspect and manage candidate profiles.")
@@ -231,6 +246,9 @@ def _dispatch(args, console: Console, config) -> int:
     if command == "doctor":
         from cli.commands import doctor
         return doctor.run(args, console, config)
+    if command == "store":
+        from cli.commands import store
+        return store.run(args, console, config)
     if command == "profile":
         from cli.commands import profile
         return profile.run(args, console, config)

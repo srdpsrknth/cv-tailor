@@ -84,6 +84,15 @@ def check_store(config) -> Check:
     return Check("store", OK, f"{store.root} ({len(ids)}: {', '.join(ids)}; {scope})")
 
 
+def check_sync(config) -> "Check | None":
+    """Point at ``cvtailor store doctor`` when the store's folders are links (OneDrive, S6)."""
+    from services.store_doctor import has_linked_folder
+
+    if not has_linked_folder(config.store.root):
+        return None
+    return Check("sync", OK, "store folders are linked (synced); details: cvtailor store doctor")
+
+
 def check_profile(config) -> Check:
     """Report whether the selected profile loads. Fails closed on a bad id."""
     from services.profile_store import InvalidProfileIdError, UnknownProfileError
@@ -281,6 +290,7 @@ def run(args, console: Console, config) -> int:
         check_python(),
         check_venv(root),
         check_store(config),
+        check_sync(config),
         check_profile(config),
         check_timezone(config.timezone_name),
         check_templates(root),

@@ -28,7 +28,8 @@ def create_answers_only_application(
     company = (company or "").strip()
     role = (role or "").strip()
     job_id = make_job_id(
-        company[:40], role[:60], slugify, candidate, timezone_name=config.timezone_name
+        company[:40], role[:60], slugify, candidate, timezone_name=config.timezone_name,
+        reserve=len("_answers_") + 8,
     ) + f"_answers_{uuid4().hex[:8]}"
     outputs.mkdir(parents=True, exist_ok=True)
 

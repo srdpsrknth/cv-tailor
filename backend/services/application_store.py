@@ -197,8 +197,43 @@ class ApplicationStore:
         return destination
 
 
+#: F10 (OneDrive on Windows): the deepest path a new application can write,
+#: ``outputs/<profile_id>/<job_id>/source/render_revisions/<revision id>/<artifact>``,
+#: stays within this many characters relative to the store. That leaves about 100
+#: characters for the store's OneDrive base path under Windows' 260 (MiKTeX may not
+#: support longer paths even where Python does).
+MAX_STORE_RELATIVE_PATH = 160
+#: ``<time_ns>-<10 hex>``, as written by application_render and claim_cv_revision.
+_REVISION_ID_LENGTH = 30
+#: Room kept for the deepest file name inside a revision (``source/profile_snapshot.json``
+#: and typical document names).
+_ARTIFACT_NAME_RESERVE = 40
+#: Assumed profile id length when the caller does not name the candidate.
+_PROFILE_ID_RESERVE = 24
+#: Never shorter than this, so very long profile ids still leave a readable slug.
+_MIN_JOB_ID_LENGTH = 32
+
+
+def max_job_id_length(profile_id: Optional[str] = None) -> int:
+    """The longest new job id that keeps the deepest path within ``MAX_STORE_RELATIVE_PATH``."""
+    fixed = (len("outputs/") + (len(profile_id) if profile_id else _PROFILE_ID_RESERVE)
+             + len("/") + len("/source/render_revisions/") + _REVISION_ID_LENGTH
+             + len("/") + _ARTIFACT_NAME_RESERVE)
+    return max(_MIN_JOB_ID_LENGTH, MAX_STORE_RELATIVE_PATH - fixed)
+
+
+def _fit_slugs(company: str, role: str, room: int) -> tuple[str, str]:
+    """Shorten the two slugs so ``f"{company}_{role}"`` fits in ``room`` characters."""
+    if len(company) + 1 + len(role) <= room:
+        return company, role
+    company = company[:max(room // 2, room - 1 - len(role))].rstrip("_") or "x"
+    role = role[:max(1, room - 1 - len(company))].rstrip("_") or "x"
+    return company, role
+
+
 def make_job_id(
-    company: str, role: str, slugify, profile_id: Optional[str] = None, *, timezone_name="UTC"
+    company: str, role: str, slugify, profile_id: Optional[str] = None, *, timezone_name="UTC",
+    reserve: int = 0,
 ) -> str:
     """Build ``<year>_<company>_<role>_<ms>`` in the configured calendar.
 
@@ -210,9 +245,15 @@ def make_job_id(
     ``profile_id`` is validated when supplied so a caller cannot build a job id for
     no one. The slug itself stays candidate-free: the filename convention is part of
     the render contract and existing artifacts keep their names.
+
+    New ids are capped at :func:`max_job_id_length` (F10): the company and role slugs
+    are shortened, never the year or the timestamp. ``reserve`` keeps room for a
+    suffix the caller appends. Existing ids are never renamed.
     """
     if profile_id is not None:
         validate_profile_id(profile_id)
-    year = calendar_year(timezone_name)
-    milliseconds = time.time_ns() // 1_000_000
-    return f"{year}_{slugify(company)}_{slugify(role)}_{milliseconds}"
+    year = str(calendar_year(timezone_name))
+    milliseconds = str(time.time_ns() // 1_000_000)
+    room = max_job_id_length(profile_id) - reserve - len(year) - len(milliseconds) - 2
+    company_slug, role_slug = _fit_slugs(slugify(company), slugify(role), max(3, room))
+    return f"{year}_{company_slug}_{role_slug}_{milliseconds}"
