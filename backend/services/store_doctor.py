@@ -408,7 +408,8 @@ def app_version(project_root: Path, run=subprocess.run) -> Optional[str]:
     """This checkout's git commit (short), or ``None`` when git cannot tell."""
     try:
         result = run(["git", "-C", str(project_root), "rev-parse", "--short=12", "HEAD"],
-                     capture_output=True, text=True, timeout=10)
+                     capture_output=True, text=True, encoding="utf-8",
+                     errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
     commit = (result.stdout or "").strip()

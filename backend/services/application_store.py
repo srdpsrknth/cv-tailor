@@ -205,18 +205,21 @@ class ApplicationStore:
 MAX_STORE_RELATIVE_PATH = 160
 #: ``<time_ns>-<10 hex>``, as written by application_render and claim_cv_revision.
 _REVISION_ID_LENGTH = 30
-#: Room kept for the deepest file name inside a revision (``source/profile_snapshot.json``
-#: and typical document names).
-_ARTIFACT_NAME_RESERVE = 40
-#: Assumed profile id length when the caller does not name the candidate.
-_PROFILE_ID_RESERVE = 24
+#: Room kept for the deepest fixed-name file inside a revision,
+#: ``source/profile_snapshot.json``. Document names (``<year>_CV_<name>_<role>.pdf``) carry
+#: the candidate, company and role themselves and are not bounded by the job id.
+_ARTIFACT_NAME_RESERVE = len("source/profile_snapshot.json")
+#: Profile id length the budget assumes. Fixed, not the actual id, so one posting gets the
+#: same slug for every candidate; ids longer than this use some of the OneDrive margin.
+_PROFILE_ID_RESERVE = 16
 #: Never shorter than this, so very long profile ids still leave a readable slug.
 _MIN_JOB_ID_LENGTH = 28
 
 
 def max_job_id_length(profile_id: Optional[str] = None) -> int:
     """The longest new job id that keeps the deepest path within ``MAX_STORE_RELATIVE_PATH``."""
-    fixed = (len("outputs/") + (len(profile_id) if profile_id else _PROFILE_ID_RESERVE)
+    del profile_id  # the budget is the same for every candidate (see _PROFILE_ID_RESERVE)
+    fixed = (len("outputs/") + _PROFILE_ID_RESERVE
              + len("/") + len("/source/render_revisions/") + _REVISION_ID_LENGTH
              + len("/") + _ARTIFACT_NAME_RESERVE)
     return max(_MIN_JOB_ID_LENGTH, MAX_STORE_RELATIVE_PATH - fixed)

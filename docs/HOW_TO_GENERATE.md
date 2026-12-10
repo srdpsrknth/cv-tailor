@@ -845,8 +845,9 @@ again. Run `store doctor` afterwards.
 OneDrive folder and choose **Always keep on this device**. The doctor warns about
 online-only files.
 
-**Windows path length.** New application folders get shorter names so the deepest file
-stays within 160 characters of the store. If the doctor still reports paths near 260,
+**Windows path length.** New application folders get shorter names so the deepest
+fixed-name file stays within 160 characters of the store (document names, which contain
+your name, the company and the role, can add to that). If the doctor still reports paths near 260,
 enable long paths (an administrator sets `LongPathsEnabled`) or move OneDrive closer to
 the drive root; MiKTeX may fail on long paths even when Windows allows them.
 

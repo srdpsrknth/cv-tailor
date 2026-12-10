@@ -23,7 +23,7 @@ needs_bash = pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), rea
 
 def link(store: Path, cloud: Path, *flags: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", str(SHELL), str(store), str(cloud), *flags],
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
 def snapshot(base: Path) -> list:

@@ -19,7 +19,7 @@ def deepest(profile_id: str, job_id: str) -> str:
     return f"outputs/{profile_id}/{job_id}/source/render_revisions/{REVISION_ID}/{artifact}"
 
 
-@pytest.mark.parametrize("profile_id", ["analyst_a", "a", "a_long_profile_identifier"])
+@pytest.mark.parametrize("profile_id", ["analyst_a", "a", "sixteen_char_id_"])
 def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_id):
     job_id = make_job_id("Nordwind Analytics und Beratung GmbH & Co. KG " * 3,
                          "Senior Principal Analytics Engineering Lead, Data Platform " * 3,
@@ -28,6 +28,18 @@ def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_i
     assert JOB_ID.fullmatch(job_id)
     assert len(job_id) <= max_job_id_length(profile_id)
     assert len(deepest(profile_id, job_id)) <= MAX_STORE_RELATIVE_PATH
+
+
+def test_one_posting_gets_the_same_slug_for_every_candidate():
+    slug = lambda job_id: job_id.rsplit("_", 1)[0]  # noqa: E731
+    long_name = "Nordwind Analytics und Beratung GmbH " * 3
+    assert slug(make_job_id(long_name, "Analyst", slugify, "a")) == slug(
+        make_job_id(long_name, "Analyst", slugify, "a_much_longer_profile_id"))
+
+
+def test_ordinary_names_are_unchanged():
+    job_id = make_job_id("Shared Posting Ltd", "Data Analyst", slugify, "analyst_a")
+    assert re.fullmatch(r"\d{4}_shared_posting_ltd_data_analyst_\d{13}", job_id)
 
 
 def test_short_names_are_unchanged():
