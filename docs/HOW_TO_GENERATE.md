@@ -823,6 +823,9 @@ is linked.
 **Create or repair the links.** Both scripts only print what they would do until you add
 `--apply` (macOS) or `-Apply` (Windows), and they are safe to run again. The first
 argument is the store (`CVTAILOR_STORE`), the second the CV Tailor folder inside OneDrive.
+That folder may not exist yet, but OneDrive itself must: the scripts refuse a path whose
+parent is missing (a typo, or OneDrive not signed in) or that is not inside OneDrive
+(`--allow-any-folder` / `-AllowAnyFolder` if you really mean another folder).
 
 ```bash
 # macOS: symbolic links
@@ -835,9 +838,10 @@ scripts/link_onedrive_store.sh ~/cvtailor-store ~/Library/CloudStorage/OneDrive-
 .\scripts\link_onedrive_store.ps1 -Store C:\cvtailor-store -OneDrive "$env:OneDrive\CV Tailor" -Apply
 ```
 
-The scripts never delete anything. A local folder with content is moved to
-`<store>/.backups/onedrive-link-<time>/` and copied into the OneDrive folder if that is
-empty. If both have content, or an existing link already points at another folder with
+The scripts never delete anything. A local folder with content is first copied into the
+OneDrive folder (only if that is empty), the copy is checked against the original, and only
+then is the original moved to `<store>/.backups/onedrive-link-<time>/` and the link made.
+If a step fails, the store folder stays where it was. If both have content, or an existing link already points at another folder with
 content, the script leaves that folder alone and says so: reconcile by hand, then run it
 again. Run `store doctor` afterwards.
 
@@ -846,8 +850,8 @@ OneDrive folder and choose **Always keep on this device**. The doctor warns abou
 online-only files.
 
 **Windows path length.** New application folders get shorter names so the deepest
-fixed-name file stays within 160 characters of the store (document names, which contain
-your name, the company and the role, can add to that). If the doctor still reports paths near 260,
+file stays within 200 characters of the store; document names shorten long names,
+companies and roles for the same reason. If the doctor still reports paths near 260,
 enable long paths (an administrator sets `LongPathsEnabled`) or move OneDrive closer to
 the drive root; MiKTeX may fail on long paths even when Windows allows them.
 
