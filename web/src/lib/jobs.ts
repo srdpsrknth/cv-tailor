@@ -240,3 +240,37 @@ export function hiddenReasons(funnel: FunnelView): { label: string; count: numbe
 export function problemFor(problems: { path: string; message: string }[] | undefined, path: string): string | null {
   return problems?.find((p) => p.path === path)?.message ?? null;
 }
+
+// --- shortlist, freshness and runs (WP5: R17, R18, R30) ---------------------------------------
+
+/** "3 Dec 2026" in UTC, or null. */
+export function dayLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** A posting's freshness worth a label on a result: only when the board's own full reads say something is off. */
+export function freshnessNote(freshness: { state: string; label: string; expired_at?: string | null } | null | undefined): string | null {
+  if (!freshness || (freshness.state !== 'expired' && freshness.state !== 'missing')) return null;
+  const since = freshness.state === 'expired' ? dayLabel(freshness.expired_at) : null;
+  return since ? `${freshness.label} since ${since}` : freshness.label;
+}
+
+/** "2 new since your last run" for a results page, or null when there is nothing new. */
+export function newSinceLabel(count: number | null | undefined): string | null {
+  return count && count > 0 ? `${plural(count, 'new posting')} since your last run` : null;
+}
+
+/** A saved search's last run: "Last run 3 Dec 2026 · 2 new since your last run", or "Not run yet". */
+export function lastRunLabel(run: { last_run_at?: string | null; new: number } | null | undefined): string {
+  const day = dayLabel(run?.last_run_at);
+  if (!run || !day) return 'Not run yet';
+  return `Last run ${day} · ${run.new ? `${run.new} new since your last run` : 'nothing new since your last run'}`;
+}
+
+/** How many dismissed postings a search hid. */
+export function dismissedHidden(funnel: FunnelView): number {
+  return funnel.exclusions.find((e) => e.reason === 'dismissed')?.count ?? 0;
+}

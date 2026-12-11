@@ -1,6 +1,6 @@
 import type {
   BoardStatusView, ConfiguredSource, JobResultView, JobSearchDefaults, JobSearchPage, JobSearchStart, JobSourcesView,
-  SavedSearchView, SearchEvent, SearchRunStatus, SearchValues, SourceFamily,
+  SavedSearchView, SearchEvent, SearchRunStatus, SearchValues, ShortlistEntry, SourceFamily,
 } from './generated';
 import { ApiError } from './http';
 import type { JobsApi } from './types';
@@ -28,11 +28,16 @@ const STATES: Record<string, [string, string, string]> = {
 };
 
 const EXCLUSIONS: [string, string][] = [
-  ['query_mismatch', 'Did not match the query'], ['country_mismatch', 'In another country'],
+  ['query_mismatch', 'Did not match the query'], ['dismissed', 'Dismissed by you'], ['country_mismatch', 'In another country'],
   ['location_unknown', 'Location unknown or uncertain'], ['city_mismatch', 'In another city'], ['not_remote', 'Not remote'],
   ['not_english', 'Posting not in English'], ['seniority_mismatch', 'Another seniority level'],
   ['eligibility_check_hidden', 'Marked check, hidden'], ['ineligible_hidden', 'Not eligible, hidden'],
 ];
+
+const LIVE = { state: 'live' as const, label: 'Still listed', tone: 'ok', first_seen: '2026-11-20T09:00:00+00:00', last_seen: '2026-12-10T09:00:00+00:00', expired_at: null, absences: 0 };
+const EXPIRED = { state: 'expired' as const, label: 'No longer listed', tone: 'bad', first_seen: '2026-11-02T09:00:00+00:00', last_seen: '2026-11-20T09:00:00+00:00', expired_at: '2026-12-01T09:00:00+00:00', absences: 2 };
+const STATUS_LABELS = { saved: 'Saved', applied: 'Applied', dismissed: 'Dismissed' } as const;
+type Status = keyof typeof STATUS_LABELS;
 
 function source(family: string, identifier: string | null, label: string, enabled = true): ConfiguredSource {
   const f = FAMILIES.find((x) => x.family === family)!;
@@ -52,6 +57,7 @@ function posting(n: number, title: string, company: string, board: ConfiguredSou
     source: board.source_id, source_label: board.label, family_name: board.family_name, score: 2,
     signals: [{ name: 'query_in_title', label: 'Query in the title', detail: 'analytics' }, { name: 'skills', label: 'Your skills', detail: 'SQL, dbt' }],
     eligibility: 'eligible', eligibility_label: 'Eligible', eligibility_tone: 'ok', eligibility_meaning: 'Nothing found in the posting rules you out.',
+    aliases: [], mark: { status: null, status_label: null, entry_key: null, application_id: null, new: false, freshness: LIVE },
     findings: [], posting_language: 'en', posting_language_label: 'English', language_requirements: [], seniority: [],
     location_confidence: 'verified', location_label: 'Country stated by the source', has_description: true, duplicates: [],
     handoff: { job_description: description, company, role: title, work_country: 'DE', provenance: { url, source: board.source_id, posted_at: '2026-11-20T00:00:00+00:00', transferred_at: null } },
@@ -69,6 +75,15 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
   ];
   let sourceRevision: string | null = 'mock-1';
   let saved: SavedSearchView[] = [];
+  /** The shortlist, keyed by posting key. One expired sample entry shows the "No longer listed" label. */
+  const shortlist = new Map<string, ShortlistEntry>([
+    ['lever:sample-old:1', { key: 'lever:sample-old:1', status: 'saved', status_label: 'Saved', created_at: '2026-11-03T09:00:00+00:00', updated_at: '2026-11-03T09:00:00+00:00', aliases: [], posting: { title: 'Clinical Data Analyst', url: 'https://example.test/lever/old', source: 'lever:sample-old', source_label: 'Sample: Old board', company: 'Sample Clinical', location: 'Munich, Germany' }, freshness: EXPIRED }],
+  ]);
+  const counts = () => {
+    const c = { saved: 0, applied: 0, dismissed: 0 };
+    for (const entry of shortlist.values()) c[entry.status] += 1;
+    return c;
+  };
   let savedRevision: string | null = null;
   const runs = new Map<string, { values: SearchValues; events: SearchEvent[]; cancelled: boolean; finished: boolean }>();
   let counter = 0;
@@ -83,7 +98,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
     query: body.query ?? 'analytics', title_only: body.title_only ?? false, country: body.country ?? 'DE', city: body.city ?? '',
     remote_only: body.remote_only ?? false, english_only: body.english_only ?? false,
     include_uncertain_locations: body.include_uncertain_locations ?? true, include_uncertain_eligibility: body.include_uncertain_eligibility ?? true,
-    show_ineligible: body.show_ineligible ?? false, seniority: body.seniority ?? [], limit: body.limit ?? 10,
+    show_ineligible: body.show_ineligible ?? false, show_dismissed: body.show_dismissed ?? false, seniority: body.seniority ?? [], limit: body.limit ?? 10,
     source_ids: body.source_ids ?? null, saved_search_id: body.saved_search_id ?? null,
   });
 
@@ -110,19 +125,24 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
         ? { eligibility: 'uncertain', eligibility_label: 'Check first', eligibility_tone: 'warn', eligibility_meaning: 'Something open decides whether you can apply.', findings: [{ code: 'language_level_unknown', eligibility: 'uncertain', detail: 'The posting asks for German; your level is not confirmed.', evidence: 'gute Deutschkenntnisse' }], posting_language: 'de', posting_language_label: 'German', location_confidence: 'inferred', location_label: 'Country inferred' }
         : i === 2 ? { has_description: false, job: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).job, description: '', description_kind: 'none' }, handoff: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).handoff, job_description: '', work_country: '' } }
           : {};
-      return posting(i + 1, titles[i % titles.length], i % 2 ? 'Sample Metrics' : 'Nordwind Analytics (sample)', board, over);
+      const result = posting(i + 1, titles[i % titles.length], i % 2 ? 'Sample Metrics' : 'Nordwind Analytics (sample)', board, over);
+      const entry = shortlist.get(result.key);
+      result.mark = { ...result.mark!, new: i === 0 || i === 3, status: entry?.status ?? null, status_label: entry ? STATUS_LABELS[entry.status] : null, entry_key: entry ? result.key : null };
+      return result;
     }) : [];
+    const dismissedCount = all.filter((r) => r.mark?.status === 'dismissed').length;
+    const visible = run.values.show_dismissed ? all : all.filter((r) => r.mark?.status !== 'dismissed');
     const limit = run.values.limit;
     const offset = cursor ? Number(cursor) : 0;
-    const results = all.slice(offset, offset + limit).map((r, i) => ({ ...r, rank: offset + i + 1 }));
-    const exclusions = EXCLUSIONS.map(([reason, label]) => ({ reason, label, count: readable.length && reason === 'query_mismatch' ? 6 : readable.length && reason === 'ineligible_hidden' ? 1 : 0 }));
+    const results = visible.slice(offset, offset + limit).map((r, i) => ({ ...r, rank: offset + i + 1 }));
+    const exclusions = EXCLUSIONS.map(([reason, label]) => ({ reason, label, count: readable.length && reason === 'query_mismatch' ? 6 : readable.length && reason === 'ineligible_hidden' ? 1 : reason === 'dismissed' && !run.values.show_dismissed ? dismissedCount : 0 }));
     const hidden = exclusions.reduce((n, e) => n + e.count, 0);
     return {
       request: run.values, query: run.values.query, snapshot_id: 'mock', fetched_at: '2026-12-10T09:00:00+00:00', boards,
       link_cards: [],
-      funnel: { raw_records: all.length + hidden, normalized: all.length + hidden + 1, parse_errors: 0, deduplicated: all.length + hidden, duplicates_merged: 1, matched: all.length + 1, eligible: all.length - 1, check: 1, ineligible: 1, hidden, ranked: all.length, displayed: results.length, exclusions },
-      results, page: { first: results.length ? offset + 1 : 0, last: results.length ? offset + results.length : 0, total: all.length, size: limit },
-      next_cursor: offset + limit < all.length ? String(offset + limit) : null, notes: [], cancelled: run.cancelled,
+      funnel: { raw_records: all.length + hidden, normalized: all.length + hidden + 1, parse_errors: 0, deduplicated: all.length + hidden, duplicates_merged: 1, matched: all.length + 1, eligible: all.length - 1, check: 1, ineligible: 1, hidden, ranked: visible.length, displayed: results.length, new: visible.filter((r) => r.mark?.new).length, exclusions },
+      results, page: { first: results.length ? offset + 1 : 0, last: results.length ? offset + results.length : 0, total: visible.length, size: limit },
+      next_cursor: offset + limit < visible.length ? String(offset + limit) : null, notes: [], cancelled: run.cancelled,
     };
   }
 
@@ -146,6 +166,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
       const saved_values = body.saved_search_id ? saved.find((s) => s.id === body.saved_search_id) : undefined;
       const v = values(saved_values ? { query: saved_values.query ?? '', ...(saved_values.filters as JobSearchStart) } : body);
       runs.set(runId, { values: v, events: [], cancelled: false, finished: false });
+      if (saved_values) saved_values.last_run = { last_run_at: '2026-12-10T09:00:00+00:00', previous_run_at: '2026-12-03T09:00:00+00:00', new: 2, ranked: 14 };
       const base = `/api/v2/profiles/${profileId}/jobs/searches/${runId}`;
       return { run_id: runId, profile_id: profileId, events_url: `${base}/events`, cancel_url: `${base}/cancel`, results_url: `${base}/results`, values: v };
     },
@@ -274,6 +295,40 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
       saved = saved.filter((s) => s.id !== searchId);
       savedRevision = `saved-${++counter}`;
       return { revision: savedRevision, searches: saved.map((s) => ({ ...s })) };
+    },
+    async getShortlist(_profileId, status) {
+      await wait();
+      const entries = [...shortlist.values()].filter((e) => !status || e.status === status)
+        .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
+      return { entries: entries.map((e) => ({ ...e })), counts: counts() };
+    },
+    async changeShortlist(_profileId, body) {
+      await wait();
+      const previous = shortlist.get(body.key) ?? null;
+      if (!previous && body.status && !body.run_id) throw new ApiError(404, 'unknown_posting', 'This posting is not in the shortlist or in the search it came from.');
+      if (body.status === null) shortlist.delete(body.key);
+      else {
+        let base = previous;
+        if (!base) {
+          const run = runs.get(body.run_id!);
+          const found = run ? page(body.run_id!, null) : null;
+          const all = found ? [...found.results] : [];
+          const n = Number(body.key.replace(/^k/, ''));
+          const title = all.find((r) => r.key === body.key)?.job.title ?? `Sample posting ${n}`;
+          base = { key: body.key, status: 'saved', status_label: 'Saved', created_at: '2026-12-10T09:00:00+00:00', aliases: body.aliases ?? [], posting: { title, url: `https://example.test/posting/${n}`, source: 'lever:sample-nordwind', source_label: 'Sample: Nordwind Analytics', company: 'Nordwind Analytics (sample)', location: 'Berlin, Germany' }, freshness: LIVE };
+        }
+        const status = body.status as Status;
+        shortlist.set(body.key, { ...base, status, status_label: STATUS_LABELS[status], updated_at: new Date().toISOString() });
+      }
+      const entry = shortlist.get(body.key);
+      return { key: body.key, entry: entry ? { ...entry } : null, previous: previous ? { ...previous } : null, counts: counts() };
+    },
+    async restoreShortlist(_profileId, body) {
+      await wait();
+      if (body.entry) shortlist.set(body.key, { ...(body.entry as unknown as ShortlistEntry), key: body.key });
+      else shortlist.delete(body.key);
+      const entry = shortlist.get(body.key);
+      return { key: body.key, entry: entry ? { ...entry } : null, previous: null, counts: counts() };
     },
   };
 }

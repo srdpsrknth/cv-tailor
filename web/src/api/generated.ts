@@ -480,6 +480,17 @@ export interface FolderOpened {
   folder: string;
 }
 
+/** What the sweep knows about a posting (R17). ``unknown``: no full read confirms it. */
+export interface FreshnessView {
+  state: "live" | "missing" | "expired" | "unknown";
+  label: string;
+  tone: string;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  expired_at?: string | null;
+  absences?: number;
+}
+
 export interface FunnelExclusion {
   reason: string;
   label: string;
@@ -499,6 +510,8 @@ export interface FunnelView {
   hidden: number;
   ranked: number;
   displayed: number;
+  /** Ranked postings first seen since this search's previous run (R30). */
+  new?: number;
   exclusions: FunnelExclusion[];
 }
 
@@ -556,6 +569,9 @@ export interface ImportIssue {
 
 export interface JobResultView {
   key: string;
+  /** Keys of the postings merged into this one. */
+  aliases?: string[];
+  mark?: PostingMarkView | null;
   rank: number;
   job: PostingView;
   source: string;
@@ -614,6 +630,7 @@ export interface JobSearchStart {
   include_uncertain_locations?: boolean | null;
   include_uncertain_eligibility?: boolean | null;
   show_ineligible?: boolean | null;
+  show_dismissed?: boolean | null;
   seniority?: ("intern" | "werkstudent" | "thesis" | "entry" | "junior" | "mid" | "senior" | "lead")[] | null;
   limit?: number | null;
   source_ids?: string[] | null;
@@ -728,6 +745,17 @@ export interface PageInfo {
 
 export interface PostingCheck {
   job_description: string;
+}
+
+export interface PostingMarkView {
+  status?: "saved" | "applied" | "dismissed" | null;
+  status_label?: string | null;
+  /** The shortlist entry this posting belongs to. */
+  entry_key?: string | null;
+  application_id?: string | null;
+  /** First seen since this search's previous run (R30). */
+  new: boolean;
+  freshness: FreshnessView;
 }
 
 export interface PostingProvenance {
@@ -986,7 +1014,16 @@ export interface SavedSearchCreate {
   expected_revision: string | null;
 }
 
+export interface SavedSearchRun {
+  last_run_at?: string | null;
+  previous_run_at?: string | null;
+  /** Postings first seen since the run before ("N new since your last run"). */
+  new: number;
+  ranked: number;
+}
+
 export interface SavedSearchView {
+  last_run?: SavedSearchRun | null;
   id: string;
   name: string;
   query?: string | null;
@@ -1057,6 +1094,7 @@ export interface SearchValues {
   include_uncertain_locations: boolean;
   include_uncertain_eligibility: boolean;
   show_ineligible: boolean;
+  show_dismissed?: boolean;
   seniority: string[];
   limit: number;
   cursor?: string | null;
@@ -1113,6 +1151,65 @@ export interface SetupResponse {
   configuration: Configuration;
   preflight: Preflight;
   checks: SetupCheck[];
+}
+
+/** Set one posting's status, or remove it with ``status: null`` (R18). */
+export interface ShortlistChange {
+  key: string;
+  status: "saved" | "applied" | "dismissed" | null;
+  /** The search the posting came from; needed to add a posting. */
+  run_id?: string | null;
+  aliases?: string[];
+  application_id?: string | null;
+}
+
+export interface ShortlistChanged {
+  key: string;
+  entry?: Record<string, unknown> | null;
+  /** Send back to ``.../restore`` to undo. */
+  previous?: Record<string, unknown> | null;
+  counts: ShortlistCounts;
+}
+
+export interface ShortlistCounts {
+  saved: number;
+  applied: number;
+  dismissed: number;
+}
+
+export interface ShortlistEntry {
+  key: string;
+  status: "saved" | "applied" | "dismissed";
+  status_label: string;
+  application_id?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  aliases: string[];
+  posting: ShortlistPosting;
+  freshness: FreshnessView;
+}
+
+export interface ShortlistPosting {
+  title?: string | null;
+  url?: string;
+  source?: string;
+  source_label?: string;
+  company?: string | null;
+  location?: string | null;
+  country?: string | null;
+  posted_at?: string | null;
+  attribution?: string | null;
+}
+
+/** Undo: put an entry back as a change returned it in ``previous`` (``null`` removes it). */
+export interface ShortlistRestore {
+  key: string;
+  entry?: Record<string, unknown> | null;
+}
+
+export interface ShortlistView {
+  entries: ShortlistEntry[];
+  counts: ShortlistCounts;
 }
 
 export interface SidecarStatus {
@@ -1645,6 +1742,24 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/jobs/searches/{run_id}/results";
     request: never;
     response: JobSearchPage;
+  };
+  "get_shortlist": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/shortlist";
+    request: never;
+    response: ShortlistView;
+  };
+  "change_shortlist": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/shortlist";
+    request: ShortlistChange;
+    response: ShortlistChanged;
+  };
+  "restore_shortlist": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/shortlist/restore";
+    request: ShortlistRestore;
+    response: ShortlistChanged;
   };
   "list_job_sources": {
     method: "GET";

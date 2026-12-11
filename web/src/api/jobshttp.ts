@@ -1,6 +1,7 @@
 import type {
   JobSearchDefaults, JobSearchPage, JobSearchStart, JobSourcesView, SavedSearchCreate, SavedSearchesView,
-  SearchEvent, SearchRunStatus, SearchStarted, SourceImportPreview, SourceSpec, SourceValidation,
+  SearchEvent, SearchRunStatus, SearchStarted, ShortlistChange, ShortlistChanged, ShortlistRestore, ShortlistView,
+  SourceImportPreview, SourceSpec, SourceValidation,
 } from './generated';
 import type { JobsApi } from './types';
 
@@ -51,5 +52,9 @@ export function createJobsHttp(request: Request, base: string, openEvents: (url:
     createSavedSearch: (profileId, body: SavedSearchCreate) => request<SavedSearchesView>('POST', `${p(profileId)}/saved-searches`, body),
     deleteSavedSearch: (profileId, searchId, expectedRevision) =>
       request<SavedSearchesView>('DELETE', `${p(profileId)}/saved-searches/${enc(searchId)}${revision(expectedRevision)}`),
+    getShortlist: (profileId, status) =>
+      request<ShortlistView>('GET', `${p(profileId)}/shortlist${status ? `?status=${enc(status)}` : ''}`),
+    changeShortlist: (profileId, body: ShortlistChange) => request<ShortlistChanged>('POST', `${p(profileId)}/shortlist`, body),
+    restoreShortlist: (profileId, body: ShortlistRestore) => request<ShortlistChanged>('POST', `${p(profileId)}/shortlist/restore`, body),
   };
 }

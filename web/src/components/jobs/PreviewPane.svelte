@@ -1,9 +1,13 @@
 <script lang="ts">
   import type { JobResultView } from '../../api/generated';
-  import { metaLine, postedLabel } from '../../lib/jobs';
+  import { freshnessNote, metaLine, postedLabel } from '../../lib/jobs';
+  import type { ShortlistState } from '../../lib/shortlist.svelte';
   import MatchDetails from './MatchDetails.svelte';
+  import ShortlistActions from './ShortlistActions.svelte';
 
-  let { result }: { result: JobResultView | null } = $props();
+  let { result, shortlist = null, runId = null }: {
+    result: JobResultView | null; shortlist?: ShortlistState | null; runId?: string | null;
+  } = $props();
 </script>
 
 <aside class="jobs-preview" aria-label="Posting preview">
@@ -13,7 +17,10 @@
     <p class="jobs-tags">
       <span class="muted">Source: {result.source_label}</span>
       <span class="muted">{postedLabel(result.job.posted_at)}</span>
+      {#if result.mark?.new}<span class="chip new">New</span>{/if}
+      {#if freshnessNote(result.mark?.freshness)}<span class="tag stale">{freshnessNote(result.mark?.freshness)}</span>{/if}
     </p>
+    {#if shortlist}<ShortlistActions {result} {shortlist} {runId} idPrefix="jobs-preview-sl" />{/if}
     <MatchDetails {result} />
     <h3>Posting text</h3>
     {#if result.has_description}

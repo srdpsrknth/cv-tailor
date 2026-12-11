@@ -9,9 +9,11 @@
   import SearchForm from '../components/jobs/SearchForm.svelte';
   import SearchProgress from '../components/jobs/SearchProgress.svelte';
   import SearchReport from '../components/jobs/SearchReport.svelte';
+  import Shortlist from '../components/jobs/Shortlist.svelte';
   import SourcesEditor from '../components/jobs/SourcesEditor.svelte';
   import { setHandoff, stampHandoff } from '../lib/handoff';
-  import { applyEvent, emptyProgress, formFrom, pageLabel, toStart, type FormValues, type Progress } from '../lib/jobs';
+  import { applyEvent, dismissedHidden, emptyProgress, formFrom, newSinceLabel, pageLabel, toStart, type FormValues, type Progress } from '../lib/jobs';
+  import { ShortlistState } from '../lib/shortlist.svelte';
   import { watchRun, type RunWatch, type WatchState } from '../lib/runwatch';
   import '../styles/jobs.css';
 
@@ -23,6 +25,8 @@
   let { api, profileId, candidateName }: { api: JobsApi; profileId: string; candidateName: string } = $props();
 
   const RUN_KEY = $derived(`cvtailor.jobs-run.${profileId}`);
+  /** WP5: the candidate's shortlist, shared by the cards, the preview and the Shortlist section (R18). */
+  const shortlist = $derived(new ShortlistState(api, profileId));
 
   let defaults = $state<JobSearchDefaults | null>(null);
   let defaultsError = $state<string | null>(null);
@@ -258,6 +262,13 @@
     retry?.();
   }
 
+  /** Run the last search again with dismissed postings shown or hidden (R18). Boards come from the feed cache. */
+  function toggleDismissed(): void {
+    if (!page) return;
+    const base = lastRequest ?? (values ? toStart(values) : {});
+    void start({ ...base, show_dismissed: !page.request.show_dismissed });
+  }
+
   function use(result: JobResultView): void {
     setHandoff(stampHandoff(result.handoff, profileId));
     location.hash = 'new';
@@ -293,7 +304,7 @@
   {#if values && defaults}
     <div class="jobs-top">
       <SearchForm bind:values seniorityOptions={defaults.vocabulary.seniority} pageSizeMax={defaults.page_size_max} busy={running} {fieldErrors} onsearch={search} />
-      <SavedSearches {api} {profileId} current={values} busy={running} sourcesRevision={sources?.revision} onrun={runSaved} />
+      <SavedSearches {api} {profileId} current={values} busy={running} sourcesRevision={sources?.revision} onrun={runSaved} reloadOn={page ? `${runId}:${page.snapshot_id}` : null} />
     </div>
   {:else if !defaultsError}
     <p class="muted" role="status">Loading the search settings</p>
@@ -313,6 +324,12 @@
         <div class="jobs-results-head">
           <h2 bind:this={resultsHeading} tabindex="-1" class="jobs-results-h">Results</h2>
           <p class="muted jobs-summary">{pageLabel(page.page)}{page.query ? ` for ${page.query}` : ''}</p>
+          {#if newSinceLabel(page.funnel.new)}<p class="jobs-new-since" data-testid="new-since"><span class="chip new">New</span> {newSinceLabel(page.funnel.new)}</p>{/if}
+          {#if dismissedHidden(page.funnel) || page.request.show_dismissed}
+            <button type="button" class="linkbtn small" disabled={running} onclick={toggleDismissed}>
+              {page.request.show_dismissed ? 'Hide dismissed postings' : `Show ${dismissedHidden(page.funnel)} dismissed`}
+            </button>
+          {/if}
         </div>
         {#if pageError}
           <div class="banner bad" role="alert" data-testid="page-error"><span>That page could not be loaded; the results below are unchanged. {pageError}</span><button class="linkbtn" onclick={retryPage}>Try again</button></div>
@@ -332,7 +349,7 @@
           <ol class="jobs-list" aria-label="Search results" start={page.page.first}>
             {#each page.results as result (result.key)}
               <li>
-                <ResultCard {result} {wide} selected={selected?.key === result.key} onselect={() => (selectedKey = result.key)} onuse={() => use(result)} />
+                <ResultCard {result} {wide} selected={selected?.key === result.key} onselect={() => (selectedKey = result.key)} onuse={() => use(result)} {shortlist} {runId} />
               </li>
             {/each}
           </ol>
@@ -344,12 +361,15 @@
         {/if}
       </div>
       {#if wide && page.results.length}
-        <PreviewPane result={selected} />
+        <PreviewPane result={selected} {shortlist} {runId} />
       {/if}
     </div>
   {:else if values && !noBoards}
     <p class="muted jobs-wait">Set the query and filters, then search. Results appear here.</p>
   {/if}
+
+  <p class="vh" role="status" aria-live="polite">{shortlist.message}</p>
+  <Shortlist {api} {profileId} {shortlist} />
 
   <SourcesEditor bind:this={editor} {api} {profileId} {candidateName} onchange={(v) => (sources = v)} />
 </section>

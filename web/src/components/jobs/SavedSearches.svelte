@@ -3,7 +3,7 @@
   import type { SavedSearchView, SavedSearchesView } from '../../api/generated';
   import { ApiError } from '../../api/http';
   import type { JobsApi } from '../../api/types';
-  import { problemFor, savedSummary, toSaved, type FormValues } from '../../lib/jobs';
+  import { lastRunLabel, problemFor, savedSummary, toSaved, type FormValues } from '../../lib/jobs';
 
   /** Saved searches (R15): run one, save the form as a new one, delete one (with a confirm step). */
   let {
@@ -13,6 +13,7 @@
     busy,
     sourcesRevision,
     onrun,
+    reloadOn = null,
   }: {
     api: JobsApi;
     profileId: string;
@@ -21,6 +22,8 @@
     /** The board list's revision: a change (a board added or removed) reloads which boards each search misses. */
     sourcesRevision: string | null | undefined;
     onrun: (search: SavedSearchView) => void;
+    /** WP5: changes when a search finishes, so each saved search shows its last run (R30). */
+    reloadOn?: string | null;
   } = $props();
 
   let view = $state<SavedSearchesView | null>(null);
@@ -46,6 +49,7 @@
 
   $effect(() => {
     void sourcesRevision;
+    void reloadOn;
     untrack(() => { void load(); });
   });
 
@@ -154,6 +158,7 @@
           <div class="jobs-saved-text">
             <b>{search.name}</b>
             <span class="muted small">{savedSummary(search)}</span>
+            <span class="small" class:jobs-saved-new={Boolean(search.last_run?.new)} data-testid="saved-last-run">{lastRunLabel(search.last_run)}</span>
             {#if search.missing_source_ids.length}
               <span class="err small">Uses boards that are no longer in the list: {search.missing_source_ids.join(', ')}</span>
             {/if}

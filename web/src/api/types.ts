@@ -66,6 +66,10 @@ import type {
   SourceImportPreview,
   SourceSpec,
   SourceValidation,
+  ShortlistChange,
+  ShortlistChanged,
+  ShortlistRestore,
+  ShortlistView,
 } from './generated';
 import type { EditApi, RunSubscription } from './edit';
 
@@ -165,6 +169,11 @@ export interface JobsApi {
   listSavedSearches(profileId: string): Promise<SavedSearchesView>;
   createSavedSearch(profileId: string, body: SavedSearchCreate): Promise<SavedSearchesView>;
   deleteSavedSearch(profileId: string, searchId: string, expectedRevision: string | null): Promise<SavedSearchesView>;
+  /** Saved, applied and dismissed postings with their freshness (R17, R18). */
+  getShortlist(profileId: string, status?: 'saved' | 'applied' | 'dismissed' | null): Promise<ShortlistView>;
+  /** Set one posting's status (null removes it). The answer's `previous` undoes it through `restoreShortlist`. */
+  changeShortlist(profileId: string, body: ShortlistChange): Promise<ShortlistChanged>;
+  restoreShortlist(profileId: string, body: ShortlistRestore): Promise<ShortlistChanged>;
 }
 
 /** The full client the app runs on: the shell, the workspace, its screens, the library, profile, settings and job search. */

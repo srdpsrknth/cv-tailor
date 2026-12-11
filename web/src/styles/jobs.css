@@ -141,3 +141,24 @@
 @media (min-width: 1200px) {
   .jobs-top { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px) }
 }
+
+/* WP5: shortlist, "new" and freshness (R17, R18, R30) */
+.jobs-card-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end }
+.chip.new { color: var(--signal) }
+.chip.new::before { content: "● " }
+.chip.saved { color: var(--ink) }
+.tag.stale { border-color: var(--warn); color: var(--warn); background: var(--warn-wash) }
+.jobs-shortlist-actions { margin-top: 4px }
+.jobs-shortlist-actions .btn[aria-pressed="true"] { border-color: var(--ink); font-weight: 700 }
+.jobs-card.dismissed :is(.jobs-meta, .jobs-tags, .jobs-signals, .jobs-more, .jobs-actions, p.muted.small) { display: none }
+.jobs-dismissed-line { align-items: center }
+.jobs-new-since { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--text-sm) }
+.jobs-saved-new { color: var(--signal); font-weight: 600 }
+.jobs-shortlist { margin-top: 24px; border-top: 1px solid var(--ctl); padding-top: 16px }
+.jobs-shortlist-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px }
+.jobs-shortlist-row { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel) }
+.jobs-shortlist-row .jobs-saved-text { min-width: 0; flex: 1 1 260px }
+.jobs-shortlist-row a { overflow-wrap: anywhere }
+.jobs-filter { margin: 4px 0 8px }
+.jobs-filter .btn[aria-pressed="true"] { border-color: var(--ink); font-weight: 700 }
+.jobs-filter .count { font-variant-numeric: tabular-nums; color: var(--muted) }

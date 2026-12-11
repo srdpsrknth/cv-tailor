@@ -244,6 +244,9 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
     ("POST", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
     ("DELETE", "/api/v2/profiles/{profile_id}/jobs/saved-searches/{search_id}"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/shortlist"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/shortlist"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/shortlist/restore"),
 }
 
 
