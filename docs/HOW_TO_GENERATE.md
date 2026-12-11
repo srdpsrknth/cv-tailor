@@ -662,7 +662,9 @@ Open **Jobs**. It searches the same boards as the CLI, for the candidate chosen 
 - **Filters:** country and city, remote only, English only, seniority, and whether to include postings with an uncertain location, postings marked "check first", or postings you are not eligible for.
 - **While it runs:** each board reports as it finishes; **Cancel search** keeps the boards already read. Reloading the page returns to the same search.
 - **Results:** one ranking across all boards, paged with **Previous page** and **Next page**. Boards that failed, were held by policy or came from the cache are named above the results; **How N postings became M results** shows the funnel and what each filter removed. Workday careers pages appear as links to check yourself.
-- **Saved searches:** **Save this search** keeps the query and filters under a name; **Run** and **Delete** are beside each one.
+- **Saved searches:** **Save this search** keeps the query and filters under a name; **Run** and **Delete** are beside each one. Each saved search shows when it last ran and how many postings were new since the run before.
+- **New and no longer listed:** a result first seen since your last run of that search is marked **New**. A board read in full twice without a posting marks it **No longer listed**; a board that failed, was partly read, came from the cache or was not searched never does.
+- **Shortlist:** **Save**, **Mark applied** and **Dismiss** are on every result and in the preview. Pressing Save or Mark applied again takes the posting off; a dismissed result collapses with **Restore**. Dismissed postings are hidden from later searches and counted in the funnel; **Show N dismissed** brings them back for one search. The **Shortlist** section lists everything you kept with its status and whether the board still lists it, filters by status, and removes an entry with **Undo**.
 - **Use this posting** opens New application with the posting, company, role and its link filled in.
 
 ### Configure sources
@@ -772,8 +774,25 @@ python cvtailor.py jobs search --profile "/path/to/profile.yaml" \
     --ats "greenhouse:example-board:Example Company" --only ats --keywords "data engineer"
 ```
 
-The web **Jobs** screen still uses its existing search workflow. Profile source
-management and saved searches in the web interface are planned for WP7.
+### Shortlist
+
+`jobs search` prints each posting's key. Use it to keep, mark or hide a posting; the
+web app's Shortlist shows the same entries. Dismissed postings are hidden from later
+searches (pass `--show-dismissed` to see them), and `list` shows whether each board
+still lists the posting.
+
+```bash
+python cvtailor.py --profile-id sample-analyst jobs shortlist save greenhouse:example-board:4012
+python cvtailor.py --profile-id sample-analyst jobs shortlist applied greenhouse:example-board:4012 --application-id example_analyst_2026
+python cvtailor.py --profile-id sample-analyst jobs shortlist dismiss greenhouse:example-board:4013
+python cvtailor.py --profile-id sample-analyst jobs shortlist list --status saved
+python cvtailor.py --profile-id sample-analyst jobs shortlist remove greenhouse:example-board:4013
+```
+
+A posting not yet on the shortlist is looked up on its board (from the ten-minute
+feed cache when it is fresh). The shortlist lives in
+`profiles/<id>/job_shortlist.json` and the sweep in `job_state.json`; if a sync
+conflict copy appears beside either, the main file is used.
 
 ---
 
