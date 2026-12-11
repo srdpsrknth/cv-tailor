@@ -1,0 +1,1422 @@
+# Starter catalogue candidates (R3). Public employers only; never a candidate's own list.
+# family[@region]:identifier | Company | domains [| markets for boards with no open postings]
+# Alternatives: greenhouse|lever:token tries each family until one board verifies.
+# Checked live, at most once per board, by tools/verify_catalogue.py.
+
+
+# From the WP1 sample (2026-11-30)
+softgarden:merz-aesthetics | Merz Aesthetics | life-sciences,medtech
+softgarden:labor28 | Labor 28 | healthcare,life-sciences
+softgarden:bewerbungsprozess-deeos-solutions | EOS | finance
+personio:staburo | Staburo | life-sciences
+personio@com:screen-ireland | Screen Ireland | public-research
+personio@com:elgin-energy | Elgin Energy | climate-energy
+lever@eu:lovehoneygroup | Lovehoney Group | consumer-retail
+lever@eu:sportalliance | Sport Alliance | software
+lever:wepclinical | WEP Clinical | life-sciences
+greenhouse:autoscout24 | AutoScout24 | software,mobility-industry
+greenhouse:nlcventures | NLC Ventures | medtech,life-sciences
+greenhouse:verve | Verve | software
+recruitee:arsipa | Arsipa | consulting
+recruitee:distilled | Distilled | software,consumer-retail
+teamtailor:eitrawmaterialsgmbh | EIT RawMaterials | public-research,climate-energy
+teamtailor:directmedics | Direct Medics | healthcare
+workable:seeq | Seeq | software
+workable:hilobyaktiia | Hilo by Aktiia | medtech
+dvinci:prodinger | Prodinger | consulting,finance
+dvinci:intermed-karriere | Intermed | healthcare
+dvinci:mvz-uhlenbrock | MVZ Uhlenbrock | healthcare,life-sciences
+dvinci:gmg | GMG | healthcare
+
+# Found in public search results (2026-12-11)
+personio:kardion-gmbh | Kardion | medtech
+personio:lime | LIME medical | medtech
+recruitee:metyisag | Metyis | consulting
+recruitee:futurewhiz | Futurewhiz | software
+lever:insify | Insify | finance
+greenhouse:leaseweb | Leaseweb | software
+personio:personio | Personio | software
+
+# Medtech and digital health
+greenhouse|lever:adahealth | Ada Health | medtech,healthcare
+greenhouse|lever:kaiahealth | Kaia Health | medtech,healthcare
+personio:vivira | Vivira | medtech,healthcare
+greenhouse|lever:oviva | Oviva | healthcare,medtech
+personio:fosanis | Mika (Fosanis) | medtech
+personio:avelios | Avelios Medical | medtech,software
+personio:hidoc | HiDoc Technologies | medtech
+personio|recruitee:medwing | Medwing | healthcare
+personio:recare | Recare | healthcare,software
+personio:avimedical | Avi Medical | healthcare
+personio:temedica | Temedica | medtech
+personio:smart-reporting | Smart Reporting | medtech
+personio:deepc | deepc | medtech
+personio:floy | Floy | medtech
+personio:mediaire | mediaire | medtech
+greenhouse|lever:caresyntax | Caresyntax | medtech
+personio:heartbeat-medical | Heartbeat Medical | medtech
+greenhouse|personio:aignostics | Aignostics | medtech,life-sciences
+greenhouse:clue | Clue | medtech,consumer-retail
+teamtailor|greenhouse:kry | Kry | healthcare
+greenhouse|lever:alan | Alan | healthcare,finance
+lever|greenhouse:withings | Withings | medtech
+lever:owkin | Owkin | life-sciences,medtech
+lever:lifen | Lifen | medtech
+lever|greenhouse:nabla | Nabla | medtech
+greenhouse|lever:huma | Huma | medtech
+lever|greenhouse:swordhealth | Sword Health | medtech,healthcare
+greenhouse:hingehealth | Hinge Health | medtech
+lever|greenhouse:doctolib | Doctolib | healthcare,software
+lever|greenhouse:cera | Cera | healthcare
+lever:skin-analytics | Skin Analytics | medtech
+greenhouse|lever:kheironmedical | Kheiron Medical | medtech
+lever|greenhouse:cmr-surgical | CMR Surgical | medtech
+greenhouse|lever:mindmaze | MindMaze | medtech
+lever|greenhouse:distalmotion | Distalmotion | medtech
+lever|greenhouse:sophiagenetics | SOPHiA GENETICS | life-sciences,medtech
+personio:biognosys | Biognosys | life-sciences
+greenhouse|lever:nicolab | Nicolab | medtech
+lever|greenhouse:pacmed | Pacmed | medtech
+recruitee|workable:luscii | Luscii | medtech
+greenhouse|lever:castor | Castor | life-sciences,software
+greenhouse|lever:lumicks | LUMICKS | life-sciences
+workable|teamtailor:neurentmedical | Neurent Medical | medtech
+workable|teamtailor:fire1 | FIRE1 | medtech
+workable|teamtailor:aerogen | Aerogen | medtech
+workable|teamtailor:bluedropmedical | Bluedrop Medical | medtech
+workable|teamtailor:akara | Akara Robotics | medtech
+workable|teamtailor:embo-medical | Embo Medical | medtech
+workable|teamtailor:croivalve | CroiValve | medtech
+workable|teamtailor:vivasure | Vivasure Medical | medtech
+workable|teamtailor:proverum | ProVerum | medtech
+workable|teamtailor:nuritas | Nuritas | life-sciences
+workable|teamtailor:neuromod | Neuromod Devices | medtech
+workable|teamtailor:hookemedical | Hooke | medtech
+personio:tyromotion | Tyromotion | medtech
+personio:xund | XUND | medtech
+personio:ottobock | Ottobock | medtech
+softgarden:biotronik | Biotronik | medtech
+softgarden:erbe | Erbe Elektromedizin | medtech
+softgarden|personio:brainlab | Brainlab | medtech,software
+greenhouse|lever:brainlab | Brainlab | medtech,software
+personio:cureosity | Cureosity | medtech
+personio:mecuris | Mecuris | medtech
+personio:neuroloop | neuroloop | medtech
+personio:corscience | corscience | medtech
+personio:ithera-medical | iThera Medical | medtech
+personio:gerresheimer | Gerresheimer | medtech
+personio:implantcast | implantcast | medtech
+personio:medi | medi | medtech
+personio:sanitas | Sanitas | medtech
+personio:dentalwings | Dental Wings | medtech
+personio:exocad | exocad | medtech,software
+personio:inveox | inveox | medtech,life-sciences
+personio:biovotion | Biovotion | medtech
+personio:doctorly | doctorly | medtech,software
+personio:medlanes | Medlanes | healthcare
+personio:zava | ZAVA | healthcare
+personio:teleclinic | TeleClinic | healthcare
+personio:nelly | Nelly | medtech,finance
+personio:thryve | Thryve | medtech
+personio:selfapy | Selfapy | healthcare
+personio:hellobetter | HelloBetter | healthcare
+personio:mindable | Mindable | healthcare
+personio:sympatient | Sympatient | healthcare
+personio:perfood | Perfood | medtech
+personio:endo-health | Endo Health | medtech
+personio:una-health | Una Health | medtech
+personio:clinomic | Clinomic | medtech
+personio:x-cardiac | x-cardiac | medtech
+personio:ventilia | Ventilia | medtech
+personio:mediqon | Mediqon | medtech
+personio:kumi | Kumi | medtech
+personio:ada | Ada Health | medtech
+personio:dermanostic | dermanostic | medtech
+personio:caspar-health | Caspar Health | medtech
+personio:nuvo | Nuvo | medtech
+personio:sanvartis | Sanvartis | healthcare
+personio:climedo | Climedo | medtech,life-sciences
+personio:mediq | Mediq | medtech
+personio:medatixx | medatixx | medtech,software
+personio:cgm | CompuGroup Medical | medtech,software
+personio:samedi | samedi | medtech,software
+personio:doctolib-de | Doctolib Germany | healthcare
+personio:jameda | jameda | healthcare
+personio:dedalus | Dedalus | medtech,software
+personio:nexus | Nexus | medtech,software
+personio:meierhofer | Meierhofer | medtech,software
+personio:ifa-systems | ifa systems | medtech,software
+personio:tiplu | tiplu | medtech,software
+personio:cliniserve | Cliniserve | medtech
+greenhouse|lever:spectrumdx | Spectrum Dx | medtech
+greenhouse|lever:quantib | Quantib | medtech
+lever|greenhouse:deephealth | DeepHealth | medtech
+greenhouse|lever:tempus | Tempus | life-sciences,medtech
+greenhouse:flatironhealth | Flatiron Health | life-sciences,data-analytics
+greenhouse:benchling | Benchling | life-sciences,software
+greenhouse:recursionpharmaceuticals | Recursion | life-sciences
+greenhouse:insitro | insitro | life-sciences
+greenhouse|lever:veeva | Veeva Systems | life-sciences,software
+greenhouse:10xgenomics | 10x Genomics | life-sciences
+greenhouse:natera | Natera | life-sciences
+greenhouse:guardanthealth | Guardant Health | life-sciences
+greenhouse:twistbioscience | Twist Bioscience | life-sciences
+greenhouse:ginkgobioworks | Ginkgo Bioworks | life-sciences
+greenhouse|lever:isomorphiclabs | Isomorphic Labs | life-sciences
+greenhouse|lever:exscientia | Exscientia | life-sciences
+greenhouse|lever:bencheci | BenevolentAI | life-sciences
+greenhouse|lever:benevolentai | BenevolentAI | life-sciences
+greenhouse|lever:oxfordnanopore | Oxford Nanopore | life-sciences
+greenhouse|lever:cellarity | Cellarity | life-sciences
+greenhouse|lever:labster | Labster | life-sciences,software
+greenhouse:medidata | Medidata | life-sciences,software
+greenhouse|lever:iqvia | IQVIA | life-sciences
+greenhouse|lever:parexel | Parexel | life-sciences
+greenhouse|lever:icon | ICON plc | life-sciences
+greenhouse|lever:syneoshealth | Syneos Health | life-sciences
+greenhouse|lever:veristat | Veristat | life-sciences
+greenhouse|lever:medpace | Medpace | life-sciences
+greenhouse|lever:emmes | Emmes | life-sciences
+greenhouse|lever:signant | Signant Health | life-sciences
+greenhouse|lever:yprime | YPrime | life-sciences
+greenhouse|lever:clario | Clario | life-sciences
+greenhouse|lever:cytel | Cytel | life-sciences,data-analytics
+greenhouse|lever:phastar | Phastar | life-sciences,data-analytics
+greenhouse|lever:quanticate | Quanticate | life-sciences,data-analytics
+greenhouse|lever:cmed | Cmed | life-sciences
+greenhouse|lever:worldwideclinicaltrials | Worldwide Clinical Trials | life-sciences
+greenhouse|lever:premier-research | Premier Research | life-sciences
+greenhouse|lever:novotech | Novotech | life-sciences
+greenhouse|lever:labcorp | Labcorp | life-sciences
+workable|teamtailor:ergomed | Ergomed | life-sciences
+workable|teamtailor:clinchoice | ClinChoice | life-sciences
+workable|teamtailor:mms | MMS Holdings | life-sciences
+workable|teamtailor:linical | Linical | life-sciences
+workable|teamtailor:alira-health | Alira Health | life-sciences
+workable|teamtailor:scendea | Scendea | life-sciences
+workable|teamtailor:smartanalyst | SmartAnalyst | life-sciences,data-analytics
+workable|teamtailor:pharmalex | PharmaLex | life-sciences
+workable|teamtailor:clinigen | Clinigen | life-sciences
+workable|teamtailor:biorasi | Biorasi | life-sciences
+workable|teamtailor:trialwise | Trialwise | life-sciences
+workable|teamtailor:evidera | Evidera | life-sciences
+workable|teamtailor:pharmiweb | PharmiWeb | life-sciences
+personio:gba-group | GBA Group | life-sciences
+personio:nuvisan | Nuvisan | life-sciences
+personio:crs-clinical-research-services | CRS Clinical Research Services | life-sciences
+personio:crs | CRS Clinical Research Services | life-sciences
+personio:clinipace | Clinipace | life-sciences
+personio:acromion | ACROMION | life-sciences
+personio:alcedis | Alcedis | life-sciences
+personio:gkm | GKM | life-sciences
+personio:ifb | IFB | life-sciences
+personio:aixial | Aixial | life-sciences
+personio:koehler-eclinical | Koehler eClinical | life-sciences,software
+personio:iqvia-rds | IQVIA RDS | life-sciences
+personio:sciomics | Sciomics | life-sciences
+personio:evotec | Evotec | life-sciences
+personio:immatics | immatics | life-sciences
+personio:biontech | BioNTech | life-sciences
+personio:curevac | CureVac | life-sciences
+personio:mologen | Mologen | life-sciences
+personio:formo | Formo | life-sciences
+personio:cellbricks | Cellbricks | life-sciences
+personio:tubulis | Tubulis | life-sciences
+personio:eisbach-bio | Eisbach Bio | life-sciences
+personio:ithera | iThera | life-sciences
+personio:numaferm | Numaferm | life-sciences
+personio:cellex | Cellex | life-sciences
+personio:mynaric | Mynaric | mobility-industry
+personio:nuvectra | Nuvectra | life-sciences
+personio:atai | atai Life Sciences | life-sciences
+personio:affimed | Affimed | life-sciences
+personio:medigene | Medigene | life-sciences
+personio:ospedale | Ospedale | healthcare
+personio:cosmo | Cosmo Pharmaceuticals | life-sciences
+personio:labforward | Labforward | life-sciences,software
+personio:bitspark | Bitspark | software
+personio:scailyte | Scailyte | life-sciences
+personio:nanotemper | NanoTemper | life-sciences
+personio:2bind | 2bind | life-sciences
+personio:cytena | cytena | life-sciences
+personio:bico | BICO | life-sciences
+personio:phenoxi | Phenoxi | life-sciences
+personio:lophius | Lophius | life-sciences
+personio:ilc | ILC | life-sciences
+personio:biomarin | BioMarin | life-sciences
+personio:medicover | Medicover | healthcare,life-sciences
+personio:synlab | Synlab | healthcare,life-sciences
+personio:amedes | amedes | healthcare,life-sciences
+personio:limbach | Limbach | healthcare,life-sciences
+personio:bioscientia | Bioscientia | healthcare,life-sciences
+softgarden:synlab | Synlab | healthcare,life-sciences
+softgarden:medicover | Medicover | healthcare,life-sciences
+softgarden:limbach | Limbach | healthcare,life-sciences
+softgarden:amedes | amedes | healthcare,life-sciences
+softgarden:eurofins | Eurofins | life-sciences
+softgarden:sartorius | Sartorius | life-sciences
+softgarden:eppendorf | Eppendorf | life-sciences
+softgarden:qiagen | QIAGEN | life-sciences
+softgarden:stada | STADA | life-sciences
+softgarden:hexal | Hexal | life-sciences
+softgarden:dr-falk | Dr. Falk Pharma | life-sciences
+softgarden:bionorica | Bionorica | life-sciences
+softgarden:dermapharm | Dermapharm | life-sciences
+softgarden:aristo | Aristo Pharma | life-sciences
+softgarden:medac | medac | life-sciences
+softgarden:vetter | Vetter Pharma | life-sciences
+softgarden:rentschler | Rentschler Biopharma | life-sciences
+softgarden:richter-helm | Richter-Helm | life-sciences
+softgarden:mibe | mibe | life-sciences
+softgarden:almirall | Almirall | life-sciences
+softgarden:fresenius-kabi | Fresenius Kabi | life-sciences
+softgarden:ratiopharm | ratiopharm | life-sciences
+softgarden:pari | PARI | medtech
+softgarden:draeger | Dräger | medtech
+softgarden:karlstorz | Karl Storz | medtech
+softgarden:aesculap | Aesculap | medtech
+softgarden:hartmann | HARTMANN | medtech
+softgarden:lohmann-rauscher | Lohmann & Rauscher | medtech
+softgarden:paul-hartmann | Paul Hartmann | medtech
+softgarden:otto-bock | Ottobock | medtech
+softgarden:bauerfeind | Bauerfeind | medtech
+softgarden:medi | medi | medtech
+softgarden:dentsply | Dentsply Sirona | medtech
+softgarden:ivoclar | Ivoclar | medtech
+softgarden:straumann | Straumann | medtech
+softgarden:ziehm | Ziehm Imaging | medtech
+softgarden:fritz-stephan | Fritz Stephan | medtech
+softgarden:weinmann | Weinmann | medtech
+softgarden:loewenstein | Löwenstein Medical | medtech
+softgarden:sysmex | Sysmex | medtech,life-sciences
+softgarden:roche | Roche | life-sciences
+softgarden:mediq | Mediq | medtech
+softgarden:sanofi | Sanofi | life-sciences
+softgarden:bayer | Bayer | life-sciences
+softgarden:boehringer | Boehringer Ingelheim | life-sciences
+
+# Healthcare and hospitals
+dvinci:vivantes | Vivantes | healthcare
+dvinci:charite | Charité | healthcare,public-research
+dvinci:agaplesion | Agaplesion | healthcare
+dvinci:alexianer | Alexianer | healthcare
+dvinci:johanniter | Johanniter | healthcare
+dvinci:diakonie | Diakonie | healthcare
+dvinci:mediclin | MediClin | healthcare
+dvinci:asklepios | Asklepios | healthcare
+dvinci:sana | Sana Kliniken | healthcare
+dvinci:helios | Helios | healthcare
+dvinci:klinikum-nuernberg | Klinikum Nürnberg | healthcare
+dvinci:muenchen-klinik | München Klinik | healthcare
+dvinci:klinikum-stuttgart | Klinikum Stuttgart | healthcare
+dvinci:kliniken-koeln | Kliniken Köln | healthcare
+dvinci:klinikum-darmstadt | Klinikum Darmstadt | healthcare
+dvinci:uksh | UKSH | healthcare,public-research
+dvinci:ukgm | UKGM | healthcare
+dvinci:ukbonn | Universitätsklinikum Bonn | healthcare,public-research
+dvinci:ukm | Universitätsklinikum Münster | healthcare,public-research
+dvinci:uke | UKE Hamburg | healthcare,public-research
+dvinci:mhh | MHH | healthcare,public-research
+dvinci:klinikum-bremen | Gesundheit Nord | healthcare
+dvinci:evkb | Ev. Klinikum Bethel | healthcare
+dvinci:bethel | Bethel | healthcare
+dvinci:regiomed | Regiomed | healthcare
+dvinci:sankt-gertrauden | St. Gertrauden | healthcare
+dvinci:waldfriede | Krankenhaus Waldfriede | healthcare
+dvinci:immanuel | Immanuel Albertinen | healthcare
+dvinci:paul-gerhardt-diakonie | Paul Gerhardt Diakonie | healthcare
+dvinci:bg-kliniken | BG Kliniken | healthcare
+dvinci:ameos | AMEOS | healthcare
+dvinci:schoen-klinik | Schön Klinik | healthcare
+dvinci:median | MEDIAN Kliniken | healthcare
+dvinci:artemed | Artemed | healthcare
+dvinci:rhoen | Rhön-Klinikum | healthcare
+dvinci:klinikum-ingolstadt | Klinikum Ingolstadt | healthcare
+dvinci:klinikum-augsburg | Universitätsklinikum Augsburg | healthcare
+dvinci:kreiskliniken | Kreiskliniken | healthcare
+dvinci:sjg | St. Josef Gesellschaft | healthcare
+dvinci:contilia | Contilia | healthcare
+dvinci:cellitinnen | Cellitinnen | healthcare
+dvinci:marienhaus | Marienhaus | healthcare
+dvinci:bbt | BBT-Gruppe | healthcare
+dvinci:kplus | KPlus | healthcare
+dvinci:vamed | VAMED | healthcare
+dvinci:korian | Korian | healthcare
+dvinci:pflegewerk | Pflegewerk | healthcare
+dvinci:awo | AWO | healthcare
+dvinci:drk | DRK | healthcare
+dvinci:caritas | Caritas | healthcare
+dvinci:malteser | Malteser | healthcare
+dvinci:labor-berlin | Labor Berlin | healthcare,life-sciences
+dvinci:mvz-labor | MVZ Labor | healthcare,life-sciences
+dvinci:medicum | Medicum | healthcare
+dvinci:praxis | Praxis | healthcare
+dvinci:dvinci | d.vinci | software
+softgarden:asklepios | Asklepios | healthcare
+softgarden:helios | Helios | healthcare
+softgarden:sana | Sana Kliniken | healthcare
+softgarden:vivantes | Vivantes | healthcare
+softgarden:agaplesion | Agaplesion | healthcare
+softgarden:schoen-klinik | Schön Klinik | healthcare
+softgarden:median-kliniken | MEDIAN Kliniken | healthcare
+softgarden:ameos | AMEOS | healthcare
+softgarden:artemed | Artemed | healthcare
+softgarden:mediclin | MediClin | healthcare
+softgarden:kliniken-schmieder | Kliniken Schmieder | healthcare
+softgarden:oberberg | Oberberg Kliniken | healthcare
+softgarden:dr-becker | Dr. Becker Kliniken | healthcare
+softgarden:paracelsus | Paracelsus Kliniken | healthcare
+softgarden:sankt-marien | St. Marien | healthcare
+softgarden:johanniter | Johanniter | healthcare
+softgarden:malteser | Malteser | healthcare
+softgarden:drk | DRK | healthcare
+softgarden:awo | AWO | healthcare
+softgarden:korian | Korian | healthcare
+softgarden:alloheim | Alloheim | healthcare
+softgarden:pflegen-wohnen | Pflegen & Wohnen | healthcare
+softgarden:curanum | Curanum | healthcare
+softgarden:kursana | Kursana | healthcare
+softgarden:victors | Victor's Group | healthcare
+softgarden:dorea | Dorea | healthcare
+softgarden:medical-park | Medical Park | healthcare
+softgarden:celenus | Celenus | healthcare
+softgarden:nordic-health | Nordic Health | healthcare
+softgarden:zentrum-der-gesundheit | Zentrum der Gesundheit | healthcare
+softgarden:fresenius | Fresenius | healthcare
+softgarden:fmc | Fresenius Medical Care | healthcare,medtech
+softgarden:diaverum | Diaverum | healthcare
+softgarden:kfh | KfH | healthcare
+softgarden:phv | PHV Dialyse | healthcare
+softgarden:dialyse | Dialyse | healthcare
+softgarden:sanitaetshaus | Sanitätshaus | healthcare
+softgarden:rehaneo | rehaneo | healthcare
+softgarden:median | MEDIAN | healthcare
+softgarden:segeberger-kliniken | Segeberger Kliniken | healthcare
+softgarden:kliniken-sindelfingen | Klinikverbund Südwest | healthcare
+softgarden:rkh | RKH Kliniken | healthcare
+softgarden:sln | SLK-Kliniken | healthcare
+softgarden:slk | SLK-Kliniken | healthcare
+softgarden:alb-fils-kliniken | Alb Fils Kliniken | healthcare
+softgarden:klinikum-fulda | Klinikum Fulda | healthcare
+softgarden:gesundheit-nord | Gesundheit Nord | healthcare
+softgarden:klinikum-oldenburg | Klinikum Oldenburg | healthcare
+softgarden:regio-kliniken | Regio Kliniken | healthcare
+softgarden:imland | imland | healthcare
+softgarden:wkk | WKK | healthcare
+personio:doctolib | Doctolib | healthcare
+personio:medneo | medneo | healthcare
+personio:curalie | Curalie | healthcare
+personio:dentolo | dentolo | healthcare,finance
+personio:zahnarztpraxis | Zahnarztpraxis | healthcare
+personio:avi | Avi Medical | healthcare
+personio:mvz | MVZ | healthcare
+personio:fernarzt | Fernarzt | healthcare
+personio:kinderwunsch | Kinderwunsch | healthcare
+personio:nurx | Nurx | healthcare
+personio:medgate | Medgate | healthcare
+personio:mavie | MAVIE | healthcare
+personio:medbelle | Medbelle | healthcare
+personio:careship | Careship | healthcare
+personio:pflegix | Pflegix | healthcare
+personio:helpling | Helpling | consumer-retail
+personio:dooh | dooh | healthcare
+personio:ahoi-care | ahoi care | healthcare
+personio:cleverly | Cleverly | healthcare
+personio@com:hse | Health Service Executive | healthcare,public-research
+personio@com:mater | Mater Private | healthcare
+personio@com:bonsecours | Bon Secours | healthcare
+personio@com:beacon | Beacon Hospital | healthcare
+personio@com:blackrock-clinic | Blackrock Clinic | healthcare
+personio@com:hermitage | Hermitage Medical Clinic | healthcare
+personio@com:vhi | VHI | healthcare,finance
+personio@com:laya | Laya Healthcare | healthcare,finance
+personio@com:irishlife | Irish Life | finance
+personio@com:medicalcouncil | Medical Council | healthcare,public-research
+personio@com:alliance-medical | Alliance Medical | healthcare
+personio@com:affidea | Affidea | healthcare
+personio@com:uhg | UHG | healthcare
+teamtailor|workable:affidea | Affidea | healthcare
+teamtailor|workable:alliancemedical | Alliance Medical | healthcare
+teamtailor|workable:mater | Mater | healthcare
+teamtailor|workable:bonsecours | Bon Secours | healthcare
+teamtailor|workable:beacon | Beacon Hospital | healthcare
+teamtailor|workable:hollystone | Hollystone | healthcare
+teamtailor|workable:nurseonline | NurseOnline | healthcare
+teamtailor|workable:homeinstead | Home Instead | healthcare
+teamtailor|workable:bluebird | Bluebird Care | healthcare
+teamtailor|workable:fca | Family Carers | healthcare
+teamtailor|workable:tlc | TLC | healthcare
+teamtailor|workable:mowlam | Mowlam Healthcare | healthcare
+teamtailor|workable:nursinghomes | Nursing Homes Ireland | healthcare
+teamtailor|workable:medserve | Medserve | healthcare
+teamtailor|workable:cpl | CPL Healthcare | healthcare,consulting
+teamtailor|workable:kare | KARE | healthcare
+teamtailor|workable:nua | Nua Healthcare | healthcare
+teamtailor|workable:camphill | Camphill | healthcare
+teamtailor|workable:stjohnofgod | St John of God | healthcare
+teamtailor|workable:rehab | RehabCare | healthcare
+teamtailor|workable:medicalaid | Medical Aid | healthcare
+teamtailor|workable:hollandsehospitals | Hospitals NL | healthcare
+teamtailor|workable:zorggroep | Zorggroep | healthcare
+teamtailor|workable:buurtzorg | Buurtzorg | healthcare
+teamtailor|workable:doktr | Doktr | healthcare
+teamtailor|workable:tellow | Tellow | finance
+teamtailor|workable:homerun | Homerun | software
+recruitee:buurtzorg | Buurtzorg | healthcare
+recruitee:thuiszorg | Thuiszorg | healthcare
+recruitee:zorgdomein | ZorgDomein | healthcare,software
+recruitee:nedap | Nedap | healthcare,software
+recruitee:chipsoft | ChipSoft | healthcare,software
+recruitee:sanquin | Sanquin | healthcare,life-sciences
+recruitee:dokterdokter | DokterDokter | healthcare
+recruitee:medicinfo | MedicInfo | healthcare
+recruitee:mijngezondheid | MijnGezondheid | healthcare
+recruitee:fysiotherapie | Fysiotherapie | healthcare
+recruitee:tandartsen | Tandartsen | healthcare
+recruitee:thuisarts | Thuisarts | healthcare
+recruitee:helloflex | Helloflex | consulting
+recruitee:yoursurprise | YourSurprise | consumer-retail
+recruitee:picnic | Picnic | consumer-retail
+recruitee:studocu | Studocu | software
+recruitee:lightyear | Lightyear | mobility-industry
+recruitee:tellent | Tellent | software
+recruitee:recruitee | Recruitee | software
+recruitee:bunq | bunq | finance
+recruitee:mollie | Mollie | finance
+recruitee:bynder | Bynder | software
+recruitee:mews | Mews | software
+recruitee:effectory | Effectory | software
+recruitee:channable | Channable | software,marketing-analytics
+recruitee:sendcloud | Sendcloud | software,mobility-industry
+recruitee:mobiquity | Mobiquity | consulting
+recruitee:framer | Framer | software
+recruitee:miro | Miro | software
+recruitee:catawiki | Catawiki | consumer-retail
+recruitee:vandebron | Vandebron | climate-energy
+recruitee:greenchoice | Greenchoice | climate-energy
+recruitee:eneco | Eneco | climate-energy
+recruitee:coolblue | Coolblue | consumer-retail
+recruitee:bol | bol.com | consumer-retail
+recruitee:wehkamp | Wehkamp | consumer-retail
+recruitee:otrium | Otrium | consumer-retail
+recruitee:swapfiets | Swapfiets | mobility-industry
+recruitee:felyx | Felyx | mobility-industry
+recruitee:bitvavo | Bitvavo | finance
+recruitee:finom | Finom | finance
+recruitee:ohpen | Ohpen | finance,software
+recruitee:knab | Knab | finance
+recruitee:dexter | Dexter | software
+recruitee:squla | Squla | software
+recruitee:mijndomein | Mijndomein | software
+recruitee:viqtor | Viqtor Davis | consulting,data-analytics
+recruitee:xomnia | Xomnia | consulting,data-analytics
+recruitee:godatadriven | GoDataDriven | consulting,data-analytics
+recruitee:adevinta | Adevinta | software
+recruitee:cmotions | Cmotions | consulting,data-analytics
+recruitee:data-science-lab | Data Science Lab | consulting,data-analytics
+recruitee:aimpoint | Aimpoint Digital | consulting,data-analytics
+recruitee:digital-power | Digital Power | consulting,data-analytics
+recruitee:rockfeather | Rockfeather | consulting,data-analytics
+recruitee:datalab | DataLab | consulting,data-analytics
+recruitee:the-data-story | The Data Story | consulting,data-analytics
+recruitee:cmi | CMI | consulting
+recruitee:biztory | Biztory | consulting,data-analytics
+recruitee:agilos | Agilos | consulting,data-analytics
+recruitee:ravelin | Ravelin | finance,software
+recruitee:hellofresh | HelloFresh | consumer-retail
+recruitee:marketing-science | Marketing Science | marketing-analytics
+recruitee:semetis | Semetis | marketing-analytics,consulting
+recruitee:ida-mediafoundry | IDA Mediafoundry | marketing-analytics,consulting
+recruitee:mediacom | MediaCom | marketing-analytics
+recruitee:wavemaker | Wavemaker | marketing-analytics
+recruitee:dept | DEPT | marketing-analytics,consulting
+recruitee:tamtam | Tam Tam | marketing-analytics
+recruitee:searchresult | SearchResult | marketing-analytics
+recruitee:onlinedepartment | OnlineDepartment | marketing-analytics
+recruitee:expand-online | Expand Online | marketing-analytics
+recruitee:clickvalue | ClickValue | marketing-analytics
+recruitee:labelium | Labelium | marketing-analytics
+recruitee:artefact | Artefact | marketing-analytics,data-analytics
+recruitee:effectivity | Effectivity | marketing-analytics
+
+# Software, data and finance: Ireland
+greenhouse:stripe | Stripe | finance,software
+greenhouse:airbnb | Airbnb | software,consumer-retail
+greenhouse:dropbox | Dropbox | software
+greenhouse:squarespace | Squarespace | software
+greenhouse:datadog | Datadog | software
+greenhouse:mongodb | MongoDB | software
+greenhouse:pinterest | Pinterest | software,marketing-analytics
+greenhouse:etsy | Etsy | consumer-retail,software
+greenhouse:coinbase | Coinbase | finance
+greenhouse:reddit | Reddit | software
+greenhouse:intercom | Intercom | software
+greenhouse|lever:workhuman | Workhuman | software
+greenhouse:hubspot | HubSpot | software,marketing-analytics
+greenhouse:toast | Toast | software
+greenhouse|lever:tines | Tines | software
+greenhouse|lever:wayflyer | Wayflyer | finance
+greenhouse|lever|workable:flipdish | Flipdish | software
+greenhouse|lever|workable:fenergo | Fenergo | finance,software
+greenhouse|lever|workable:teamwork | Teamwork | software
+greenhouse|lever|workable:workvivo | Workvivo | software
+workable|greenhouse:learnupon | LearnUpon | software
+greenhouse|lever:cartrawler | CarTrawler | mobility-industry,software
+greenhouse|lever:zendesk | Zendesk | software
+greenhouse|lever:docusign | DocuSign | software
+greenhouse:cloudflare | Cloudflare | software
+greenhouse:elastic | Elastic | software
+greenhouse:gitlab | GitLab | software
+greenhouse:okta | Okta | software
+greenhouse:twilio | Twilio | software
+greenhouse:affirm | Affirm | finance
+greenhouse:doordash | DoorDash | consumer-retail
+greenhouse:robinhood | Robinhood | finance
+greenhouse:figma | Figma | software
+greenhouse:brex | Brex | finance
+greenhouse:plaid | Plaid | finance
+greenhouse:asana | Asana | software
+greenhouse:airtable | Airtable | software
+greenhouse:discord | Discord | software
+greenhouse:duolingo | Duolingo | software
+greenhouse:lyft | Lyft | mobility-industry
+greenhouse:instacart | Instacart | consumer-retail
+greenhouse:hashicorp | HashiCorp | software
+greenhouse:vercel | Vercel | software
+greenhouse:grafanalabs | Grafana Labs | software
+greenhouse:canonical | Canonical | software
+greenhouse:mozilla | Mozilla | software
+greenhouse:wikimedia | Wikimedia | public-research
+greenhouse:duckduckgo | DuckDuckGo | software
+greenhouse:samsara | Samsara | software
+greenhouse:fivetran | Fivetran | software,data-analytics
+greenhouse:dbtlabsinc | dbt Labs | software,data-analytics
+greenhouse|lever:dbtlabs | dbt Labs | software,data-analytics
+greenhouse:amplitude | Amplitude | software,marketing-analytics
+greenhouse:mixpanel | Mixpanel | software,marketing-analytics
+greenhouse:braze | Braze | software,marketing-analytics
+greenhouse:segment | Segment | software,marketing-analytics
+greenhouse:contentsquare | Contentsquare | software,marketing-analytics
+greenhouse:hotjar | Hotjar | software,marketing-analytics
+greenhouse|lever:quantexa | Quantexa | software,data-analytics
+greenhouse:thoughtspot | ThoughtSpot | software,data-analytics
+greenhouse:dataiku | Dataiku | software,data-analytics
+greenhouse:collibra | Collibra | software,data-analytics
+greenhouse:celonis | Celonis | software,data-analytics
+greenhouse:databricks | Databricks | software,data-analytics
+greenhouse:snowflake | Snowflake | software,data-analytics
+greenhouse:confluent | Confluent | software
+greenhouse:cockroachlabs | Cockroach Labs | software
+greenhouse:clickhouse | ClickHouse | software,data-analytics
+greenhouse|lever:motherduck | MotherDuck | software,data-analytics
+greenhouse|lever:hex | Hex | software,data-analytics
+greenhouse|lever:sigmacomputing | Sigma Computing | software,data-analytics
+greenhouse|lever:monte-carlo-data | Monte Carlo | software,data-analytics
+greenhouse|lever:atlan | Atlan | software,data-analytics
+greenhouse|lever:soda | Soda | software,data-analytics
+greenhouse|lever:airbyte | Airbyte | software,data-analytics
+greenhouse|lever:dagsterlabs | Dagster Labs | software,data-analytics
+greenhouse|lever:prefect | Prefect | software,data-analytics
+greenhouse|lever:astronomer | Astronomer | software,data-analytics
+greenhouse|lever:getdbt | dbt Labs | software,data-analytics
+
+# Software, data and finance: Germany, Austria, Switzerland
+greenhouse:n26 | N26 | finance
+greenhouse:hellofresh | HelloFresh | consumer-retail
+greenhouse:getyourguide | GetYourGuide | consumer-retail,software
+greenhouse:contentful | Contentful | software
+greenhouse:sumup | SumUp | finance
+greenhouse:taxfix | Taxfix | finance
+greenhouse:omio | Omio | mobility-industry,consumer-retail
+greenhouse:babbel | Babbel | software
+greenhouse:raisin | Raisin | finance
+greenhouse:mambu | Mambu | finance,software
+greenhouse:wefox | wefox | finance
+greenhouse:commercetools | commercetools | software
+greenhouse:sennder | sennder | mobility-industry
+greenhouse:helsing | Helsing | software
+greenhouse:quantco | QuantCo | software,data-analytics
+greenhouse:traderepublicbank | Trade Republic | finance
+greenhouse:scalablecapital | Scalable Capital | finance
+greenhouse:solarisbank | Solaris | finance
+greenhouse:billie | Billie | finance
+greenhouse:pliant | Pliant | finance
+greenhouse:tado | tado | climate-energy
+greenhouse:ecosia | Ecosia | software,climate-energy
+greenhouse:komoot | komoot | software
+greenhouse:blinkist | Blinkist | software
+greenhouse:freeletics | Freeletics | consumer-retail,healthcare
+greenhouse:personio | Personio | software
+greenhouse:deliveryhero | Delivery Hero | consumer-retail
+greenhouse:flix | Flix | mobility-industry
+greenhouse:auto1 | AUTO1 Group | mobility-industry
+greenhouse:zalando | Zalando | consumer-retail
+greenhouse:idealo | idealo | consumer-retail,marketing-analytics
+greenhouse:check24 | CHECK24 | consumer-retail,finance
+greenhouse:mytheresa | Mytheresa | consumer-retail
+greenhouse:aboutyou | ABOUT YOU | consumer-retail
+greenhouse:gorillas | Gorillas | consumer-retail
+greenhouse:flink | Flink | consumer-retail
+greenhouse:wolt | Wolt | consumer-retail
+greenhouse:forto | Forto | mobility-industry
+greenhouse:moia | MOIA | mobility-industry
+greenhouse:tier | TIER | mobility-industry
+greenhouse:miles | MILES | mobility-industry
+greenhouse:enpal | Enpal | climate-energy
+greenhouse:1komma5grad | 1KOMMA5° | climate-energy
+greenhouse:sunfire | Sunfire | climate-energy
+greenhouse:thermondo | Thermondo | climate-energy
+greenhouse:zolar | Zolar | climate-energy
+greenhouse:ostrom | Ostrom | climate-energy
+greenhouse:tibber | Tibber | climate-energy
+greenhouse:getsafe | Getsafe | finance
+greenhouse:clark | CLARK | finance
+greenhouse:finanzguru | Finanzguru | finance
+greenhouse:moss | Moss | finance
+greenhouse:upvest | Upvest | finance
+greenhouse:bitpanda | Bitpanda | finance
+greenhouse:n8n | n8n | software
+greenhouse:deepl | DeepL | software
+greenhouse:alephalpha | Aleph Alpha | software
+greenhouse:blackforestlabs | Black Forest Labs | software
+greenhouse:parloa | Parloa | software
+greenhouse:langdock | Langdock | software
+greenhouse:tacto | Tacto | software
+greenhouse:pitch | Pitch | software
+greenhouse:mentimeter | Mentimeter | software
+greenhouse:adjust | Adjust | software,marketing-analytics
+greenhouse:applovin | AppLovin | software,marketing-analytics
+greenhouse:spryker | Spryker | software
+greenhouse:sevdesk | sevDesk | software,finance
+greenhouse:staffbase | Staffbase | software
+greenhouse:leanix | LeanIX | software
+greenhouse:userlane | Userlane | software
+greenhouse:camunda | Camunda | software
+greenhouse:exasol | Exasol | software,data-analytics
+greenhouse:konux | KONUX | software,mobility-industry
+greenhouse:navvis | NavVis | software
+greenhouse:agile-robots | Agile Robots | mobility-industry
+greenhouse:isar-aerospace | Isar Aerospace | mobility-industry
+greenhouse:lilium | Lilium | mobility-industry
+greenhouse:volocopter | Volocopter | mobility-industry
+greenhouse:celonissolutions | Celonis | software,data-analytics
+greenhouse:getir | Getir | consumer-retail
+greenhouse:doctariamed | Doctari | healthcare
+greenhouse:onefootball | OneFootball | software,consumer-retail
+greenhouse:researchgate | ResearchGate | software,public-research
+greenhouse:soundcloud | SoundCloud | software
+greenhouse:wooga | Wooga | software
+greenhouse:innogames | InnoGames | software
+greenhouse:goodgamestudios | Goodgame Studios | software
+greenhouse:bigpoint | Bigpoint | software
+greenhouse:king | King | software
+greenhouse:ottonova | ottonova | finance,healthcare
+greenhouse:smava | smava | finance
+greenhouse:auxmoney | auxmoney | finance
+greenhouse:kontist | Kontist | finance
+greenhouse:penta | Penta | finance
+greenhouse:vivid | Vivid Money | finance
+greenhouse:nuri | Nuri | finance
+greenhouse:elinvar | Elinvar | finance
+greenhouse:liqid | LIQID | finance
+greenhouse:fintecture | Fintecture | finance
+greenhouse:payone | PAYONE | finance
+greenhouse:unzer | Unzer | finance
+greenhouse:mollie | Mollie | finance
+greenhouse:adyen | Adyen | finance
+greenhouse:bunq | bunq | finance
+greenhouse:messagebird | Bird | software
+greenhouse:miro | Miro | software
+greenhouse:elastic-nl | Elastic | software
+greenhouse:booking | Booking.com | consumer-retail
+greenhouse:takeaway | Just Eat Takeaway | consumer-retail
+greenhouse:backbase | Backbase | finance,software
+greenhouse:picnic | Picnic | consumer-retail
+greenhouse:mews | Mews | software
+greenhouse:productboard | Productboard | software
+greenhouse:rohlik | Rohlik | consumer-retail
+greenhouse:gwi | GWI | software,marketing-analytics
+greenhouse:sprinklr | Sprinklr | software,marketing-analytics
+greenhouse:similarweb | Similarweb | software,marketing-analytics
+greenhouse:semrush | Semrush | software,marketing-analytics
+greenhouse:sistrix | SISTRIX | marketing-analytics
+greenhouse:searchmetrics | Searchmetrics | marketing-analytics
+greenhouse:trustpilot | Trustpilot | software,marketing-analytics
+greenhouse:socialbakers | Emplifi | software,marketing-analytics
+greenhouse:emarsys | Emarsys | software,marketing-analytics
+greenhouse:optimizely | Optimizely | software,marketing-analytics
+greenhouse:bloomreach | Bloomreach | software,marketing-analytics
+greenhouse:klaviyo | Klaviyo | software,marketing-analytics
+greenhouse:iterable | Iterable | software,marketing-analytics
+greenhouse:airship | Airship | software,marketing-analytics
+greenhouse:appsflyer | AppsFlyer | software,marketing-analytics
+greenhouse:branch | Branch | software,marketing-analytics
+greenhouse:singular | Singular | software,marketing-analytics
+greenhouse:measured | Measured | marketing-analytics
+greenhouse:northbeam | Northbeam | marketing-analytics
+greenhouse:triplewhale | Triple Whale | marketing-analytics
+greenhouse:recast | Recast | marketing-analytics
+greenhouse:funnel | Funnel | software,marketing-analytics
+greenhouse:supermetrics | Supermetrics | software,marketing-analytics
+greenhouse:adverity | Adverity | software,marketing-analytics
+greenhouse:improvado | Improvado | software,marketing-analytics
+greenhouse:dema | Dema.ai | software,marketing-analytics
+
+# Lever boards
+lever:spotify | Spotify | software,marketing-analytics
+lever:palantir | Palantir | software,data-analytics
+lever:qonto | Qonto | finance
+lever:payfit | PayFit | software,finance
+lever:pennylane | Pennylane | finance,software
+lever:spendesk | Spendesk | finance
+lever:swile | Swile | finance
+lever:mirakl | Mirakl | software
+lever:algolia | Algolia | software
+lever:ledger | Ledger | finance
+lever:blablacar | BlaBlaCar | mobility-industry
+lever:backmarket | Back Market | consumer-retail
+lever:alan | Alan | healthcare,finance
+lever:malt | Malt | software
+lever:deezer | Deezer | software
+lever:shift-technology | Shift Technology | finance,data-analytics
+lever:mistral | Mistral AI | software
+lever:huggingface | Hugging Face | software
+lever:photoroom | Photoroom | software
+lever:agicap | Agicap | finance
+lever:sorare | Sorare | consumer-retail
+lever:vinted | Vinted | consumer-retail
+lever:revolut | Revolut | finance
+lever:wise | Wise | finance
+lever:monzo | Monzo | finance
+lever:starlingbank | Starling Bank | finance
+lever:gocardless | GoCardless | finance
+lever:checkout | Checkout.com | finance
+lever:truelayer | TrueLayer | finance
+lever:tide | Tide | finance
+lever:cleo | Cleo | finance
+lever:zopa | Zopa | finance
+lever:yapily | Yapily | finance
+lever:paddle | Paddle | finance
+lever:primer | Primer | finance
+lever:onfido | Onfido | software
+lever:deliveroo | Deliveroo | consumer-retail
+lever:cazoo | Cazoo | mobility-industry
+lever:zego | Zego | finance
+lever:octopusenergy | Octopus Energy | climate-energy
+lever:kraken | Kraken Technologies | climate-energy,software
+lever:bulb | Bulb | climate-energy
+lever:sunsave | Sunsave | climate-energy
+lever:improbable | Improbable | software
+lever:thoughtmachine | Thought Machine | finance,software
+lever:cleartax | Clear | finance
+lever:netlify | Netlify | software
+lever:sanity | Sanity | software
+lever:contentstack | Contentstack | software
+lever:storyblok | Storyblok | software
+lever:ory | Ory | software
+lever:tailscale | Tailscale | software
+lever:kong | Kong | software
+lever:mattermost | Mattermost | software
+lever:rasa | Rasa | software
+lever:scandit | Scandit | software
+lever:beekeeper | Beekeeper | software
+lever:nexthink | Nexthink | software
+lever:frontify | Frontify | software
+lever:getyourguide | GetYourGuide | consumer-retail
+lever:on | On | consumer-retail
+lever:yokoy | Yokoy | finance
+lever:wingman | Wingman | software
+lever:climeworks | Climeworks | climate-energy
+lever:sygnum | Sygnum | finance
+lever:yuh | Yuh | finance
+lever:neon | neon | finance
+lever:smallpdf | Smallpdf | software
+lever:veeam | Veeam | software
+lever:dynatrace | Dynatrace | software
+lever:tricentis | Tricentis | software
+lever:gostudent | GoStudent | software
+lever:bitpanda | Bitpanda | finance
+lever:refurbed | refurbed | consumer-retail
+lever:tourradar | TourRadar | consumer-retail
+lever:storebox | Storebox | consumer-retail
+lever:anyline | Anyline | software
+lever:shopify | Shopify | software
+lever:wolt | Wolt | consumer-retail
+lever:rasa-ai | Rasa | software
+lever:dataroots | Dataroots | consulting,data-analytics
+lever:showpad | Showpad | software
+lever:collibra | Collibra | software,data-analytics
+lever:odoo | Odoo | software
+lever:deliverect | Deliverect | software
+lever:aikido | Aikido Security | software
+lever:lighthouse | Lighthouse | software,marketing-analytics
+lever:teamleader | Teamleader | software
+lever:insify | Insify | finance
+lever:mollie | Mollie | finance
+lever:bunq | bunq | finance
+lever:picnic | Picnic | consumer-retail
+lever:messagebird | Bird | software
+lever:tiqets | Tiqets | consumer-retail
+lever:fourthline | Fourthline | finance
+lever:sendcloud | Sendcloud | mobility-industry
+lever:mews | Mews | software
+lever:eatch | eatch | consumer-retail
+lever:framer | Framer | software
+lever:lepaya | Lepaya | software
+lever:welltech | Welltech | healthcare
+lever:payhawk | Payhawk | finance
+lever:pipedrive | Pipedrive | software
+lever:bolt | Bolt | mobility-industry
+lever:veriff | Veriff | software
+lever:wise-eu | Wise | finance
+lever:printify | Printify | consumer-retail
+lever:vinted-eu | Vinted | consumer-retail
+lever:nord-security | Nord Security | software
+lever:docplanner | Docplanner | healthcare,software
+lever:booksy | Booksy | software
+lever:brainly | Brainly | software
+lever:allegro | Allegro | consumer-retail
+lever:elevenlabs | ElevenLabs | software
+lever:synthesia | Synthesia | software
+lever:deepmind | DeepMind | software,public-research
+lever:polyai | PolyAI | software
+lever:cognite | Cognite | software,data-analytics
+lever:kahoot | Kahoot! | software
+lever:oda | Oda | consumer-retail
+lever:remarkable | reMarkable | consumer-retail
+lever:unacast | Unacast | data-analytics
+lever:yousician | Yousician | software
+lever:supercell | Supercell | software
+lever:smartly | Smartly.io | software,marketing-analytics
+lever:relex | RELEX Solutions | software,data-analytics
+lever:aiven | Aiven | software
+lever:oura | Oura | medtech,consumer-retail
+lever:varjo | Varjo | software
+lever:iceye | ICEYE | software
+lever:wolt-fi | Wolt | consumer-retail
+lever@eu:lovehoneygroup | Lovehoney Group | consumer-retail
+lever@eu:sportalliance | Sport Alliance | software
+lever@eu:personio | Personio | software
+lever@eu:celonis | Celonis | software
+lever@eu:taxfix | Taxfix | finance
+lever@eu:trade-republic | Trade Republic | finance
+lever@eu:scalable | Scalable Capital | finance
+lever@eu:freenow | FREE NOW | mobility-industry
+lever@eu:flaschenpost | flaschenpost | consumer-retail
+lever@eu:hellofresh | HelloFresh | consumer-retail
+lever@eu:gymondo | Gymondo | healthcare,consumer-retail
+lever@eu:urbansportsclub | Urban Sports Club | consumer-retail
+lever@eu:kaiahealth | Kaia Health | medtech
+lever@eu:cara | Cara Care | medtech
+lever@eu:doctolib | Doctolib | healthcare
+lever@eu:ada | Ada Health | medtech
+lever@eu:klarna | Klarna | finance
+lever@eu:tink | Tink | finance
+lever@eu:einride | Einride | mobility-industry
+lever@eu:voi | Voi | mobility-industry
+lever@eu:northvolt | Northvolt | climate-energy
+lever@eu:epidemicsound | Epidemic Sound | software
+lever@eu:mentimeter | Mentimeter | software
+lever@eu:lunar | Lunar | finance
+lever@eu:pleo | Pleo | finance
+lever@eu:vivino | Vivino | consumer-retail
+lever@eu:toogoodtogo | Too Good To Go | consumer-retail
+lever@eu:templafy | Templafy | software
+lever@eu:trustpilot | Trustpilot | software
+lever@eu:unity | Unity | software
+lever@eu:lego | LEGO | consumer-retail
+lever@eu:sennder | sennder | mobility-industry
+lever@eu:forto | Forto | mobility-industry
+lever@eu:gorillas | Gorillas | consumer-retail
+lever@eu:raisin | Raisin | finance
+lever@eu:billie | Billie | finance
+lever@eu:agicap | Agicap | finance
+lever@eu:payfit | PayFit | finance
+lever@eu:qonto | Qonto | finance
+lever@eu:wayflyer | Wayflyer | finance
+lever@eu:tines | Tines | software
+lever@eu:manna | Manna | mobility-industry
+lever@eu:evervault | Evervault | software
+lever@eu:fenergo | Fenergo | finance
+lever@eu:flipdish | Flipdish | software
+lever@eu:wepclinical | WEP Clinical | life-sciences
+lever@eu:oviva | Oviva | healthcare
+lever@eu:neurent | Neurent Medical | medtech
+
+# Workable boards
+workable:workable | Workable | software
+workable:blueground | Blueground | consumer-retail
+workable:skroutz | Skroutz | consumer-retail
+workable:persado | Persado | software,marketing-analytics
+workable:vivawallet | Viva Wallet | finance
+workable:beat | Beat | mobility-industry
+workable:taxdoo | Taxdoo | finance
+workable:efood | efood | consumer-retail
+workable:hackthebox | Hack The Box | software
+workable:instashop | InstaShop | consumer-retail
+workable:welcome | Welcome Pickups | mobility-industry
+workable:satori | Satori Analytics | consulting,data-analytics
+workable:intelligencia | Intelligencia AI | life-sciences,data-analytics
+workable:causaly | Causaly | life-sciences,software
+workable:owkin | Owkin | life-sciences
+workable:kheiron | Kheiron | medtech
+workable:thriva | Thriva | healthcare
+workable:numan | Numan | healthcare
+workable:livi | Livi | healthcare
+workable:patchwork | Patchwork Health | healthcare,software
+workable:lantum | Lantum | healthcare
+workable:accurx | Accurx | healthcare,software
+workable:doccla | Doccla | healthcare
+workable:feebris | Feebris | medtech
+workable:birdie | Birdie | healthcare
+workable:cera | Cera | healthcare
+workable:huma | Huma | medtech
+workable:medicspot | Medicspot | healthcare
+workable:healx | Healx | life-sciences
+workable:lifearc | LifeArc | life-sciences
+workable:phesi | Phesi | life-sciences,data-analytics
+workable:clinicalink | ClinicaLink | life-sciences
+workable:medsir | MEDSIR | life-sciences
+workable:fortrea | Fortrea | life-sciences
+workable:prometrika | Prometrika | life-sciences
+workable:biofourmis | Biofourmis | medtech
+workable:sensyne | Sensyne Health | life-sciences
+workable:evotec | Evotec | life-sciences
+workable:bioclinica | Bioclinica | life-sciences
+workable:alcura | Alcura | life-sciences
+workable:pharmaceutical-research-associates | PRA | life-sciences
+workable:docplanner | Docplanner | healthcare
+workable:mediktor | Mediktor | medtech
+workable:teladoc | Teladoc | healthcare
+workable:nuvectra | Nuvectra | medtech
+workable:croom | Croom Medical | medtech
+workable:integer | Integer | medtech
+workable:cala | Cala Health | medtech
+workable:novai | Novai | medtech
+workable:galvanize | Galvanize Therapeutics | medtech
+workable:heartbeatbio | HeartBeat.bio | life-sciences
+workable:avectas | Avectas | life-sciences
+workable:kinsale | Kinsale | life-sciences
+workable:mainstay | Mainstay Medical | medtech
+workable:signumsurgical | Signum Surgical | medtech
+workable:pmdsolutions | PMD Solutions | medtech
+workable:veryan | Veryan Medical | medtech
+workable:endotronix | Endotronix | medtech
+workable:medite | Medite | medtech
+workable:inflection | Inflection | medtech
+workable:xeltis | Xeltis | medtech
+workable:abionic | Abionic | medtech
+workable:bioversys | BioVersys | life-sciences
+workable:nanoflex | Nanoflex Robotics | medtech
+workable:seervision | Seervision | software
+workable:ava | Ava | medtech
+workable:sleepiz | Sleepiz | medtech
+workable:biospectal | Biospectal | medtech
+workable:smartcardia | SmartCardia | medtech
+workable:dacadoo | dacadoo | medtech
+workable:aktiia | Aktiia | medtech
+workable:biovotion | Biovotion | medtech
+workable:cutiss | CUTISS | life-sciences
+workable:anokion | Anokion | life-sciences
+workable:molecular-partners | Molecular Partners | life-sciences
+workable:idorsia | Idorsia | life-sciences
+workable:basilea | Basilea | life-sciences
+workable:polyphor | Polyphor | life-sciences
+workable:santhera | Santhera | life-sciences
+workable:relief | Relief Therapeutics | life-sciences
+workable:obseva | ObsEva | life-sciences
+workable:addex | Addex | life-sciences
+workable:memo | MeMo Therapeutics | life-sciences
+
+# Teamtailor boards
+teamtailor:kry | Kry | healthcare
+teamtailor:voi | Voi | mobility-industry
+teamtailor:mentimeter | Mentimeter | software
+teamtailor:budbee | Budbee | mobility-industry
+teamtailor:hemnet | Hemnet | software
+teamtailor:storytel | Storytel | software
+teamtailor:sinch | Sinch | software
+teamtailor:trustly | Trustly | finance
+teamtailor:anyfin | Anyfin | finance
+teamtailor:lunar | Lunar | finance
+teamtailor:toogoodtogo | Too Good To Go | consumer-retail
+teamtailor:epidemicsound | Epidemic Sound | software
+teamtailor:polestar | Polestar | mobility-industry
+teamtailor:northvolt | Northvolt | climate-energy
+teamtailor:einride | Einride | mobility-industry
+teamtailor:tibber | Tibber | climate-energy
+teamtailor:doktor | Doktor.se | healthcare
+teamtailor:mindler | Mindler | healthcare
+teamtailor:werlabs | Werlabs | healthcare
+teamtailor:cervitor | Cervitor | healthcare
+teamtailor:capio | Capio | healthcare
+teamtailor:aleris | Aleris | healthcare
+teamtailor:praktikertjanst | Praktikertjänst | healthcare
+teamtailor:doctrin | Doctrin | medtech
+teamtailor:sectra | Sectra | medtech
+teamtailor:elekta | Elekta | medtech
+teamtailor:getinge | Getinge | medtech
+teamtailor:mycronic | Mycronic | mobility-industry
+teamtailor:bioarctic | BioArctic | life-sciences
+teamtailor:camurus | Camurus | life-sciences
+teamtailor:oncopeptides | Oncopeptides | life-sciences
+teamtailor:sobi | Sobi | life-sciences
+teamtailor:ascelia | Ascelia Pharma | life-sciences
+teamtailor:biotage | Biotage | life-sciences
+teamtailor:cellink | CELLINK | life-sciences
+teamtailor:olink | Olink | life-sciences
+teamtailor:qlucore | Qlucore | life-sciences,data-analytics
+teamtailor:quantify | Quantify | life-sciences
+teamtailor:ctc | CTC Clinical Trial Consultants | life-sciences
+teamtailor:pharmanovia | Pharmanovia | life-sciences
+teamtailor:unimedic | Unimedic | life-sciences
+teamtailor:smerud | Smerud Medical Research | life-sciences
+teamtailor:ki-innovations | KI Innovations | life-sciences
+teamtailor:sdi | SDI | life-sciences
+teamtailor:klarna | Klarna | finance
+teamtailor:tink | Tink | finance
+teamtailor:qliro | Qliro | finance
+teamtailor:lendo | Lendo | finance
+teamtailor:froda | Froda | finance
+teamtailor:zimpler | Zimpler | finance
+teamtailor:bokio | Bokio | finance,software
+teamtailor:fortnox | Fortnox | finance,software
+teamtailor:visma | Visma | software
+teamtailor:tietoevry | Tietoevry | software
+teamtailor:netlight | Netlight | consulting
+teamtailor:knowit | Knowit | consulting
+teamtailor:afry | AFRY | consulting
+teamtailor:sweco | Sweco | consulting
+teamtailor:combient | Combient Mix | consulting,data-analytics
+teamtailor:solita | Solita | consulting,data-analytics
+teamtailor:futurice | Futurice | consulting
+teamtailor:reaktor | Reaktor | consulting
+teamtailor:nitor | Nitor | consulting
+teamtailor:siili | Siili Solutions | consulting
+teamtailor:twoday | twoday | consulting
+teamtailor:inviso | Inviso | consulting,data-analytics
+teamtailor:evidi | Evidi | consulting,data-analytics
+teamtailor:crayon | Crayon | software
+teamtailor:oda | Oda | consumer-retail
+teamtailor:vipps | Vipps MobilePay | finance
+teamtailor:unacast | Unacast | data-analytics
+teamtailor:kahoot | Kahoot! | software
+teamtailor:tibber-no | Tibber | climate-energy
+teamtailor:otovo | Otovo | climate-energy
+teamtailor:cognite | Cognite | software,data-analytics
+teamtailor:airthings | Airthings | consumer-retail
+teamtailor:zaptec | Zaptec | climate-energy
+teamtailor:dignio | Dignio | medtech
+teamtailor:kry-norway | Kry Norway | healthcare
+teamtailor:whereby | Whereby | software
+teamtailor:pleo | Pleo | finance
+teamtailor:templafy | Templafy | software
+teamtailor:trustpilot | Trustpilot | software
+teamtailor:vivino | Vivino | consumer-retail
+teamtailor:lunar-dk | Lunar | finance
+teamtailor:too-good-to-go | Too Good To Go | consumer-retail
+teamtailor:corti | Corti | medtech
+teamtailor:radiobotics | Radiobotics | medtech
+teamtailor:cerebriu | Cerebriu | medtech
+teamtailor:monsenso | Monsenso | medtech
+teamtailor:leo-pharma | LEO Pharma | life-sciences
+teamtailor:genmab | Genmab | life-sciences
+teamtailor:zealand | Zealand Pharma | life-sciences
+teamtailor:ascendis | Ascendis Pharma | life-sciences
+teamtailor:bavarian-nordic | Bavarian Nordic | life-sciences
+teamtailor:lundbeck | Lundbeck | life-sciences
+teamtailor:chr-hansen | Chr. Hansen | life-sciences
+teamtailor:evaxion | Evaxion | life-sciences
+teamtailor:minervax | MinervaX | life-sciences
+teamtailor:wolt | Wolt | consumer-retail
+teamtailor:smartly | Smartly.io | marketing-analytics
+teamtailor:supermetrics | Supermetrics | marketing-analytics
+teamtailor:oura | Oura | medtech
+teamtailor:aiven | Aiven | software
+teamtailor:relex | RELEX | software
+teamtailor:wirepas | Wirepas | software
+teamtailor:mehilainen | Mehiläinen | healthcare
+teamtailor:terveystalo | Terveystalo | healthcare
+teamtailor:kaiku | Kaiku Health | medtech
+teamtailor:nightingale | Nightingale Health | medtech
+teamtailor:buddy | Buddy Healthcare | medtech
+teamtailor:directmedics | Direct Medics | healthcare
+teamtailor:glofox | Glofox | software
+teamtailor:soapbox | Soapbox Labs | software
+teamtailor:kinzen | Kinzen | software
+teamtailor:evervault | Evervault | software
+teamtailor:manna | Manna | mobility-industry
+teamtailor:nuritas | Nuritas | life-sciences
+teamtailor:payslip | Payslip | finance,software
+teamtailor:fexco | Fexco | finance
+teamtailor:bankingcircle | Banking Circle | finance
+teamtailor:elavon | Elavon | finance
+teamtailor:fintrx | Fintrx | finance
+teamtailor:sanas | Sanas | software
+teamtailor:sharesafe | ShareSafe | finance
+teamtailor:truata | Truata | data-analytics
+teamtailor:nearform | NearForm | consulting,software
+teamtailor:version1 | Version 1 | consulting
+teamtailor:daon | Daon | software
+teamtailor:kitman | Kitman Labs | software,data-analytics
+teamtailor:pointy | Pointy | software
+teamtailor:cubic | Cubic Telecom | software
+teamtailor:swiftqueue | Swiftqueue | healthcare,software
+teamtailor:patientmpower | patientMpower | medtech
+teamtailor:helpmade | HelpMade | software
+teamtailor:medtrx | MedTrx | medtech
+teamtailor:scurri | Scurri | mobility-industry
+teamtailor:voxpro | VoxPro | consulting
+teamtailor:greenaware | GreenAware | climate-energy
+teamtailor:brightbeam | BrightBeam | consulting
+teamtailor:tegus | Tegus | finance
+teamtailor:pfh | PFH Technology | consulting
+teamtailor:wolfgang | Wolfgang Digital | marketing-analytics
+teamtailor:core | Core | marketing-analytics
+teamtailor:spark-foundry | Spark Foundry | marketing-analytics
+
+# Personio: German software, data, marketing and consulting
+personio:taxdoo | Taxdoo | finance
+personio:finn | FINN | mobility-industry
+personio:planetly | Planetly | climate-energy
+personio:tomorrow | Tomorrow Bank | finance
+personio:kenjo | Kenjo | software
+personio:circula | Circula | finance,software
+personio:candis | Candis | finance,software
+personio:getmoss | Moss | finance
+personio:yapeal | Yapeal | finance
+personio:billie | Billie | finance
+personio:ruuky | Ruuky | finance
+personio:finoa | Finoa | finance
+personio:nuri | Nuri | finance
+personio:comdirect | comdirect | finance
+personio:ebase | ebase | finance
+personio:fincompare | FinCompare | finance
+personio:compeon | Compeon | finance
+personio:creditshelf | creditshelf | finance
+personio:exporo | Exporo | finance
+personio:bergfuerst | Bergfürst | finance
+personio:zinsbaustein | Zinsbaustein | finance
+personio:moneymeets | moneymeets | finance
+personio:justetf | justETF | finance
+personio:getquin | getquin | finance
+personio:parqet | Parqet | finance
+personio:finanzfluss | Finanzfluss | finance
+personio:friday | FRIDAY | finance
+personio:neodigital | Neodigital | finance
+personio:baloise | Baloise | finance
+personio:wefox | wefox | finance
+personio:element | Element | finance
+personio:ottonova | ottonova | finance,healthcare
+personio:feather | Feather | finance
+personio:hepster | hepster | finance
+personio:ruv | R+V | finance
+personio:datamics | datamics | consulting,data-analytics
+personio:datadrivers | Data Drivers | consulting,data-analytics
+personio:datasolut | datasolut | consulting,data-analytics
+personio:dataciders | dataciders | consulting,data-analytics
+personio:the-unbelievable-machine | The unbelievable Machine Company | consulting,data-analytics
+personio:inovex | inovex | consulting,data-analytics
+personio:codecentric | codecentric | consulting,software
+personio:tng | TNG Technology Consulting | consulting,software
+personio:adesso | adesso | consulting
+personio:msg | msg | consulting
+personio:camao | CAMAO | marketing-analytics,consulting
+personio:finc3 | FINC3 | consulting,data-analytics
+personio:oraylis | ORAYLIS | consulting,data-analytics
+personio:areto | areto | consulting,data-analytics
+personio:synvert | synvert | consulting,data-analytics
+personio:scieneers | scieneers | consulting,data-analytics
+personio:alexanderthamm | Alexander Thamm | consulting,data-analytics
+personio:at-onestop | [at] | consulting,data-analytics
+personio:b-telligent | b.telligent | consulting,data-analytics
+personio:btelligent | b.telligent | consulting,data-analytics
+personio:cimt | cimt | consulting,data-analytics
+personio:mayato | mayato | consulting,data-analytics
+personio:quantcore | Quantcore | consulting,data-analytics
+personio:datenwerk | Datenwerk | consulting,data-analytics
+personio:exxeta | Exxeta | consulting
+personio:iteratec | iteratec | consulting,software
+personio:mhp | MHP | consulting
+personio:q-perior | Q_PERIOR | consulting
+personio:zuehlke | Zühlke | consulting
+personio:netcentric | Netcentric | consulting,marketing-analytics
+personio:e-dialog | e-dialog | marketing-analytics
+personio:trakken | trakken | marketing-analytics
+personio:dataroots | Dataroots | consulting,data-analytics
+personio:mso-digital | MSO Digital | marketing-analytics
+personio:explido | explido | marketing-analytics
+personio:peak-ace | Peak Ace | marketing-analytics
+personio:eology | eology | marketing-analytics
+personio:performics | Performics | marketing-analytics
+personio:smarter-ecommerce | smec | marketing-analytics,software
+personio:smec | smec | marketing-analytics,software
+personio:metoda | metoda | marketing-analytics,software
+personio:intent | Intent | marketing-analytics
+personio:adference | adference | marketing-analytics
+personio:crealytics | crealytics | marketing-analytics
+personio:akarion | Akarion | marketing-analytics
+personio:seokratie | Seokratie | marketing-analytics
+personio:dept | DEPT | marketing-analytics
+personio:ryte | Ryte | marketing-analytics,software
+personio:usercentrics | Usercentrics | software,marketing-analytics
+personio:piwikpro | Piwik PRO | software,marketing-analytics
+personio:etracker | etracker | software,marketing-analytics
+personio:econda | econda | software,marketing-analytics
+personio:mapp | Mapp | software,marketing-analytics
+personio:cleverreach | CleverReach | software,marketing-analytics
+personio:rapidmail | rapidmail | software,marketing-analytics
+personio:brevo | Brevo | software,marketing-analytics
+personio:optimizely-de | Optimizely | software,marketing-analytics
+personio:kameleoon | Kameleoon | software,marketing-analytics
+personio:trbo | trbo | software,marketing-analytics
+personio:emarsys | Emarsys | software,marketing-analytics
+personio:xentral | xentral | software
+personio:plentymarkets | plentymarkets | software
+personio:shopware | Shopware | software
+personio:sellwerk | Sellwerk | marketing-analytics
+personio:awin | Awin | marketing-analytics
+personio:stroeer | Ströer | marketing-analytics
+personio:mediaplus | Mediaplus | marketing-analytics
+personio:pilot | Pilot | marketing-analytics
+personio:serviceplan | Serviceplan | marketing-analytics
+personio:jvm | Jung von Matt | marketing-analytics
+personio:ottogroup | Otto Group | consumer-retail
+personio:tonies | tonies | consumer-retail
+personio:hey-car | heycar | mobility-industry
+personio:getmobility | GetMobility | mobility-industry
+personio:vay | Vay | mobility-industry
+personio:bettermile | Bettermile | mobility-industry
+personio:cargoboard | Cargoboard | mobility-industry
+personio:seven-senders | Seven Senders | mobility-industry
+personio:instafreight | InstaFreight | mobility-industry
+personio:everphone | everphone | software
+personio:grover | Grover | consumer-retail
+personio:rebuy | reBuy | consumer-retail
+personio:home24 | home24 | consumer-retail
+personio:westwing | Westwing | consumer-retail
+personio:emma | Emma | consumer-retail
+personio:bergzeit | Bergzeit | consumer-retail
+personio:koro | KoRo | consumer-retail
+personio:holyenergy | HOLY | consumer-retail
+personio:air-up | air up | consumer-retail
+personio:ooia | ooia | consumer-retail
+personio:einhorn | einhorn | consumer-retail
+personio:mymuesli | mymuesli | consumer-retail
+personio:juniqe | Juniqe | consumer-retail
+personio:snocks | SNOCKS | consumer-retail
+personio:wunderflats | Wunderflats | consumer-retail
+personio:homeday | Homeday | consumer-retail
+personio:mcmakler | McMakler | consumer-retail
+personio:evernest | Evernest | consumer-retail
+personio:besser-zuhause | Besser Zuhause | consumer-retail
+personio:smartfrog | Smartfrog | consumer-retail
+personio:solarwatt | SOLARWATT | climate-energy
+personio:sonnen | sonnen | climate-energy
+personio:node-energy | node.energy | climate-energy
+personio:entrix | entrix | climate-energy
+personio:envelio | envelio | climate-energy,software
+personio:enersis | enersis | climate-energy
+personio:1komma5 | 1KOMMA5° | climate-energy
+personio:klima | Klima | climate-energy
+personio:plan-a | Plan A | climate-energy,software
+personio:sweep | Sweep | climate-energy,software
+personio:ecoplanet | ecoplanet | climate-energy
+personio:tozero | tozero | climate-energy
+personio:circunomics | Circunomics | climate-energy
+personio:numbat | Numbat | climate-energy
+personio:elvah | elvah | climate-energy
+personio:chargecloud | chargecloud | climate-energy
+personio:wirelane | Wirelane | climate-energy
+personio:has-to-be | has.to.be | climate-energy
+personio:mobilize | Mobilize | climate-energy
+personio:pionix | Pionix | climate-energy
+personio:smartrics | smartrics | climate-energy
+personio:voltavision | Voltavision | climate-energy
+personio:deepdrive | Deepdrive | mobility-industry
+personio:quantum-systems | Quantum Systems | mobility-industry
+personio:wingcopter | Wingcopter | mobility-industry
+personio:neura-robotics | NEURA Robotics | mobility-industry
+personio:magazino | Magazino | mobility-industry
+personio:roboception | Roboception | mobility-industry
+personio:sereact | Sereact | mobility-industry
+personio:fernride | Fernride | mobility-industry
+personio:arx | ARX Robotics | mobility-industry
+personio:holidaycheck | HolidayCheck | consumer-retail
+personio:join | JOIN | software
+personio:cosuno | Cosuno | software
+personio:planradar | PlanRadar | software
+personio:craftnote | Craftnote | software
+personio:ninox | Ninox | software
+personio:smartsteuer | smartsteuer | finance
+personio:accountable | Accountable | finance
+personio:lexoffice | lexoffice | finance
+personio:buhl | Buhl Data | finance,software
+personio:klippa | Klippa | software
+personio:paperless | Paperless | software
+personio:fyrst | FYRST | finance
+
+# Remote-first and EU-wide employers
+greenhouse|lever:automattic | Automattic | software
+greenhouse|lever:doist | Doist | software
+greenhouse|lever:toggl | Toggl | software
+greenhouse|lever:buffer | Buffer | software,marketing-analytics
+greenhouse|lever:zapier | Zapier | software
+greenhouse|lever:remote | Remote | software
+greenhouse|lever:deel | Deel | software,finance
+greenhouse|lever:oysterhr | Oyster | software
+greenhouse|lever:posthog | PostHog | software,marketing-analytics
+greenhouse|lever:sourcegraph | Sourcegraph | software
+greenhouse|lever:supabase | Supabase | software
+greenhouse|lever:planetscale | PlanetScale | software
+greenhouse|lever:sentry | Sentry | software
+greenhouse|lever:getsentry | Sentry | software
+greenhouse|lever:wikimediafoundation | Wikimedia Foundation | public-research
+greenhouse|lever:mozillafoundation | Mozilla Foundation | public-research
+greenhouse|lever:protonag | Proton | software
+greenhouse|lever:proton | Proton | software
+greenhouse|lever:nextcloud | Nextcloud | software
+greenhouse|lever:kinsta | Kinsta | software
+greenhouse|lever:hostinger | Hostinger | software
+greenhouse|lever:bitwarden | Bitwarden | software
+greenhouse|lever:1password | 1Password | software
+greenhouse|lever:docker | Docker | software
+greenhouse|lever:jetbrains | JetBrains | software
+greenhouse|lever:canva | Canva | software
+greenhouse|lever:loom | Loom | software
+greenhouse|lever:linear | Linear | software
+greenhouse|lever:make | Make | software
+greenhouse|lever:typeform | Typeform | software,marketing-analytics
+greenhouse|lever:factorial | Factorial | software
+greenhouse|lever:travelperk | TravelPerk | software
+greenhouse|lever:glovo | Glovo | consumer-retail
+greenhouse|lever:wallapop | Wallapop | consumer-retail
+greenhouse|lever:cabify | Cabify | mobility-industry
+greenhouse|lever:seedtag | Seedtag | marketing-analytics
+greenhouse|lever:jobandtalent | Jobandtalent | software
+greenhouse|lever:idealista | idealista | consumer-retail
+greenhouse|lever:paack | Paack | mobility-industry
+greenhouse|lever:holded | Holded | finance,software
+greenhouse|lever:sequra | SeQura | finance
+greenhouse|lever:bnext | Bnext | finance
+greenhouse|lever:satispay | Satispay | finance
+greenhouse|lever:scalapay | Scalapay | finance
+greenhouse|lever:bending-spoons | Bending Spoons | software
+greenhouse|lever:bendingspoons | Bending Spoons | software
+greenhouse|lever:yoox | YOOX | consumer-retail
+greenhouse|lever:prima | Prima | finance
+greenhouse|lever:casavo | Casavo | consumer-retail
+greenhouse|lever:docebo | Docebo | software
+greenhouse|lever:talkdesk | Talkdesk | software
+greenhouse|lever:feedzai | Feedzai | finance,data-analytics
+greenhouse|lever:outsystems | OutSystems | software
+greenhouse|lever:unbabel | Unbabel | software
+greenhouse|lever:remote-com | Remote | software
+greenhouse|lever:farfetch | Farfetch | consumer-retail
+greenhouse|lever:sword | Sword Health | healthcare
+greenhouse|lever:anchorage | Anchorage | finance
+greenhouse|lever:personio-eu | Personio | software
+greenhouse|lever:bolt-eu | Bolt | mobility-industry
+greenhouse|lever:printful | Printful | consumer-retail
+greenhouse|lever:tietoevry | Tietoevry | software
+greenhouse|lever:wefox-eu | wefox | finance
