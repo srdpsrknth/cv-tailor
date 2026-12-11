@@ -43,6 +43,9 @@ def import_url(args, console: Console, config) -> int:
         data = service.import_posting(args.url)
     except ImportRefused as refusal:
         raise CliError(refusal.message, EXIT_FAILED) from None
+    except Exception:  # noqa: BLE001 - a clean message, never a traceback
+        from jobsearch.importer import MESSAGES
+        raise CliError(MESSAGES["failed"], EXIT_FAILED) from None
     if out is not None:
         out.write_text(data["description"] + "\n", encoding="utf-8")
     if console.as_json:

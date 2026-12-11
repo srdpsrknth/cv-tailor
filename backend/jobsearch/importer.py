@@ -43,7 +43,7 @@ import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from jobsearch.extract import EXTRACTOR_VERSION, NoPostingFound, extract_posting
 from jobsearch.fetch import _RobotsRules
@@ -80,6 +80,7 @@ MESSAGES = {
     "rate_limited": "The site asked to slow down. Try again in a few minutes, or paste the posting text instead.",
     "http_status": "The site answered with an error. Try again later, or paste the posting text instead.",
     "no_posting": "No job posting could be read from this page. Copy the posting text instead.",
+    "failed": "The page could not be read. Copy the posting text instead.",
 }
 
 #: Hosts of the platforms people paste most, for a provenance label in words.
@@ -122,7 +123,13 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _V4_COMPATIBLE = ipaddress.ip_network("::/96")
 
 
+#: Deprecated 6to4 relay anycast (RFC 7526); not a place a posting lives.
+_DENIED_V4 = (ipaddress.ip_network("192.88.99.0/24"),)
+
+
 def _public_v4(address: ipaddress.IPv4Address) -> bool:
+    if any(address in network for network in _DENIED_V4):
+        return False
     return (address.is_global and not address.is_multicast and not address.is_reserved
             and not address.is_private and not address.is_loopback and not address.is_link_local
             and not address.is_unspecified)
@@ -212,10 +219,16 @@ def parse_target(url: str) -> Target:
             raise ImportRefused("invalid_url") from None
         if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*", host):
             raise ImportRefused("invalid_url")
-    path = parts.path or "/"
+    # Non-ASCII in the path or query is percent-encoded (existing escapes are kept), so the
+    # request line is always ASCII; this applies to redirect targets too.
+    path = quote(parts.path or "/", safe=_PATH_SAFE)
     if parts.query:
-        path += "?" + parts.query
+        path += "?" + quote(parts.query, safe=_QUERY_SAFE)
     return Target(scheme, host, DEFAULT_PORTS[scheme], path)
+
+
+_PATH_SAFE = "/%:@!$&'()*+,;=-._~"
+_QUERY_SAFE = _PATH_SAFE + "?"
 
 
 def _is_ip_literal(host: str) -> bool:
@@ -372,10 +385,11 @@ def _charset(content_type: str, body: bytes) -> str:
     else:
         name = match.group(1)
     try:
-        "".encode(name)
-        return name
-    except LookupError:
+        info = codecs.lookup(name)
+    except (LookupError, UnicodeError, ValueError):
         return "utf-8"
+    # Only real text encodings (not, for example, rot13 or zlib codecs).
+    return info.name if getattr(info, "_is_text_encoding", True) else "utf-8"
 
 
 def fetch_page(url: str, *, resolver: Callable = system_resolver, connector: Optional[Connector] = None,
@@ -407,7 +421,10 @@ def fetch_page(url: str, *, resolver: Callable = system_resolver, connector: Opt
         sniffed = body.lstrip()[:64].lower()
         if media or not sniffed.startswith((b"<!doctype html", b"<html")):
             raise ImportRefused("wrong_type")
-    text = body.decode(_charset(content_type, body), "replace")
+    try:
+        text = body.decode(_charset(content_type, body), "replace")
+    except (LookupError, UnicodeError, ValueError):
+        text = body.decode("utf-8", "replace")
     return FetchedPage(url.strip(), final.url, text, hops, list(operation.requests))
 
 
@@ -540,8 +557,14 @@ def import_posting(url: str, *, resolver: Callable = system_resolver, connector:
         posting = extract_posting(page.text, page.final_url)
     except NoPostingFound:
         raise ImportRefused("no_posting") from None
+    except (RecursionError, ValueError):
+        raise ImportRefused("no_posting") from None
     when = (now or (lambda: datetime.now(timezone.utc)))()
-    link = posting.url or page.final_url
+    # The page's own JSON-LD may name its posting on another host; provenance keeps the
+    # address that was actually read then, and the stated one stays in ``url``.
+    link = page.final_url
+    if posting.url and (urlsplit(posting.url).hostname or "").lower() == (urlsplit(page.final_url).hostname or "").lower():
+        link = posting.url
     data = posting.as_dict()
     data.update({
         "final_url": page.final_url,

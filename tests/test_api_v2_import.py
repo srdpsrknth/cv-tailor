@@ -101,3 +101,17 @@ def test_write_without_client_header_is_refused_by_the_local_guard(client, monke
     response = client.post(f"/api/v2/profiles/{PROFILE}/new/import-url", json={"url": "https://jobs.lever.co/x"})
     assert response.status_code == 403
     assert connector.sent == []
+
+
+def test_an_unexpected_failure_is_a_clean_refusal(client, monkeypatch):
+    from jobsearch import service
+
+    def boom(url, **seams):
+        raise RuntimeError("internal detail that must not leak")
+    monkeypatch.setattr(service, "import_posting", boom)
+    response = client.post(f"/api/v2/profiles/{PROFILE}/new/import-url", json={"url": "https://jobs.lever.co/x"})
+    assert response.status_code == 422
+    assert "internal detail" not in response.text and "Traceback" not in response.text
+    body = response.json()
+    detail = body.get("detail", body)
+    assert detail["problems"][0]["reason"] == "failed"

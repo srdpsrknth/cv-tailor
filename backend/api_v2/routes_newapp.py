@@ -39,7 +39,7 @@ from .security import local_only
 
 from services import app_bridge as bridge
 from jobsearch import service as jobsearch_service
-from jobsearch.importer import ImportRefused
+from jobsearch.importer import MESSAGES, ImportRefused
 
 #: Test seams for ``new/import-url`` (``resolver``, ``connector``, ``clock``, ``now``).
 #: Empty in production; tests and the end-to-end stub server set fakes so nothing leaves the machine.
@@ -235,6 +235,9 @@ def new_import_url(body: PostingLink, who: Candidate = Depends(candidate)):
     except ImportRefused as refusal:
         raise api_error(422, "import_refused", refusal.message,
                         [{"path": "url", "reason": refusal.code, "message": refusal.message}])
+    except Exception:  # noqa: BLE001 - an unexpected failure is a clean refusal, never a traceback
+        message = MESSAGES["failed"]
+        raise api_error(422, "import_refused", message, [{"path": "url", "reason": "failed", "message": message}])
     data["country_name"] = COUNTRY_NAMES.get(data["country"], data["country"]) if data["country"] else ""
     return data
 

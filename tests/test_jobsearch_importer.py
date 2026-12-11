@@ -422,3 +422,45 @@ def test_unreachable_on_every_address_is_unreachable():
     with pytest.raises(ImportRefused) as error:
         fetch_page("https://jobs.example/p", resolver=FakeDNS({"jobs.example": [PUBLIC, PUBLIC_2]}), connector=Down({}))
     assert error.value.code == "robots_unavailable"  # robots.txt is the first request, and fails closed
+
+
+# --- review fixes: encoding, charset, 6to4 relay, provenance host ---------------------------------
+
+def test_non_ascii_path_and_query_are_percent_encoded():
+    assert parse_target("http://a.example/é?q=ü").path == "/%C3%A9?q=%C3%BC"
+    assert parse_target("http://a.example/a%20b?x=%2F").path == "/a%20b?x=%2F"  # escapes kept
+
+
+def test_non_ascii_redirect_target_is_encoded():
+    _, _, connector = run("https://jobs.example/p", {
+        "https://jobs.example/p": RawResponse(302, {"Location": "/stellen/büro"}, b""),
+        "https://jobs.example/stellen/b%C3%BCro": page_response(),
+    })
+    assert connector.sent[-1]["url"] == "https://jobs.example/stellen/b%C3%BCro"
+
+
+@pytest.mark.parametrize("content_type", ["text/html; charset=undefined", "text/html; charset=rot13",
+                                          "text/html; charset=zlib", "text/html; charset=x-nonsense"])
+def test_unusable_charset_falls_back_to_utf8(content_type):
+    page, _, _ = run("https://jobs.example/p", {
+        "https://jobs.example/p": RawResponse(200, {"Content-Type": content_type}, (FIXTURES / "lever.html").read_bytes())})
+    assert "Analytics Engineer" in page.text
+
+
+def test_6to4_relay_anycast_is_refused():
+    assert not is_public_address("192.88.99.1")
+
+
+def test_provenance_keeps_the_read_address_when_json_ld_names_another_host():
+    dns = FakeDNS({"jobs.example": [PUBLIC]})
+    connector = FakeConnector({"https://jobs.example/p": page_response("lever.html")})
+    data = import_posting("https://jobs.example/p", resolver=dns, connector=connector)
+    assert data["url"] == "https://jobs.lever.example/examplemed/2f1c"  # what the page states
+    assert data["provenance"]["url"] == "https://jobs.example/p"  # what was read
+
+
+def test_provenance_uses_the_stated_url_on_the_same_host():
+    dns = FakeDNS({"jobs.lever.example": [PUBLIC]})
+    connector = FakeConnector({"https://jobs.lever.example/examplemed/2f1c?src=x": page_response("lever.html")})
+    data = import_posting("https://jobs.lever.example/examplemed/2f1c?src=x", resolver=dns, connector=connector)
+    assert data["provenance"]["url"] == "https://jobs.lever.example/examplemed/2f1c"
