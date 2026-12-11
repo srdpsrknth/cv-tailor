@@ -6,7 +6,7 @@ import re
 from cli.context import CliError, Console, EXIT_FAILED, EXIT_OK, EXIT_USAGE
 from services.profile_store import resolve_profile_id
 
-ACTIONS = ("search", "sources", "saved")
+ACTIONS = ("search", "sources", "saved", "import-url")
 
 
 def run(args, console: Console, config) -> int:
@@ -22,8 +22,51 @@ def run(args, console: Console, config) -> int:
         return saved(args, console, config)
     if action == "search":
         return search(args, console, config)
+    if action == "import-url":
+        return import_url(args, console, config)
     raise CliError(f"Unknown jobs action: {action}", EXIT_USAGE,
                    hint=f"Try one of: {', '.join(ACTIONS)}.")
+
+
+def import_url(args, console: Console, config) -> int:
+    """Read one posting page the user names, under the importer's safety rules (R20, R21)."""
+    from pathlib import Path
+
+    from jobsearch import service
+    from jobsearch.importer import ImportRefused
+
+    resolve_profile_id(config, getattr(args, "profile_id", None))  # ADR 0003: explicit profile
+    out = Path(args.out) if getattr(args, "out", None) else None
+    if out is not None and out.exists():
+        raise CliError(f"{out} already exists.", EXIT_USAGE, hint="Choose a new file name.")
+    try:
+        data = service.import_posting(args.url)
+    except ImportRefused as refusal:
+        raise CliError(refusal.message, EXIT_FAILED) from None
+    if out is not None:
+        out.write_text(data["description"] + "\n", encoding="utf-8")
+    if console.as_json:
+        console.json(data)
+        return EXIT_OK
+    provenance = data["provenance"]
+    for label, value in (("Title", data["title"]), ("Company", data["company"]),
+                         ("Location", data["location"]), ("Employment", data["employment_type"]),
+                         ("Salary", data["salary"]), ("Posted", data["date_posted"]),
+                         ("Closes", data["valid_through"]), ("URL", provenance["url"]),
+                         ("Source", provenance["source"])):
+        if value:
+            console.out(f"{label}: {value}")
+    read_from = {"json-ld": "the page's JobPosting data", "json-ld+text": "JobPosting data and the page text",
+                 "text": "the page text"}.get(data["method"], data["method"])
+    console.out(f"Read from: {read_from}")
+    for note in data["notes"]:
+        console.warn(note)
+    console.out("")
+    console.out(data["description"])
+    if out is not None:
+        console.out("")
+        console.out(f"Posting text written to {out}.")
+    return EXIT_OK
 
 
 def _source_selection(args, entries, *, standalone=False):

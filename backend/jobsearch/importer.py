@@ -471,7 +471,7 @@ def import_posting(url: str, *, resolver: Callable = system_resolver, connector:
         "extractor_version": EXTRACTOR_VERSION,
         "provenance": {
             "url": link,
-            "source": source_label_for(link),
+            "source": source_label_for(page.final_url),
             "posted_at": posting.date_posted,
             "transferred_at": when.isoformat(timespec="seconds"),
         },

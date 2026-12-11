@@ -115,7 +115,10 @@ def test_r7_a_search_streams_each_board_then_pages_the_snapshot(client, boards):
     assert page["page"] == {"first": 1, "last": 5, "total": 13, "size": 5}
     first = page["results"][0]
     assert first["eligibility_label"] and first["source_label"] and first["family_name"]
-    assert first["handoff"]["provenance"]["source"] == first["source"] and first["has_description"]
+    # R19: the board in words, never the raw source id.
+    assert first["handoff"]["provenance"]["source"] == f'{first["source_label"]} ({first["family_name"]})'
+    assert first["handoff"]["provenance"]["source"] != first["source"] and first["has_description"]
+    assert first["handoff"]["description_kind"] == first["job"]["description_kind"]
 
     calls = len(boards.calls)
     second = client.get(data["results_url"], params={"cursor": page["next_cursor"]}).json()

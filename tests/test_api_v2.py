@@ -222,6 +222,8 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/new/work-rule"),
     ("POST", "/api/v2/profiles/{profile_id}/new/estimate"),
     ("GET", "/api/v2/profiles/{profile_id}/spend"),
+    # Job-search WP6: posting import (tested in test_api_v2_import.py)
+    ("POST", "/api/v2/profiles/{profile_id}/new/import-url"),
     # WP8 (tested in tests/test_api_v2_library.py)
     ("GET", "/api/v2/profiles/{profile_id}/library/health"),
     ("GET", "/api/v2/profiles/{profile_id}/desk"),

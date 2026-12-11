@@ -10,6 +10,9 @@ Read-only helpers that sit beside the generation routes in ``routes.py``:
 * ``new/work-rule``: the work-authorization wording for one country, **read from the
   candidate's profile rules** with the same precedence the pipeline applies (country
   override, home country, otherwise the profile's visa label).
+* ``new/import-url``: one user-started, SSRF-safe fetch of a posting page and what was
+  read from it (R19, R20; ``jobsearch.importer``). It contacts the posting's site, never
+  a model, and stores nothing.
 * ``spend``: this run's cost and the month's spend: every paid call recorded in the
   candidate's applications (generation runs and drafts), split into reported and estimated.
 
@@ -18,7 +21,7 @@ No route here calls a model or writes anything. Business rules stay in the servi
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -35,6 +38,12 @@ from .schemas import Estimate, GenerationInput, _Open
 from .security import local_only
 
 from services import app_bridge as bridge
+from jobsearch import service as jobsearch_service
+from jobsearch.importer import ImportRefused
+
+#: Test seams for ``new/import-url`` (``resolver``, ``connector``, ``clock``, ``now``).
+#: Empty in production; tests and the end-to-end stub server set fakes so nothing leaves the machine.
+IMPORT_RUNTIME: Dict[str, Any] = {}
 
 router = APIRouter(
     prefix=PREFIX,
@@ -76,6 +85,40 @@ class PostingReading(BaseModel):
     company: Optional[str] = None
     role: Optional[str] = None
     work_country: Optional[str] = Field(default=None, description="A country name, only when the posting states one.")
+
+
+class PostingLink(BaseModel):
+    url: str = Field(max_length=4096)
+
+
+class ImportProvenance(BaseModel):
+    url: Optional[str] = None
+    source: Optional[str] = None
+    posted_at: Optional[str] = None
+    transferred_at: Optional[str] = None
+
+
+class PostingImport(BaseModel):
+    """What was read from a posting page. Empty strings mean the page did not state it."""
+
+    title: str
+    company: str
+    location: str
+    country: str = Field(description="ISO code, only when the posting names its country; else empty.")
+    country_name: str = Field(default="", description="Display name of `country`, for the country field.")
+    description: str
+    date_posted: Optional[str] = None
+    valid_through: Optional[str] = None
+    employment_type: str
+    salary: str
+    url: str
+    remote: bool
+    method: str = Field(description="`json-ld`, `json-ld+text` (structured facts, page text) or `text`.")
+    notes: List[str]
+    final_url: str
+    redirects: int
+    extractor_version: int
+    provenance: ImportProvenance
 
 
 class CountryOption(BaseModel):
@@ -178,6 +221,22 @@ def new_parse_posting(body: PostingCheck, who: Candidate = Depends(candidate)):
         "valid": message is None, "message": message, "characters": len(stripped), "lines": len(lines),
         "minimum": MIN_JOB_DESCRIPTION, "company": company, "role": role, "work_country": country,
     }
+
+
+@router.post("/profiles/{profile_id}/new/import-url", response_model=PostingImport, responses=_ERRORS)
+def new_import_url(body: PostingLink, who: Candidate = Depends(candidate)):
+    """Read one posting page the user asked for (R19, R20). Free: no model call, nothing saved.
+
+    422 ``import_refused`` when the address, the site's robots.txt, the page type or size,
+    or the network refuses; ``problems[0].reason`` holds the stable reason code.
+    """
+    try:
+        data = jobsearch_service.import_posting(body.url, **IMPORT_RUNTIME)
+    except ImportRefused as refusal:
+        raise api_error(422, "import_refused", refusal.message,
+                        [{"path": "url", "reason": refusal.code, "message": refusal.message}])
+    data["country_name"] = COUNTRY_NAMES.get(data["country"], data["country"]) if data["country"] else ""
+    return data
 
 
 # --- options and the work-authorization rule -----------------------------------------------

@@ -206,6 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     saved = jobs_sub.add_parser("saved", help="Manage saved searches for a profile.")
     register_saved_actions(saved)
 
+    import_url = jobs_sub.add_parser(
+        "import-url", help="Read one posting page (JobPosting data or page text). No AI call.")
+    import_url.add_argument("url", help="The posting's http(s) address.")
+    import_url.add_argument("--out", metavar="FILE",
+                            help="Also write the posting text to FILE (refuses to overwrite).")
+
     job_search = jobs_sub.add_parser("search", help="Search, deduplicate and rank jobs.")
     job_search.add_argument("--profile", dest="profile_path", default=argparse.SUPPRESS,
                             help="Use a standalone profile YAML for this search.")

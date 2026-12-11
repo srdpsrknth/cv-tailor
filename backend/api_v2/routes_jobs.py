@@ -269,6 +269,8 @@ class Handoff(BaseModel):
     role: str
     work_country: str = Field(description="ISO code, only when the source verified it; otherwise empty.")
     provenance: Dict[str, Optional[str]]
+    description_kind: str = Field(default="full", description="`full`, `snippet` or `none`. New application "
+                                  "reads the full posting through `new/import-url` when it is not `full` (R19).")
 
 
 class JobResultView(BaseModel):

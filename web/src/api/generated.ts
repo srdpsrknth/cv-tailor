@@ -540,6 +540,8 @@ export interface Handoff {
   /** ISO code, only when the source verified it; otherwise empty. */
   work_country: string;
   provenance: Record<string, string | null>;
+  /** `full`, `snippet` or `none`. New application reads the full posting through `new/import-url` when it is not `full` (R19). */
+  description_kind?: string;
 }
 
 export interface IdentifierField {
@@ -552,6 +554,13 @@ export interface ImportIssue {
   line: number;
   code: string;
   message: string;
+}
+
+export interface ImportProvenance {
+  url?: string | null;
+  source?: string | null;
+  posted_at?: string | null;
+  transferred_at?: string | null;
 }
 
 export interface JobResultView {
@@ -728,6 +737,35 @@ export interface PageInfo {
 
 export interface PostingCheck {
   job_description: string;
+}
+
+/** What was read from a posting page. Empty strings mean the page did not state it. */
+export interface PostingImport {
+  title: string;
+  company: string;
+  location: string;
+  /** ISO code, only when the posting names its country; else empty. */
+  country: string;
+  /** Display name of `country`, for the country field. */
+  country_name?: string;
+  description: string;
+  date_posted?: string | null;
+  valid_through?: string | null;
+  employment_type: string;
+  salary: string;
+  url: string;
+  remote: boolean;
+  /** `json-ld`, `json-ld+text` (structured facts, page text) or `text`. */
+  method: string;
+  notes: string[];
+  final_url: string;
+  redirects: number;
+  extractor_version: number;
+  provenance: ImportProvenance;
+}
+
+export interface PostingLink {
+  url: string;
 }
 
 export interface PostingProvenance {
@@ -1699,6 +1737,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/new/estimate";
     request: NewEstimateInput;
     response: Estimate;
+  };
+  "new_import_url": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/new/import-url";
+    request: PostingLink;
+    response: PostingImport;
   };
   "new_options": {
     method: "GET";

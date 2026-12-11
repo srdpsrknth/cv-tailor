@@ -270,8 +270,19 @@ def present_item(item, labels: dict, handoff: Callable) -> dict:
         "has_description": bool((job.description or "").strip()),
         "duplicates": [{"source": variant.source, "label": labels.get(variant.source, (variant.source,))[0],
                         "url": variant.url or ""} for variant in item.variants],
-        "handoff": handoff(job),
+        "handoff": handoff_view(handoff(job), job, source_label, family_name),
     }
+
+
+def handoff_view(data: dict, job, source_label: str, family_name: str) -> dict:
+    """The hand-off with the board named in words and the description's kind (R19).
+
+    Provenance ``source`` becomes ``Acme (Lever)`` instead of ``lever:acme``; New application
+    fetches the full posting on demand when ``description_kind`` is not ``full``.
+    """
+    provenance = dict(data.get("provenance") or {})
+    provenance["source"] = f"{source_label} ({family_name})" if family_name and family_name != source_label else source_label
+    return {**data, "provenance": provenance, "description_kind": job.description_kind}
 
 
 def present_result(result, *, handoff: Callable) -> dict:

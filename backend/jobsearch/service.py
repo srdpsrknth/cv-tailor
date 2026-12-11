@@ -606,3 +606,15 @@ def profile_feed_cache(profile_id: str, store, policy: Optional[FetchPolicy] = N
     policy = policy or FetchPolicy()
     directory = profile_document_path(profile_id, FEED_CACHE_DIRNAME, store=store)
     return FeedCache(directory, ttl=policy.cache_ttl, clock=clock or SystemClock())
+
+
+def import_posting(url: str, **seams) -> dict:
+    """Fetch and read one posting the user pasted or chose (R19, R20; ADR 0033 §9).
+
+    Delegates to :func:`jobsearch.importer.import_posting`, which applies the SSRF,
+    redirect, robots and size rules. ``seams`` (``resolver``, ``connector``, ``clock``,
+    ``now``) are for tests. Raises :class:`jobsearch.importer.ImportRefused`.
+    """
+    from jobsearch.importer import import_posting as _import
+
+    return _import(url, **seams)
