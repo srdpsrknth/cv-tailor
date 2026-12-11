@@ -158,7 +158,7 @@
 .jobs-shortlist-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px }
 .jobs-shortlist-row { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--ctl); border-radius: var(--radius); background: var(--panel) }
 .jobs-shortlist-row .jobs-saved-text { min-width: 0; flex: 1 1 260px }
-.jobs-shortlist-row a { overflow-wrap: anywhere }
+.jobs-shortlist-row a { overflow-wrap: anywhere; color: var(--signal); text-underline-offset: 3px }
 .jobs-filter { margin: 4px 0 8px }
 .jobs-filter .btn[aria-pressed="true"] { border-color: var(--ink); font-weight: 700 }
 .jobs-filter .count { font-variant-numeric: tabular-nums; color: var(--muted) }
