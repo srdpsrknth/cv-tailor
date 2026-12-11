@@ -73,6 +73,9 @@ export interface ApplicationDetail {
   status: string;
   stage?: "in_progress" | "sent" | "not_sending";
   stage_changed_at?: string | null;
+  stage_version?: string | null;
+  /** Content hashes to send back with a save (application, profile). S5: a changed file is a 409. */
+  versions?: Record<string, string>;
   manifest?: Record<string, unknown>;
   content?: Record<string, unknown>;
   snapshot?: Record<string, unknown>;
@@ -119,6 +122,7 @@ export interface ApplicationLinks {
 export interface ApplicationStage {
   stage: "in_progress" | "sent" | "not_sending";
   stage_changed_at?: string | null;
+  stage_version?: string | null;
 }
 
 export interface ApplicationSummary {
@@ -130,6 +134,7 @@ export interface ApplicationSummary {
   status: string;
   stage?: "in_progress" | "sent" | "not_sending";
   stage_changed_at?: string | null;
+  stage_version?: string | null;
   has_content?: boolean;
   artifacts?: Artifact[];
   [key: string]: unknown;
@@ -213,6 +218,8 @@ export interface ClaimDraftRequest {
 
 export interface ClaimNumbers {
   numbers: number[];
+  /** versions.application as loaded. A different one is a 409 changed_elsewhere. */
+  expected_version?: string | null;
 }
 
 export interface ClaimRejection {
@@ -225,8 +232,12 @@ export interface ClaimRestoration {
 
 export interface ClaimSelection {
   numbers: number[];
+  /** versions.application as loaded. A different one is a 409 changed_elsewhere. */
+  expected_version?: string | null;
   /** Confirmed wording per claim number. */
   edits?: Record<string, string> | null;
+  /** versions.profile as loaded. A different one is a 409 changed_elsewhere. */
+  expected_profile_version?: string | null;
 }
 
 export interface ClaimUndo {
@@ -363,6 +374,11 @@ export interface DeskSuggestions {
   created_at: string;
   pending: number;
   total: number;
+}
+
+export interface DeviceNotices {
+  /** Warnings about the other device: another app version, or a render of this application. */
+  notices?: string[];
 }
 
 export interface DiffRequest {
@@ -1008,6 +1024,8 @@ export interface SplitQuestionsResponse {
 
 export interface StageRequest {
   stage: "in_progress" | "sent" | "not_sending";
+  /** The stage_version the change was made against. A different one is a 409 changed_elsewhere. */
+  expected_version?: string | null;
 }
 
 /** A file a sync tool saved twice because two devices changed it before syncing (F4). */
@@ -1406,6 +1424,12 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/desk";
     request: never;
     response: Desk;
+  };
+  "device_notices": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/devices";
+    request: never;
+    response: DeviceNotices;
   };
   "profile_document": {
     method: "GET";

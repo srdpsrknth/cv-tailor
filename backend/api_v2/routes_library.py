@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from services import app_bridge as bridge
 
@@ -30,11 +30,14 @@ Stage = Literal["in_progress", "sent", "not_sending"]
 
 class StageRequest(BaseModel):
     stage: Stage
+    expected_version: Optional[str] = Field(
+        default=None, description="The stage_version the change was made against. A different one is a 409 changed_elsewhere.")
 
 
 class ApplicationStage(BaseModel):
     stage: Stage
     stage_changed_at: Optional[str] = None
+    stage_version: Optional[str] = None
 
 
 class ApplicationHealth(BaseModel):
@@ -161,4 +164,19 @@ def set_stage(body: StageRequest, app: Application = Depends(application)):
     """Mark an application in progress, sent or not sending. Free; changes only a small note
     beside the application, never its documents."""
     with translate():
-        return bridge.set_application_stage(app.config, app.profile_id, app.job_id, body.stage)
+        return bridge.set_application_stage(app.config, app.profile_id, app.job_id, body.stage,
+                                            expected_version=body.expected_version)
+
+
+class DeviceNotices(BaseModel):
+    notices: List[str] = Field(
+        default_factory=list,
+        description="Warnings about the other device: another app version, or a render of this application.")
+
+
+@router.get("/profiles/{profile_id}/devices", response_model=DeviceNotices, responses=_ERRORS)
+def device_notices(job_id: Optional[str] = None, who: Candidate = Depends(candidate)):
+    """S5: what the status line should say about the other device. Refreshes this device's heartbeat.
+    Free; offline; the heartbeat holds no paths or personal data."""
+    with translate():
+        return bridge.device_notices(who.config, who.profile_id, (job_id or "")[:200] or None)

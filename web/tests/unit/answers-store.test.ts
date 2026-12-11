@@ -177,7 +177,7 @@ describe('answers store: saving and conflicts', () => {
     await api.saveAnswers('p', 'j', { expected_revision: 'r1', questions: [{ id: 'seed1', text: 'Why?' }], answers: { seed1: 'Theirs' }, public_sources: [] });
     store.update('seed1', { answer: 'Mine, not yet saved' });
     expect(await store.save()).toBe(false);
-    expect(store.conflict).toMatch(/changed since you opened them/);
+    expect(store.conflict).toMatch(/another device/);
     expect(store.canSave).toBe(false);
     expect(store.rows[0].answer).toBe('Mine, not yet saved');
 

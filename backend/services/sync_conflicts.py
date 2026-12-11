@@ -146,28 +146,38 @@ def devices_folder(store_root: Union[str, Path]) -> Path:
     return Path(store_root) / "outputs" / DEVICES_FOLDER
 
 
-def register_device(store_root: Union[str, Path]) -> Optional[str]:
+def this_device() -> Optional[str]:
+    """The name this computer records itself under (the longest of its names)."""
+    names = sorted(this_device_names(), key=len, reverse=True)
+    return names[0] if names else None
+
+
+def device_file(store_root: Union[str, Path], device: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", device)[:64] or "device"
+    return devices_folder(store_root) / f"{safe}.json"
+
+
+def register_device(store_root: Union[str, Path], extra: Optional[dict] = None) -> Optional[str]:
     """Record this computer's name in the store's device list and start using that list.
 
-    Writes ``outputs/.cvtailor-devices/<name>.json`` holding only ``{"device": <name>}``, atomically.
+    Writes ``outputs/.cvtailor-devices/<name>.json`` holding ``{"version": 1, "device": <name>}`` plus
+    ``extra`` (S5's heartbeat fields, :mod:`services.device_heartbeat`), atomically.
     The ``outputs`` folder is the synced one, so the other device learns this name. Returns the name,
     or ``None`` when it could not be written (matching then still knows this computer's own name).
     """
     folder = devices_folder(store_root)
-    names = sorted(this_device_names(), key=len, reverse=True)
-    device = names[0] if names else None
+    device = this_device()
     written = None
     if device and Path(store_root, "outputs").is_dir():
-        safe = re.sub(r"[^A-Za-z0-9_-]", "_", device)[:64] or "device"
-        path = folder / f"{safe}.json"
-        temporary = folder / f".{safe}.json.tmp"
+        path = device_file(store_root, device)
         try:
             folder.mkdir(exist_ok=True)
             current = path.read_text(encoding="utf-8") if path.is_file() else None
-            text = json.dumps({"version": 1, "device": device}) + "\n"
+            text = json.dumps({"version": 1, "device": device, **(extra or {})}) + "\n"
             if current != text:
-                temporary.write_text(text, encoding="utf-8")
-                os.replace(temporary, path)
+                from services.safe_files import write_text
+
+                write_text(path, text)
             written = device
         except OSError:
             logger.warning("Could not record this device in the store's device list.", exc_info=True)

@@ -491,6 +491,7 @@ def application_detail(app: Application = Depends(application), include_quality:
         detail["manifest"] = _without_paths(detail.get("manifest"), app.config)
         detail["links"] = bridge.application_links(folder)
         detail["conflicts"] = bridge.application_conflicts(app.config, app.profile_id, app.job_id)
+        detail["versions"] = bridge.application_versions(app.config, app.profile_id, app.job_id)
         return detail
 
 
@@ -604,14 +605,17 @@ def plan_claims(body: s.ClaimSelection, app: Application = Depends(application))
 def accept_claims(body: s.ClaimSelection, app: Application = Depends(application)):
     """Save the confirmed facts to the profile (backup first). Does not change any document."""
     with translate():
-        return _acceptance(bridge.accept_claims(app.config, app.profile_id, app.job_id, body.numbers, edits=body.edits))
+        return _acceptance(bridge.accept_claims(
+            app.config, app.profile_id, app.job_id, body.numbers, edits=body.edits,
+            expected_version=body.expected_version, expected_profile_version=body.expected_profile_version))
 
 
 @router.post("/profiles/{profile_id}/applications/{job_id}/claims/reject", response_model=s.ClaimRejection,
              responses=_ERRORS)
 def reject_claims(body: s.ClaimNumbers, app: Application = Depends(application)):
     with translate():
-        return {"rejected": list(bridge.reject_claims(app.config, app.profile_id, app.job_id, body.numbers))}
+        return {"rejected": list(bridge.reject_claims(app.config, app.profile_id, app.job_id, body.numbers,
+                                                      expected_version=body.expected_version))}
 
 
 @router.post("/profiles/{profile_id}/applications/{job_id}/claims/{number}/draft",
@@ -899,8 +903,9 @@ def apply_profile_edit(body: s.ProfileEditApplyRequest, who: Candidate = Depends
         with translate():
             plan = bridge.plan_profile_edit(who.config, who.profile_id, body.operations)
         if plan.base_sha256 != body.expected_base_sha256:
-            raise api_error(409, "stale_profile",
-                            "The profile changed since this edit was planned. Reload it and review the edit again.")
+            from services.change_guard import MESSAGE
+
+            raise api_error(409, "stale_profile", MESSAGE)
     with translate():
         result = bridge.apply_profile_edit(who.config, who.profile_id, body.operations,
                                            expected_base_sha256=body.expected_base_sha256).as_dict()

@@ -467,12 +467,31 @@ def application_library(config, profile_id):
     return records
 
 
-def set_application_stage(config, profile_id, job_id, stage):
+def set_application_stage(config, profile_id, job_id, stage, *, expected_version=None):
     """Save the candidate's stage for one application. Metadata only; free and offline."""
     from services.application_review import application_folder
     from services.application_stage import write_stage
 
-    return write_stage(application_folder(config, profile_id, job_id), stage)
+    return write_stage(application_folder(config, profile_id, job_id), stage, expected_version=expected_version)
+
+
+def application_versions(config, profile_id, job_id) -> dict:
+    """Content hashes a client sends back with a save (S5): the application's editable files and the profile."""
+    from services.application_review import application_folder
+    from services.change_guard import application_version, version_of
+
+    return {
+        "application": application_version(application_folder(config, profile_id, job_id)),
+        "profile": version_of(config.store.profile_path(profile_id)),
+    }
+
+
+def _guard_application(config, profile_id, job_id, expected_version=None, expected_profile_version=None):
+    from services.application_review import application_folder
+    from services.change_guard import application_files, require
+
+    require(expected_version, *application_files(application_folder(config, profile_id, job_id)))
+    require(expected_profile_version, config.store.profile_path(profile_id))
 
 
 def library_health(config, profile_id):
@@ -681,20 +700,23 @@ def plan_claims(config, profile_id, job_id, numbers, *, edits=None):
     )
 
 
-def accept_claims(config, profile_id, job_id, numbers, *, edits=None):
+def accept_claims(config, profile_id, job_id, numbers, *, edits=None, expected_version=None,
+                  expected_profile_version=None):
     """Write the confirmed suggestions into the private profile (after a backup)."""
     from services.claim_acceptance import accept_suggestions
 
+    _guard_application(config, profile_id, job_id, expected_version, expected_profile_version)
     return accept_suggestions(
         _claims_content(config, profile_id, job_id), config.store.profile_path(profile_id),
         list(numbers), expected_profile_id=profile_id, edits=edits,
     )
 
 
-def reject_claims(config, profile_id, job_id, numbers):
+def reject_claims(config, profile_id, job_id, numbers, *, expected_version=None):
     """Record the selected suggestions as rejected. The profile is not touched."""
     from services.claim_acceptance import reject_suggestions
 
+    _guard_application(config, profile_id, job_id, expected_version)
     return reject_suggestions(_claims_content(config, profile_id, job_id), list(numbers))
 
 
@@ -970,7 +992,26 @@ def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_
     """Render and save a CV revision containing the confirmed wording; returns its id."""
     from services.claim_cv_revision import save_claim_cv_revision as save
 
-    return save(config, profile_id, job_id, number, wording, replace_at, source_id, base_revision)
+    with _rendering(config, profile_id, job_id):
+        return save(config, profile_id, job_id, number, wording, replace_at, source_id, base_revision)
+
+
+def _rendering(config, profile_id, job_id):
+    """S5: tell the other device (through the heartbeat) that this application is being rendered."""
+    from services.device_heartbeat import rendering
+
+    return rendering(config.store.root, config.project_root, profile_id, job_id)
+
+
+def device_notices(config, profile_id, job_id=None) -> dict:
+    """The status line's sync warnings, and this device's heartbeat refreshed (S5). Free, offline."""
+    from services import device_heartbeat as heartbeat
+
+    try:
+        heartbeat.beat(config.store.root, config.project_root)
+    except Exception:  # noqa: BLE001 -- a heartbeat that cannot be written must not hide the notices
+        pass
+    return {"notices": heartbeat.notices(config.store.root, config.project_root, profile_id, job_id)}
 
 
 # --- re-render with edits (new revision; originals untouched) ------------------------------
@@ -987,11 +1028,12 @@ def render_revision(config, profile_id, job_id, *, edits=None, layout_preset="au
     """Apply ``edits``, validate, re-render and save as a new revision (free, no model call)."""
     from services.application_render import save_render_revision
 
-    return save_render_revision(
-        config, profile_id, job_id, edits=edits, layout_preset=layout_preset,
-        base_revision=base_revision, expected_source_id=expected_source_id,
-        enforce_limits=enforce_limits,
-    )
+    with _rendering(config, profile_id, job_id):
+        return save_render_revision(
+            config, profile_id, job_id, edits=edits, layout_preset=layout_preset,
+            base_revision=base_revision, expected_source_id=expected_source_id,
+            enforce_limits=enforce_limits,
+        )
 
 
 def render_limits() -> dict:
@@ -1029,7 +1071,8 @@ def restore_revision(config, profile_id, job_id, version) -> dict:
     """Save a new revision that copies ``version`` (a revision id or ``"original"``); never destructive."""
     from services.revision_files import restore_revision as restore
 
-    return restore(config, profile_id, job_id, version)
+    with _rendering(config, profile_id, job_id):
+        return restore(config, profile_id, job_id, version)
 
 
 def open_revisions_folder(config, profile_id, job_id) -> str:

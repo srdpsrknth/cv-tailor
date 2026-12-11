@@ -261,7 +261,7 @@ def test_edit_revisions_round_trip_and_fail_stale_writes(application):
     history = source / "portal_answers"
     assert {path.name for path in history.iterdir()} == {f"{first.revision}.json", f"{second.revision}.json"}
     assert "First draft." in (history / f"{first.revision}.json").read_text(encoding="utf-8")
-    with pytest.raises(AnswerSheetConflict, match="changed"):
+    with pytest.raises(AnswerSheetConflict, match="(?i)changed"):
         save_answer_sheet(config, **target, expected_revision=first.revision, questions=[], edits=[])
     assert load_answer_sheet(config, **target) == second
     repeated = save_answer_sheet(config, **target, expected_revision=second.revision,

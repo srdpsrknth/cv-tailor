@@ -72,7 +72,7 @@ export function createAnswersMock(scenario: string | undefined, wait: () => Prom
       await wait();
       if (scenario && warnings[scenario]) throw new ApiError(409, 'answer_conflict', warnings[scenario]);
       if (body.expected_revision !== revision)
-        throw new ApiError(409, 'answer_conflict', 'Saved answers changed since you opened them. Reload the latest revision before saving.');
+        throw new ApiError(409, 'answer_conflict', 'Changed on another device. Reload to see the newer version.');
       questions = body.questions.map((q) => ({ ...(q as unknown as AnswerQuestion), answer: body.answers[String(q.id)] ?? '' }));
       sources = body.public_sources.map((s) => ({ ...s }));
       revision = `r${++counter}`;

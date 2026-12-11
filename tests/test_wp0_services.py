@@ -104,7 +104,7 @@ def test_editor_save_rejects_a_stale_revision(application):
     config, _ = application
     question = [{"id": "q1", "text": "Why?"}]
     save_editor(config, PROFILE, JOB, expected_revision=None, questions=question, answers={})
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError, match="(?i)changed"):
         save_editor(config, PROFILE, JOB, expected_revision=None,
                     questions=[{"id": "q1", "text": "Changed"}], answers={})
 

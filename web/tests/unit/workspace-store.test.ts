@@ -131,7 +131,7 @@ describe('workspace store against the mock API', () => {
     await api.acceptClaim('analyst_a', JOB, 1, 'Edited.');
     expect(calls).toEqual([
       [`/api/v2/profiles/analyst_a/applications/${JOB}/claims/plan`, { numbers: [1], edits: null }, '1'],
-      [`/api/v2/profiles/analyst_a/applications/${JOB}/claims/accept`, { numbers: [1], edits: { '1': 'Edited.' } }, '1'],
+      [`/api/v2/profiles/analyst_a/applications/${JOB}/claims/accept`, { numbers: [1], edits: { '1': 'Edited.' }, expected_version: null, expected_profile_version: null }, '1'],
     ]);
   });
 });

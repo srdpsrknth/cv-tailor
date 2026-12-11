@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, setContext, tick } from 'svelte';
   import type { ApiClient, StatusLine } from './api/types';
+  import { CHANGED_ELSEWHERE_EVENT } from './api/http';
   import CandidateBanner from './components/CandidateBanner.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import Header from './components/Header.svelte';
@@ -57,7 +58,8 @@
     if (id !== statusFor) { status = null; statusFor = id; }
     if (!id) return;
     let stale = false;
-    api.getStatus(id).then((value) => { if (!stale) status = value; }, () => { if (!stale) status = null; });
+    const job = router.current === 'workspace' ? router.param : null;
+    api.getStatus(id, job).then((value) => { if (!stale) status = value; }, () => { if (!stale) status = null; });
     return () => { stale = true; };
   });
 
@@ -98,11 +100,18 @@
     main.focus();
   }
 
+  // S5: a save refused because the file changed on another device. Shown until the user reloads.
+  let changedElsewhere = $state<string | null>(null);
+
   onMount(() => {
-    void candidates.init();
+    const onChanged = (event: Event) => { changedElsewhere = String((event as CustomEvent).detail ?? ''); };
+    addEventListener(CHANGED_ELSEWHERE_EVENT, onChanged);
     // Route changes move focus to the new screen's heading; the first load leaves focus alone.
-    return router.start(() => { void focusHeading(); });
+    const stopRouter = router.start(() => { void focusHeading(); });
+    void candidates.init();
+    return () => { removeEventListener(CHANGED_ELSEWHERE_EVENT, onChanged); stopRouter(); };
   });
+
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -112,6 +121,12 @@
 
 <main id="main" tabindex="-1" bind:this={main}>
   <CandidateBanner store={candidates} />
+  {#if changedElsewhere}
+    <div class="changed-elsewhere" role="alert">
+      <span>{changedElsewhere}</span>
+      <button type="button" class="btn" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {/if}
   {#key candidates.epoch}
     {#if candidates.loading}
       <p class="muted" role="status">Loading candidates</p>
@@ -143,3 +158,7 @@
 <CommandPalette bind:open={paletteOpen} {commands} />
 <ShortcutSheet bind:open={shortcutsOpen} />
 <SwitchGuard store={candidates} />
+
+<style>
+  .changed-elsewhere { display: flex; gap: 12px; align-items: center; border-left: 3px solid var(--warn); background: var(--warn-wash); padding: 8px 12px; margin-bottom: 12px; }
+</style>

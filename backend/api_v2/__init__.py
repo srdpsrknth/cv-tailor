@@ -49,10 +49,11 @@ def _register_device() -> None:
 
     try:
         from config import Config
-        from services.sync_conflicts import register_device
+        config = Config.from_env()
+        root = config.store.root
+        from services.device_heartbeat import beat
 
-        root = Config.from_env().store.root
-        register_device(root)
+        beat(root, config.project_root, force=True)  # S5: the device list entry, now a heartbeat
         from services.safe_files import clean_orphans
 
         clean_orphans(root)  # S3: staging and temporary files a crash left behind (older than a day)

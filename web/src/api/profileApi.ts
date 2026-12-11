@@ -83,7 +83,7 @@ export function createProfileSettingsMock(options: ProfileMockOptions, wait: () 
     async planProfileEdit(_id, operations) { await wait(); return plan(operations, true); },
     async applyProfileEdit(_id, operations, base) {
       await wait();
-      if (options.stale || base !== sha()) throw new ApiError(409, 'stale_profile', 'The profile changed since this edit was planned. Reload it and review the edit again.');
+      if (options.stale || base !== sha()) throw new ApiError(409, 'stale_profile', 'Changed on another device. Reload to see the newer version.');
       const result = plan(operations, false);
       document = applyOperations(document, operations);
       version += 1;

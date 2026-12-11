@@ -324,6 +324,7 @@ class ApplicationSummary(_Open):
     status: str
     stage: Literal["in_progress", "sent", "not_sending"] = "in_progress"
     stage_changed_at: Optional[str] = None
+    stage_version: Optional[str] = None
     has_content: bool = False
     artifacts: List[Artifact] = Field(default_factory=list)
 
@@ -352,6 +353,10 @@ class ApplicationDetail(_Open):
     status: str
     stage: Literal["in_progress", "sent", "not_sending"] = "in_progress"
     stage_changed_at: Optional[str] = None
+    stage_version: Optional[str] = None
+    versions: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Content hashes to send back with a save (application, profile). S5: a changed file is a 409.")
     manifest: Dict[str, Any] = Field(default_factory=dict)
     content: Dict[str, Any] = Field(default_factory=dict)
     snapshot: Dict[str, Any] = Field(default_factory=dict)
@@ -400,10 +405,14 @@ class Claim(_Open):
 
 class ClaimNumbers(BaseModel):
     numbers: List[int]
+    expected_version: Optional[str] = Field(
+        default=None, description="versions.application as loaded. A different one is a 409 changed_elsewhere.")
 
 
 class ClaimSelection(ClaimNumbers):
     edits: Optional[Dict[int, str]] = Field(default=None, description="Confirmed wording per claim number.")
+    expected_profile_version: Optional[str] = Field(
+        default=None, description="versions.profile as loaded. A different one is a 409 changed_elsewhere.")
 
 
 class SkippedClaim(BaseModel):

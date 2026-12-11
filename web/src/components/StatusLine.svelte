@@ -47,6 +47,10 @@
 
 <div class="status" role="region" aria-label="Status" aria-live="off" bind:this={bar}>
   <span class="live" data-seg="stage" data-pri="3">{stage}</span>
+  {#each status?.sync_notices ?? [] as notice, i (i)}
+    <!-- S5: the other device runs another app version, or is rendering this application. -->
+    <span class="sync-warn" data-seg={`sync${i}`} data-pri="1" title={notice}>Other device: {notice}</span>
+  {/each}
   {#if status?.cv_pages}
     <span data-seg="pages" data-pri="1">CV <b class="num">{status.cv_pages.count} / {status.cv_pages.limit}</b> pages</span>
   {/if}
@@ -65,3 +69,7 @@
   {/if}
   <button class="muted shortcuts" data-seg="keys" data-pri="0" onclick={onShowShortcuts}><kbd>?</kbd> shortcuts</button>
 </div>
+
+<style>
+  .sync-warn { color: var(--warn); font-weight: 600; }
+</style>

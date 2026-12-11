@@ -54,6 +54,7 @@ def _mapping():
     from renderers.docx_renderer import DocxRendererError
     from renderers.latex_renderer import LaTeXRendererError
     from services.application_render import RenderValidationError
+    from services.change_guard import ChangedElsewhere
     from services.claim_acceptance import ClaimError
     from services.generation_progress import GenerationCancelled
     from services.portal_answer_editor import AnswerEditorError
@@ -70,6 +71,7 @@ def _mapping():
         (UnknownProfileError, 404, "unknown_profile"),
         (ProfileMismatchError, 409, "profile_mismatch"),
         (ProfileStoreError, 400, "profile_error"),
+        (ChangedElsewhere, 409, "changed_elsewhere"),
         (AnswerSheetConflict, 409, "answer_conflict"),
         (ConflictNotFound, 409, "sync_conflict_gone"),
         (ConflictChanged, 409, "sync_conflict_changed"),

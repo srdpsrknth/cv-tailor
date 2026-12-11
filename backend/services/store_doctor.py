@@ -180,10 +180,8 @@ def iter_entries(folder: Path, lstat: Callable = os.lstat) -> Iterator[tuple[Pat
 
 
 # --- conflict copies ---------------------------------------------------------------------
-# TODO(S2): replace with backend/services/sync_conflicts.is_sync_conflict once S2 merges.
-# Same rule as S2's helper, kept minimal: Syncthing's marker, or OneDrive's
-# "<stem>-<device>.<ext>" next to an existing "<stem>.<ext>", where <device> is a known
-# device name. Folders are never conflict copies here.
+# S2's rule (services.sync_conflicts): Syncthing's marker, OneDrive's "<stem>-<device>.<ext>" with a
+# known device beside "<stem>.<ext>" (or one of the store's fixed names), or a numbered copy.
 
 _SYNCTHING = ".sync-conflict-"
 #: Windows' default computer names.
@@ -212,31 +210,17 @@ def known_devices(outputs: Optional[Path] = None, hostname: Optional[str] = None
     return names
 
 
-def is_conflict_copy(path: Path, devices: Iterable[str] = (), is_dir: bool = False) -> bool:
-    """Whether the file ``path`` looks like a sync conflict copy of a sibling file.
+def is_conflict_copy(path: Path, devices: Iterable[str] = (), is_dir: bool = False,
+                     siblings: Optional[set] = None) -> bool:
+    """Whether ``path`` is a sync tool's conflict copy, by S2's rule (:mod:`services.sync_conflicts`).
 
-    A device name may itself contain hyphens (``DESKTOP-AB12CD3``), so every hyphen in
-    the stem is tried as the split point. ``cv-final.pdf`` next to ``cv.pdf`` is not a
-    conflict: ``final`` is not a device name.
+    ``devices`` are the known device names (:func:`known_devices`); Windows' default names always
+    count. Folders are only Syncthing copies. ``siblings`` reuses a listing of the folder.
     """
-    if is_dir:
-        return False
-    name = path.name
-    if _SYNCTHING in name:
-        return True
-    stem, dot, ext = name.rpartition(".")
-    if not dot or not stem:
-        return False
-    devices = {device.lower() for device in devices}
-    for index, char in enumerate(stem):
-        if char != "-" or index == 0:
-            continue
-        suffix = stem[index + 1:]
-        if not (suffix.lower() in devices or _DEFAULT_WINDOWS_NAME.fullmatch(suffix)):
-            continue
-        if path.with_name(f"{stem[:index]}.{ext}").is_file():
-            return True
-    return False
+    from services.sync_conflicts import match, sibling_names
+
+    names = sibling_names(path.parent) if siblings is None else siblings
+    return match(path.name, names, is_dir=is_dir, devices=set(devices)) is not None
 
 
 # --- the report --------------------------------------------------------------------------
@@ -335,6 +319,7 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
     devices = known_devices(outputs)
     online_only: list[str] = []
     conflicts: list[str] = []
+    listings: dict = {}
     longest = ("", 0)
     for folder in linked:
         base = Path(folder.target)
@@ -348,7 +333,12 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
                 continue
             if is_online_only(info, host.windows):
                 online_only.append(full)
-            if is_conflict_copy(path, devices, is_dir):
+            parent = path.parent
+            if parent not in listings:
+                from services.sync_conflicts import sibling_names
+
+                listings[parent] = sibling_names(parent)
+            if is_conflict_copy(path, devices, is_dir, listings[parent]):
                 conflicts.append(full)
 
     checks = []
@@ -455,14 +445,26 @@ def app_version(project_root: Path, run=subprocess.run) -> Optional[str]:
     return commit if result.returncode == 0 and commit else None
 
 
-def check_version(project_root: Path, run=subprocess.run) -> StoreCheck:
-    # TODO(S5): compare with the other device's outputs/.cvtailor-devices/<device>.json
-    # heartbeat once S5 writes it, and warn when the two devices run different commits.
+def check_version(project_root: Path, run=subprocess.run, store_root: Optional[Path] = None) -> StoreCheck:
+    """This device's commit and, from the S5 heartbeats, every other device's (warn when they differ)."""
     commit = app_version(project_root, run)
+    others = []
+    if store_root is not None:
+        from services.device_heartbeat import other_devices
+
+        others = [row for row in other_devices(store_root) if row.get("app_version")]
+    listed = "; ".join(f"{row['device']} runs {row['app_version']}" for row in others)
     if not commit:
-        return StoreCheck("version", WARN, "This device's app version is unknown (not a git checkout).",
-                          "Keep both devices on the same commit.")
-    return StoreCheck("version", OK, f"This device runs commit {commit}. Keep the other device on the same commit.")
+        return StoreCheck("version", WARN, "This device's app version is unknown (not a git checkout)."
+                          + (f" {listed}." if listed else ""), "Keep both devices on the same commit.")
+    different = [row for row in others if row["app_version"] != commit]
+    if different:
+        return StoreCheck("version", WARN, f"This device runs commit {commit}; {listed}.",
+                          "Update both devices to the same commit of the app, then render again.")
+    if others:
+        return StoreCheck("version", OK, f"This device runs commit {commit}; {listed}. Both are the same.")
+    return StoreCheck("version", OK, f"This device runs commit {commit}. The other device has not "
+                      "reported its version yet (it does when the app starts there).")
 
 
 def run_checks(store_root: Path, project_root: Path, *, show_paths: bool = False,
@@ -480,7 +482,7 @@ def run_checks(store_root: Path, project_root: Path, *, show_paths: bool = False
             checks.append(layout)
         checks.extend(scan_synced(folders, host, show_paths))
     checks.append(check_tex(find_compiler, show_paths))
-    checks.append(check_version(project_root, git_run))
+    checks.append(check_version(project_root, git_run, store_root))
     return checks
 
 

@@ -117,7 +117,7 @@ def save_answer_sheet(
     if previous.warnings:
         raise AnswerSheetConflict(previous.warnings[0])
     if previous.revision != expected_revision:
-        raise AnswerSheetConflict("Saved answers changed since you opened them. Reload the latest revision before saving.")
+        raise AnswerSheetConflict("Changed on another device. Reload to see the newer version.")
 
     return _write_revision(directory, profile_id, job_id, previous, questions, edits, public_sources)
 

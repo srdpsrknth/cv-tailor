@@ -38,8 +38,17 @@ def old_after_days() -> int:
 
 
 def read_stage(folder) -> dict:
-    """``{"stage", "stage_changed_at"}`` for one application folder; unreadable means the default."""
+    """``{"stage", "stage_changed_at", "stage_version"}`` for one folder; unreadable means the default.
+
+    ``stage_version`` is the file's content hash (S5): pass it back to :func:`write_stage`.
+    """
+    from services.change_guard import version_of
+
     path = Path(folder) / "source" / FILENAME
+    return {**_read(path), "stage_version": version_of(path)}
+
+
+def _read(path: Path) -> dict:
     try:
         if path.is_symlink() or path.stat().st_size > 10_000:
             raise ValueError("unsafe stage file")
@@ -52,8 +61,12 @@ def read_stage(folder) -> dict:
             "stage_changed_at": changed if isinstance(changed, str) else None}
 
 
-def write_stage(folder, stage: str, *, now: Optional[datetime] = None) -> dict:
-    """Save the stage atomically. Raises ``ValueError`` (a sentence for the user) for an unknown stage."""
+def write_stage(folder, stage: str, *, now: Optional[datetime] = None, expected_version: Optional[str] = None) -> dict:
+    """Save the stage atomically. Raises ``ValueError`` (a sentence for the user) for an unknown stage.
+
+    ``expected_version`` (``stage_version`` as loaded) refuses the save with
+    :class:`services.change_guard.ChangedElsewhere` when the file changed since (S5, F8).
+    """
     if stage not in STAGES:
         raise ValueError(f"Stage must be one of: {', '.join(STAGES)}.")
     folder = Path(folder)
@@ -63,11 +76,14 @@ def write_stage(folder, stage: str, *, now: Optional[datetime] = None) -> dict:
     stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     record = {"version": 1, "stage": stage, "stage_changed_at": stamp}
     path = source / FILENAME
+    from services.change_guard import require, version_of
     from services.safe_files import write_text
 
     with _lock:
+        require(expected_version, path)
         write_text(path, json.dumps(record, indent=2) + "\n")
-    return {"stage": stage, "stage_changed_at": stamp}
+        version = version_of(path)
+    return {"stage": stage, "stage_changed_at": stamp, "stage_version": version}
 
 
 def is_old(created_at: str, *, now: Optional[datetime] = None) -> bool:

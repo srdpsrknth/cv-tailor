@@ -34,6 +34,8 @@ export interface StatusLine {
    * (priced from token counts), `mixed`, or `none` (nothing spent). Absent from older servers.
    */
   month_basis?: 'reported' | 'estimated' | 'mixed' | 'none';
+  /** Warnings about the other device (S5): another app version, or rendering this application. */
+  sync_notices?: string[];
 }
 
 import type { NewAppApi } from './newapp';
@@ -140,7 +142,8 @@ export interface ShellApi {
   /** Remember the id alone. May reject; the selection stays active and the UI warns. */
   rememberProfile(profileId: string): Promise<void>;
   /** Status-line values for one candidate. */
-  getStatus(profileId: string): Promise<StatusLine>;
+  /** `jobId`: the application on screen, so a render of it on the other device is reported. */
+  getStatus(profileId: string, jobId?: string | null): Promise<StatusLine>;
 }
 
 /** Job search (WP11). Free: reads public job boards, never calls a model. */

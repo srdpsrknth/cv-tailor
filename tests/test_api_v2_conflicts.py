@@ -74,7 +74,10 @@ def test_the_artifact_guard_uses_the_files_beside_the_name(client, folder):
 
 def test_starting_the_app_registers_this_device_in_the_store(client, any_store_layout):
     saved = sc.devices_folder(any_store_layout) / "Janes-MacBook-Pro.json"
-    assert json.loads(saved.read_text(encoding="utf-8")) == {"version": 1, "device": "Janes-MacBook-Pro"}
+    record = json.loads(saved.read_text(encoding="utf-8"))
+    # S5 extends the entry into a heartbeat; readers of the device list only use "device".
+    assert {k: record[k] for k in ("version", "device")} == {"version": 1, "device": "Janes-MacBook-Pro"}
+    assert set(record) == {"version", "device", "app_version", "last_active", "rendering"}
 
 
 def test_library_and_desk_list_conflicts_even_for_a_sent_application(client):

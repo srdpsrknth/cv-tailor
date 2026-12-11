@@ -25,6 +25,7 @@ import type {
   RunStarted,
   SyncConflict,
   SyncConflictResolved,
+  DeviceNotices,
 } from './generated';
 import { createEditEndpoints, type RunSubscription } from './edit';
 export type { RunSubscription } from './edit';
@@ -39,6 +40,12 @@ export const CLIENT_HEADER = 'X-CV-Tailor';
 
 /** Event types that end a run's stream. */
 export const TERMINAL_EVENTS = new Set(['done', 'failed', 'cancelled']);
+
+/**
+ * Fired on `window` when a save was refused because the file changed on another device (S5).
+ * `detail` is the server's message; the app shows it with a Reload button.
+ */
+export const CHANGED_ELSEWHERE_EVENT = 'cvtailor:changed-elsewhere';
 
 /** An error response from /api/v2: `{detail: {code, message, problems}}`. */
 export class ApiError extends Error {
@@ -114,8 +121,37 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
   const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   const openEvents = options.eventSource ?? ((url: string) => new EventSource(url));
 
+  // S5: the content hashes the server returned with the last read, sent back with the next save,
+  // so a file changed on another device meanwhile is refused (409 changed_elsewhere), never overwritten.
+  const versions = new Map<string, { application?: string; profile?: string }>();
+  const stageVersions = new Map<string, string>();
+  const key = (profileId: string, jobId: string) => `${profileId}/${jobId}`;
+  /** Writes that change none of the files a save checks (plans, estimates) or only the stage file. */
+  const READ_ONLY_POSTS = /\/(plan|estimate|cache-check|stage)(\?.*)?$/;
+  const profileOf = (path: string) => /^\/profiles\/([^/]+)\//.exec(path)?.[1] ?? null;
+
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const upper = method.toUpperCase();
+    try {
+      const result = await send<T>(upper, path, body);
+      // Any other write may have changed the files a later save checks: forget the profile's hashes
+      // (that save then goes unchecked, as before) rather than refuse it wrongly.
+      const owner = profileOf(path);
+      if (upper !== 'GET' && upper !== 'HEAD' && owner && !READ_ONLY_POSTS.test(path)) {
+        for (const k of [...versions.keys()]) if (k.startsWith(`${decodeURIComponent(owner)}/`)) versions.delete(k);
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'changed_elsewhere') {
+        versions.clear();
+        stageVersions.clear();
+        globalThis.dispatchEvent?.(new CustomEvent(CHANGED_ELSEWHERE_EVENT, { detail: error.message }));
+      }
+      throw error;
+    }
+  }
+
+  async function send<T>(upper: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (upper !== 'GET' && upper !== 'HEAD') headers[CLIENT_HEADER] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -134,6 +170,7 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     numbers: [number],
     edits: wording === null ? null : { [String(number)]: wording },
   });
+  const expected = (profileId: string, jobId: string) => versions.get(key(profileId, jobId)) ?? {};
 
   const edit = createEditEndpoints(request, base);
 
@@ -157,8 +194,10 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     ...createProfileSettingsHttp(request), // WP10
     ...createJobsHttp(request),
 
-    listApplications(profileId) {
-      return request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
+    async listApplications(profileId) {
+      const rows = await request<ApplicationSummary[]>('GET', `/profiles/${enc(profileId)}/applications`);
+      for (const row of rows) if (row.stage_version) stageVersions.set(key(profileId, row.job_id), row.stage_version);
+      return rows;
     },
     libraryHealth(profileId) {
       return request<ApplicationHealth[]>('GET', `/profiles/${enc(profileId)}/library/health`);
@@ -166,8 +205,11 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     getDesk(profileId) {
       return request<Desk>('GET', `/profiles/${enc(profileId)}/desk`);
     },
-    setApplicationStage(profileId, jobId, stage) {
-      return request<ApplicationStage>('PUT', `${app(profileId, jobId)}/stage`, { stage });
+    async setApplicationStage(profileId, jobId, stage) {
+      const saved = await request<ApplicationStage>('PUT', `${app(profileId, jobId)}/stage`,
+        { stage, expected_version: stageVersions.get(key(profileId, jobId)) ?? null });
+      if (saved.stage_version) stageVersions.set(key(profileId, jobId), saved.stage_version);
+      return saved;
     },
     resolveApplicationConflict(profileId, jobId, choice) {
       return request<SyncConflictResolved>('POST', `${app(profileId, jobId)}/conflicts/resolve`, choice);
@@ -178,8 +220,11 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
     resolveProfileConflict(profileId, choice) {
       return request<SyncConflictResolved>('POST', `/profiles/${enc(profileId)}/conflicts/resolve`, choice);
     },
-    getApplication(profileId, jobId) {
-      return request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);
+    async getApplication(profileId, jobId) {
+      const detail = await request<ApplicationDetail>('GET', `${app(profileId, jobId)}?include_quality=true`);
+      if (detail.versions) versions.set(key(profileId, jobId), { ...detail.versions });
+      if (detail.stage_version) stageVersions.set(key(profileId, jobId), detail.stage_version);
+      return detail;
     },
     getClaims(profileId, jobId) {
       return request<Claim[]>('GET', `${app(profileId, jobId)}/claims`);
@@ -188,10 +233,15 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
       return request<ClaimAcceptance>('POST', `${app(profileId, jobId)}/claims/plan`, selection(number, wording));
     },
     acceptClaim(profileId, jobId, number, wording) {
-      return request<ClaimAcceptance>('POST', `${app(profileId, jobId)}/claims/accept`, selection(number, wording));
+      const seen = expected(profileId, jobId);
+      return request<ClaimAcceptance>('POST', `${app(profileId, jobId)}/claims/accept`, {
+        ...selection(number, wording),
+        expected_version: seen.application ?? null, expected_profile_version: seen.profile ?? null,
+      });
     },
     async rejectClaim(profileId, jobId, number) {
-      await request<ClaimRejection>('POST', `${app(profileId, jobId)}/claims/reject`, { numbers: [number] });
+      await request<ClaimRejection>('POST', `${app(profileId, jobId)}/claims/reject`,
+        { numbers: [number], expected_version: expected(profileId, jobId).application ?? null });
     },
     async undoClaim(profileId, jobId, number, backup, force = false) {
       await edit.undoClaimRequest(profileId, jobId, number, backup, force);
@@ -258,12 +308,17 @@ export function createHttpApi(options: HttpOptions = {}): HttpApi {
       if (!result.saved) throw new Error(result.warning ?? 'The preference could not be saved.');
     },
 
-    async getStatus(profileId: string): Promise<StatusLine> {
+    async getStatus(profileId: string, jobId: string | null = null): Promise<StatusLine> {
       // Month-to-date spend: every paid call recorded for this candidate (GET /profiles/{id}/spend). The page,
       // spare-line and word figures belong to a document, so this screen-independent call leaves
       // them null; the run's own cost is supplied by the screen that is running it.
-      const spend = await request<SpendSummary>('GET', `/profiles/${enc(profileId)}/spend`);
+      const query = jobId ? `?job_id=${enc(jobId)}` : '';
+      const [spend, devices] = await Promise.all([
+        request<SpendSummary>('GET', `/profiles/${enc(profileId)}/spend`),
+        request<DeviceNotices>('GET', `/profiles/${enc(profileId)}/devices${query}`).catch(() => ({ notices: [] })),
+      ]);
       return {
+        sync_notices: devices.notices ?? [],
         cv_pages: null, lines_spare: null, letter_words: null, run_cost_usd: null,
         month_label: spend.month_label, month_spend_usd: spend.month_spend_usd,
         month_basis: (spend.month_basis ?? 'none') as StatusLine['month_basis'],

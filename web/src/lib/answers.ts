@@ -222,7 +222,7 @@ export function conflictHelp(message: string): ConflictHelp {
   if (text.includes('could not be read'))
     return { kind: 'unreadable', title: 'A saved revision cannot be read',
       steps: `Restore or remove the damaged file in source/portal_answers, then reload. ${keep}` };
-  if (text.includes('changed since') || text.includes('reload'))
+  if (text.includes('changed since') || text.includes('another device') || text.includes('reload'))
     return { kind: 'stale', title: 'The saved answers changed since you opened them',
       steps: `Someone or something saved newer answers. Reload to see them. ${keep}` };
   return { kind: 'other', title: 'Saving is blocked', steps: `Reload and try again. ${keep}` };
