@@ -244,6 +244,12 @@ COVERED = {
     ("GET", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
     ("POST", "/api/v2/profiles/{profile_id}/jobs/saved-searches"),
     ("DELETE", "/api/v2/profiles/{profile_id}/jobs/saved-searches/{search_id}"),
+    # WP10: starter catalogue, domains and markets, coverage (R3, R31)
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/catalogue"),
+    ("POST", "/api/v2/profiles/{profile_id}/jobs/catalogue/add"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/targets"),
+    ("PUT", "/api/v2/profiles/{profile_id}/jobs/targets"),
+    ("GET", "/api/v2/profiles/{profile_id}/jobs/coverage"),
 }
 
 

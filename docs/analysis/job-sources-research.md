@@ -408,3 +408,37 @@ Owner decision Q2 (2026-12-10) allows one official keyed API at a time, within i
 | Bundesagentur, EURES | Out of scope (no partner application) and no public jobseeker API terms, as recorded on 2026-11-30. | — | — | Unchanged. |
 
 Jooble's robots.txt (checked 2026-11-30) leaves the documented search API path open on the regional hosts, so the robots exemption of Q2 is not needed for it. The fetcher still checks robots before every request.
+
+## WP10: starter catalogue verification (2026-12-11)
+
+`tools/verify_catalogue.py --live` checked the 1,395 candidate lines in `tools/catalogue_candidates.txt` (1,561 board guesses, since a line may name alternative families). Each board was requested once through the engine's own policy: the request allowlist, a robots.txt check per host, 1 s per-host pacing, an honest User-Agent and no paid service. The run made 1,957 requests in total, robots files included.
+
+| Outcome | Boards | Cause |
+|---|---|---|
+| Answered | 216 | 163 named at least one European market and are in `backend/jobsearch/catalogues/boards.yaml`; the rest posted only outside Europe |
+| HTTP 404 | 559 | Mostly guessed Greenhouse and Lever tokens that do not exist |
+| robots.txt unavailable or not checkable | 411 | Mostly guessed Teamtailor, softgarden, d.vinci and Recruitee subdomains that do not resolve |
+| robots.txt disallows | 275 | Almost all Personio guesses for tenants that do not exist |
+| HTTP 429 | 92 | Workable rate-limited the run. A slower retry (one request per 6 s) was refused again and stopped after three boards; these boards are left out |
+| Over the 5 MiB response cap | 8 | Large boards (for example Stripe); a real search would fail the same way |
+
+By family: Greenhouse 79, Personio 45, Lever 15, Teamtailor 8, Recruitee 6, d.vinci 4, softgarden 3, Workable 3. Together the 163 boards showed 9,272 open postings.
+
+Markets come from the postings' own countries, or from city and country names in the location text when a family gives no country, so a board's markets are where it was hiring on the check date. Domains combine the candidate line's domain with the role domains seen in posting titles (data and analytics, marketing analytics).
+
+| Domain | DE | AT | CH | IE | NL | Rest of EU | Remote EU |
+|---|---|---|---|---|---|---|---|
+| Medtech | 11 | 2 | 2 | 1 | 4 | 3 | 11 |
+| Healthcare and hospitals | 9 | 1 | 0 | 1 | 1 | 0 | 2 |
+| CRO, pharma and life sciences | 12 | 1 | 2 | 2 | 4 | 6 | 8 |
+| Data and analytics roles | 58 | 10 | 8 | 27 | 25 | 57 | 53 |
+| Marketing analytics roles | 27 | 3 | 4 | 14 | 11 | 26 | 26 |
+| Software and engineering | 44 | 4 | 5 | 26 | 20 | 38 | 45 |
+| Finance and insurance | 17 | 3 | 0 | 2 | 5 | 13 | 13 |
+| Consulting and services | 6 | 2 | 0 | 0 | 1 | 3 | 3 |
+| Energy and climate | 7 | 0 | 0 | 1 | 1 | 3 | 3 |
+| Consumer and retail | 9 | 1 | 1 | 3 | 3 | 7 | 4 |
+| Mobility and industry | 6 | 1 | 0 | 1 | 3 | 4 | 3 |
+| Public sector, education and research | 1 | 0 | 0 | 1 | 0 | 1 | 2 |
+
+Thin cells: hospitals outside Germany, CRO and medtech in Ireland and Switzerland, and the public sector. Most Irish medtech and pharma employers (for example BD, Stryker, Medtronic) run Workday, which is link-only, or their own careers sites, so they wait for the careers-page connector (WP10, after WP6) or Jooble. The catalogue is far short of "several hundred": guessed tokens hit about 14% of the time, so growing it needs tokens taken from employers' actual careers links rather than guesses.
