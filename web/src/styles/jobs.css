@@ -166,3 +166,4 @@
 .jobs-health-line { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; align-items: center }
 .jobs-board-list .jobs-health-line { flex-basis: 100% }
 .jobs-catalogue-list .check, .jobs-target-options .check { align-items: flex-start } .jobs-catalogue-list .check input, .jobs-target-options .check input { margin-top: 2px; flex: none }
+.jobs-coverage-via { display: block }

@@ -447,6 +447,8 @@ def _tiny_catalogue(monkeypatch):
                            ("medtech", "data-analytics"), ("ie", "de"), date(2026, 12, 11), 4),
         cat.CatalogueEntry("personio:fabrikam-test", "personio", "fabrikam-test", "Fabrikam Test",
                            ("life-sciences",), ("de",), date(2026, 12, 11), 2),
+        cat.CatalogueEntry("lever:northwind-test", "lever", "northwind-test", "Northwind Test",
+                           ("consumer-retail",), ("nl",), date(2026, 12, 11), 3),
     )
     monkeypatch.setattr(cat, "default_catalogue", lambda: cat.Catalogue(entries, "tools/verify_catalogue.py"))
 
@@ -454,7 +456,7 @@ def _tiny_catalogue(monkeypatch):
 def test_r3_catalogue_browses_and_adds_in_bulk(client, boards, monkeypatch):
     _tiny_catalogue(monkeypatch)
     data = client.get(f"{P}/jobs/catalogue", params={"domain": "medtech", "market": "ie"}).json()
-    assert data["total"] == 2 and data["matching"] == 1
+    assert data["total"] == 3 and data["matching"] == 1
     assert data["entries"][0]["in_list"] is True  # contoso-test is already one of the analyst's boards
     revision = client.get(f"{P}/jobs/sources").json()["revision"]
     added = client.post(f"{P}/jobs/catalogue/add", headers=WRITE, json={
@@ -464,8 +466,8 @@ def test_r3_catalogue_browses_and_adds_in_bulk(client, boards, monkeypatch):
     assert body["added"] == ["personio:fabrikam-test"] and body["skipped"] == ["greenhouse:contoso-test"]
     assert body["sources"]["sources"][-1]["label"] == "Fabrikam Test"
     stale = client.post(f"{P}/jobs/catalogue/add", headers=WRITE, json={
-        "ids": ["personio:fabrikam-test"], "expected_revision": revision})
-    assert stale.status_code in (409, 422)
+        "ids": ["lever:northwind-test"], "expected_revision": revision})
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "stale_sources", stale.text
 
 
 def test_r31_targets_offer_suggestions_until_confirmed_then_coverage_names_gaps(client, boards, monkeypatch):
@@ -482,7 +484,7 @@ def test_r31_targets_offer_suggestions_until_confirmed_then_coverage_names_gaps(
     coverage = client.get(f"{P}/jobs/coverage").json()
     cells = {(c["domain"], c["market"]): c for c in coverage["cells"]}
     assert cells[("medtech", "ie")]["covered"] and cells[("medtech", "ie")]["boards"][0]["label"]
-    assert "No boards for CRO, pharma and life sciences in Ireland" in coverage["gaps"][0]
+    assert "No employer boards for CRO, pharma and life sciences in Ireland" in coverage["gaps"][0]
 
 
 def test_r32_sources_and_board_status_carry_health(client, boards):

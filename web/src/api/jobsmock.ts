@@ -344,7 +344,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
         return {
           domain, domain_label: d, market, market_label: m, boards, aggregators: [], count: boards.length, covered: boards.length > 0,
           catalogue_available: available,
-          gap_message: boards.length ? null : available ? `No boards for ${d} in ${m}. Add from the catalogue (${available} available).` : `No boards for ${d} in ${m}, and the catalogue has none yet. Add an employer's board by name, or a keyed aggregator for this market.`,
+          gap_message: boards.length ? null : available ? `No employer boards for ${d} in ${m}. Add from the catalogue (${available} available).` : `No employer boards for ${d} in ${m}, and the catalogue has none yet. Add an employer's board by name, or a keyed aggregator for this market.`,
         };
       }));
       return {

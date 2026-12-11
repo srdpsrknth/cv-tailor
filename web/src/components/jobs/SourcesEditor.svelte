@@ -223,6 +223,9 @@
     <p class="muted" role="status">Loading the board list</p>
   {:else}
     {#if listError}<p class="err" role="alert">{listError}</p>{/if}
+    {#if view.capacity?.warning}
+      <div class="banner warn" role="note" data-testid="capacity-warning"><span>{view.capacity.warning}</span></div>
+    {/if}
     {#if view.sources.length}
       <ul class="jobs-source-rows" aria-label="Configured boards">
         {#each view.sources as source (source.source_id)}

@@ -381,6 +381,7 @@ export interface CoverageCellView {
   market_label: string;
   boards: CoverageBoard[];
   aggregators: CoverageBoard[];
+  aggregator_note?: string | null;
   count: number;
   covered: boolean;
   catalogue_available: number;
@@ -697,6 +698,7 @@ export interface JobSourcesView {
   revision?: string | null;
   sources: ConfiguredSource[];
   enabled_count: number;
+  capacity?: SearchCapacity | null;
   families: SourceFamily[];
 }
 
@@ -715,6 +717,7 @@ export interface JobTargetsView {
   domain_options: DomainOption[];
   market_options: Labelled[];
   suggestions?: TargetSuggestions | null;
+  notice?: string | null;
 }
 
 export interface KeyState {
@@ -1095,6 +1098,13 @@ export interface SearchCancelled {
   cancel_requested: boolean;
   finished: boolean;
   note: string;
+}
+
+/** How many switched-on, readable boards one search can read (an upper bound). */
+export interface SearchCapacity {
+  searchable: number;
+  per_search: number;
+  warning?: string | null;
 }
 
 export interface SearchEvent {

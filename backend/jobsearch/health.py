@@ -6,8 +6,18 @@ profile's private ``job_source_health.json``: the last success, the last failure
 :data:`FAILING_AFTER` failed runs in a row the board is *failing*: it stays in the
 list and is still read, and the screen shows a fix hint. A run in which a board
 was not attempted (cancelled, budget used up, served from cache, a link card or
-a held family or a missing key, refused before any request) changes nothing. Cache age comes from the feed cache's own
-metadata, so no URL or posting is stored here.
+a held family or a missing key, refused before any request) changes nothing.
+
+Some outcomes say nothing about the board and are never counted against it: robots.txt
+that could not be fetched at all (the network is down, or the run's deadline passed
+first), the run's overall time limit, and a keyed API's request quota. A run in which
+no board succeeded and every failure was "could not be reached" or a timeout is taken
+as an outage of this computer's connection and records nothing.
+
+The file is rewritten only when something other than a timestamp changes, or when the
+stored timestamps are more than :data:`REWRITE_AFTER` old, so a synced private store
+(OneDrive) sees few writes. Boards no longer configured are pruned.
+Cache age comes from the feed cache's own metadata, so no URL or posting is stored here.
 """
 from __future__ import annotations
 
@@ -16,12 +26,14 @@ import os
 import tempfile
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
 HEALTH_FILENAME = "job_source_health.json"
 FAILING_AFTER = 3
+#: Timestamp-only updates are written at most this often.
+REWRITE_AFTER = timedelta(hours=1)
 
 #: Board states that count as a successful read.
 SUCCESS_STATES = frozenset({"ok", "partial"})
@@ -31,10 +43,28 @@ FAILURE_STATES = frozenset({"failed", "timeout", "rate_limited", "too_large", "p
 _LOCK = threading.Lock()
 
 
+#: Kinds that may mean this computer is offline rather than that the board is broken.
+OUTAGE_KINDS = frozenset({"unreachable", "timeout"})
+
+
+def neutral_outcome(state: str, message: Optional[str], *, keyed: bool = False) -> bool:
+    """True when an outcome says nothing about the board itself (see the module notes)."""
+    text = (message or "").lower()
+    if state == "policy_blocked" and "robots.txt could not be checked" in text:
+        return True  # robots.txt was never fetched: offline, or the run's deadline came first
+    if state == "timeout" and "overall time limit" in text:
+        return True  # the search ran out of time, not this board
+    if state == "rate_limited" and keyed:
+        return True  # a keyed API's daily quota, not a broken board
+    return False
+
+
 def failure_kind(state: str, message: Optional[str]) -> str:
     """A stable kind for a failure, chosen from the board state and the engine's message."""
     text = (message or "").lower()
     if state == "policy_blocked":
+        if "robots.txt is unavailable" in text or "html challenge" in text:
+            return "robots_unavailable"
         return "robots" if "robots" in text else "policy"
     if state == "too_large":
         return "too_large"
@@ -42,6 +72,8 @@ def failure_kind(state: str, message: Optional[str]) -> str:
         return "rate_limited"
     if state == "timeout":
         return "timeout"
+    if "refused the key" in text:
+        return "key_refused"
     for code, kind in (("http 404", "not_found"), ("http 410", "not_found"), ("http 401", "refused"),
                        ("http 403", "refused")):
         if code in text:
@@ -110,32 +142,70 @@ def load_health(profile_id: str, *, store=None) -> dict:
             if isinstance(raw, dict)}
 
 
-def record_run(profile_id: str, statuses: Iterable, *, store=None, now: Optional[datetime] = None) -> dict:
-    """Fold one run's board statuses into the profile's health file."""
-    stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+def _keyed(family: str) -> bool:
+    from jobsearch.registry import SOURCE_REGISTRY
+
+    registration = SOURCE_REGISTRY.get(family)
+    return bool(registration and registration.capabilities.requires_key)
+
+
+def _significant(boards: dict) -> dict:
+    """What matters to the screen, without timestamps."""
+    return {source_id: (raw.get("failure_kind"), int(raw.get("consecutive_failures") or 0),
+                        bool(raw.get("last_success")), bool(raw.get("last_failure")))
+            for source_id, raw in boards.items()}
+
+
+def _stale(path: Path, now: datetime) -> bool:
+    try:
+        written = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    except OSError:
+        return True
+    return now - written >= REWRITE_AFTER
+
+
+def record_run(profile_id: str, statuses: Iterable, *, store=None, now: Optional[datetime] = None,
+               configured: Optional[Iterable[str]] = None) -> dict:
+    """Fold one run's board statuses into the profile's health file.
+
+    ``configured`` (the profile's board ids) prunes boards that were removed.
+    """
+    now = now or datetime.now(timezone.utc)
+    stamp = now.isoformat(timespec="seconds")
     path = _path(profile_id, store)
+    outcomes = []
+    for status in statuses:
+        state = status.state.value if hasattr(status.state, "value") else str(status.state)
+        if state not in SUCCESS_STATES and state not in FAILURE_STATES:
+            continue
+        if state == "policy_blocked" and not getattr(status, "requests", 0):
+            continue  # held before any request (a held family, a missing key): nothing failed
+        if neutral_outcome(state, status.message, keyed=_keyed(getattr(status, "family", ""))):
+            continue
+        kind = None if state in SUCCESS_STATES else failure_kind(state, status.message)
+        outcomes.append((status.source_id, kind))
+    if outcomes and all(kind in OUTAGE_KINDS for _, kind in outcomes):
+        outcomes = []  # nothing could be reached: this computer's connection, not the boards
     with _LOCK:
-        boards = _read(path)
-        changed = False
-        for status in statuses:
-            state = status.state.value if hasattr(status.state, "value") else str(status.state)
-            if state not in SUCCESS_STATES and state not in FAILURE_STATES:
-                continue
-            if state == "policy_blocked" and not getattr(status, "requests", 0):
-                continue  # held before any request (a held family, a missing key): nothing failed
-            raw = dict(boards.get(status.source_id) or {})
-            if state in SUCCESS_STATES:
+        before = _read(path)
+        boards = {k: dict(v) for k, v in before.items() if isinstance(v, dict)}
+        if configured is not None:
+            keep = set(configured)
+            boards = {k: v for k, v in boards.items() if k in keep}
+        for source_id, kind in outcomes:
+            raw = boards.setdefault(source_id, {})
+            if kind is None:
                 raw["last_success"] = stamp
                 raw["consecutive_failures"] = 0
             else:
                 raw["last_failure"] = stamp
-                raw["failure_kind"] = failure_kind(state, status.message)
+                raw["failure_kind"] = kind
                 raw["consecutive_failures"] = int(raw.get("consecutive_failures") or 0) + 1
-            boards[status.source_id] = raw
-            changed = True
-        if changed:
+        if boards != before and (_significant(boards) != _significant(before) or _stale(path, now)):
             _write(path, boards)
-    return {source_id: _from_dict(source_id, raw) for source_id, raw in boards.items()}
+        else:
+            boards = before
+    return {source_id: _from_dict(source_id, raw) for source_id, raw in boards.items() if isinstance(raw, dict)}
 
 
 def cache_ages(profile_id: str, *, store=None, now: Optional[datetime] = None) -> dict:

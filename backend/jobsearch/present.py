@@ -188,7 +188,7 @@ def present_source(entry, health=None, cache_age: Optional[int] = None) -> dict:
         "available": status in ("active", "link_only") and key_reason is None,
         "reason": key_reason or reason,
         "aggregator": bool(registration and registration.capabilities.requires_key),
-        "health": present_health(health, cache_age),
+        "health": present_health(health, cache_age, key_env=getattr(entry, "key_env", None)),
     }
 
 
@@ -201,8 +201,27 @@ def present_sources(config: SourceConfig, revision: Optional[str], *, health: Op
         "revision": revision,
         "sources": entries,
         "enabled_count": sum(1 for entry in config.sources if entry.enabled),
+        "capacity": present_capacity(config.sources, entries),
         "families": families(),
     }
+
+
+def present_capacity(sources, shown: list, request_budget: Optional[int] = None) -> dict:
+    """How many switched-on boards one search reads, and a warning past that (R3 bulk add)."""
+    from jobsearch.fetch import FetchPolicy
+    from jobsearch.registry import boards_per_search
+
+    budget = request_budget or FetchPolicy().request_budget
+    readable = {item["source_id"] for item in shown if item["enabled"] and item["available"]
+                and item["status"] == "active"}
+    searched = [entry for entry in sources if entry.source_id in readable]
+    limit = boards_per_search(searched, budget)
+    warning = None
+    if len(searched) > limit:
+        warning = (f"One search reads about {limit} of these {len(searched)} boards: each search may send "
+                   f"{budget} requests. The boards after that are skipped and named in the results. "
+                   f"Switch off the boards you need least, or search fewer at a time.")
+    return {"searchable": len(searched), "per_search": limit, "warning": warning}
 
 
 def present_import(preview) -> dict:
@@ -232,6 +251,10 @@ FIX_HINTS = {
     "refused": "The board refused access. It may have been made private; check the employer's careers page.",
     "robots": "The site's robots.txt now blocks this feed, so it is not read. Keep the board in case the "
               "rule changes, or remove it.",
+    "robots_unavailable": "The site did not serve a robots.txt, so the board is not read. This usually means the "
+                          "board name no longer exists: check the employer's careers page.",
+    "key_refused": "The provider refused the API key. Check {key_env} in .env (no spaces or quotes), "
+                   "then restart CV Tailor.",
     "policy": "The source policy holds this request. Nothing to fix on your side.",
     "too_large": "The board's feed is larger than one search may read. Search a smaller board from the "
                  "same employer if there is one.",
@@ -256,7 +279,20 @@ def _age_label(seconds: Optional[int]) -> Optional[str]:
     return f"Cached {hours} h ago" if hours < 48 else f"Cached {hours // 24} days ago"
 
 
-def present_health(health, cache_age: Optional[int] = None) -> dict:
+def _board_key_env(source_id: str, family: str) -> Optional[str]:
+    """The environment variable holding a keyed board's API key, from its source id."""
+    registration = SOURCE_REGISTRY.get(family)
+    if not (registration and registration.capabilities.requires_key) or ":" not in source_id:
+        return None
+    from jobsearch.config import parse_source_spec
+
+    try:
+        return getattr(parse_source_spec(family, source_id.split(":", 1)[1]), "key_env", None)
+    except (ValueError, TypeError):
+        return None
+
+
+def present_health(health, cache_age: Optional[int] = None, *, key_env: Optional[str] = None) -> dict:
     """A board's health for the sources editor and the board-status list (R32)."""
     data = health.as_dict() if health is not None else {
         "last_success": None, "last_failure": None, "failure_kind": None,
@@ -264,7 +300,8 @@ def present_health(health, cache_age: Optional[int] = None) -> dict:
     data.pop("source_id", None)
     data["cache_age_seconds"] = cache_age
     data["cache_age_label"] = _age_label(cache_age)
-    data["fix_hint"] = FIX_HINTS.get(data["failure_kind"] or "failed") if data["failing"] else None
+    hint = FIX_HINTS.get(data["failure_kind"] or "failed", FIX_HINTS["failed"])
+    data["fix_hint"] = hint.format(key_env=key_env or "the API key") if data["failing"] else None
     if data["failing"]:
         data["label"] = f"Failing: {data['consecutive_failures']} searches in a row"
         data["tone"] = "bad"
@@ -285,7 +322,7 @@ def present_board(status, health=None) -> dict:
     data = {**status.as_dict(), "family_name": FAMILY_NAMES.get(status.family, status.family),
             "state_label": label, "group": group, "tone": tone}
     if health is not None:
-        data["health"] = present_health(health)
+        data["health"] = present_health(health, key_env=_board_key_env(status.source_id, status.family))
     message = data.get("message")
     if message:
         # The engine's messages start in lower case ("the provider is unavailable"); shown as a sentence.
@@ -423,6 +460,8 @@ def present_targets(snapshot, suggestions=None) -> dict:
         "domain_options": catalogue_vocabulary()["domains"],
         "market_options": catalogue_vocabulary()["markets"],
         "suggestions": None,
+        "notice": ("The saved domains and markets could not be read. Confirm them again: saving replaces "
+                   "the file and keeps the old one as a backup.") if snapshot.invalid else None,
     }
     if suggestions is not None:
         data["suggestions"] = {"domains": rows(suggestions.domains, DOMAINS),
@@ -441,19 +480,25 @@ def present_coverage(report, sources_by_id: dict) -> dict:
     cells = []
     for cell in report.cells:
         domain, market = DOMAINS[cell.domain][0], MARKETS[cell.market]
+        via = [label(s) for s in cell.aggregators]
+        searchable = f"Searchable via {', '.join(via)} (snippets across all domains)." if via else None
         if cell.covered:
             message = None
         elif cell.catalogue_available:
-            message = (f"No boards for {domain} in {market}. Add from the catalogue "
+            message = (f"No employer boards for {domain} in {market}. Add from the catalogue "
                        f"({cell.catalogue_available} available).")
         else:
-            message = (f"No boards for {domain} in {market}, and the catalogue has none yet. "
-                       f"Add an employer's board by name, or a keyed aggregator for this market.")
+            message = (f"No employer boards for {domain} in {market}, and the catalogue has none yet. "
+                       f"Add an employer's board by name"
+                       + ("." if via else ", or a keyed aggregator for this market."))
+        if message and searchable:
+            message = f"{message} {searchable}"
         cells.append({
             "domain": cell.domain, "domain_label": domain, "market": cell.market, "market_label": market,
             "boards": [{"source_id": s, "label": label(s)} for s in cell.boards],
             "aggregators": [{"source_id": s, "label": label(s)} for s in cell.aggregators],
-            "count": len(cell.boards) + len(cell.aggregators),
+            "aggregator_note": searchable,
+            "count": len(cell.boards),
             "covered": cell.covered, "catalogue_available": cell.catalogue_available,
             "gap_message": message,
         })
@@ -464,5 +509,7 @@ def present_coverage(report, sources_by_id: dict) -> dict:
         "gaps": [cell["gap_message"] for cell in cells if not cell["covered"]],
         "unclassified": [{"source_id": s, "label": label(s)} for s in report.unclassified],
         "note": ("Boards count when they are switched on and can be read now. The catalogue says which "
-                 "domains and markets each board serves; boards you added by name are listed separately."),
+                 "domains and markets each board serves; boards you added by name are listed separately. "
+                 "Keyed aggregators such as Jooble are named beside a market but do not count, because "
+                 "they return snippets from every domain."),
     }

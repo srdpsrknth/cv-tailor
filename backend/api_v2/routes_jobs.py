@@ -377,10 +377,18 @@ class ConfiguredSource(BaseModel):
     health: SourceHealthView
 
 
+class SearchCapacity(BaseModel):
+    """How many switched-on, readable boards one search can read (an upper bound)."""
+    searchable: int
+    per_search: int
+    warning: Optional[str] = None
+
+
 class JobSourcesView(BaseModel):
     revision: Optional[str] = None
     sources: List[ConfiguredSource]
     enabled_count: int
+    capacity: Optional[SearchCapacity] = None
     families: List[SourceFamily]
 
 
@@ -450,6 +458,8 @@ class JobTargetsView(BaseModel):
     domain_options: List[DomainOption]
     market_options: List[Labelled]
     suggestions: Optional[TargetSuggestions] = None
+    #: Set when the saved file was unreadable; the next PUT (with ``revision``) replaces it.
+    notice: Optional[str] = None
 
 
 class JobTargetsSave(BaseModel):
@@ -472,6 +482,9 @@ class CoverageCellView(BaseModel):
     market_label: str
     boards: List[CoverageBoard]
     aggregators: List[CoverageBoard]
+    #: "Searchable via Jooble IE …" when a keyed aggregator searches this market. Never counts as covered.
+    aggregator_note: Optional[str] = None
+    #: Employer boards only.
     count: int
     covered: bool
     catalogue_available: int

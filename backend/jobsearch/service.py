@@ -592,7 +592,8 @@ def run_prepared(prepared: PreparedSearch, **kwargs) -> SearchResult:
         from jobsearch.health import record_run
 
         try:
-            record_run(prepared.profile_id, result.boards, store=prepared.store)
+            record_run(prepared.profile_id, result.boards, store=prepared.store,
+                       configured=[entry.source_id for entry in prepared.sources])
         except OSError:
             pass  # health is a convenience; a read-only store never fails a search (R32)
     return result

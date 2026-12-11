@@ -170,6 +170,26 @@ def request_policy(entries: Iterable[SourceEntry]) -> Callable[[str, str], bool]
     return allows
 
 
+def boards_per_search(entries: Iterable[SourceEntry], request_budget: int) -> int:
+    """How many of these boards one search can read within its request budget, in list order.
+
+    A board costs at least its first listing request, plus one robots.txt request the
+    first time its host is seen. Larger boards need more pages, so this is an upper bound.
+    """
+    seen: set = set()
+    spent = read = 0
+    for entry in entries:
+        routes = sorted(_permitted_routes(entry))
+        host = urlsplit(routes[0]).netloc if routes else entry.source_id
+        cost = 1 + (host not in seen)
+        if spent + cost > request_budget:
+            break
+        seen.add(host)
+        spent += cost
+        read += 1
+    return read
+
+
 def workday_link(entry: SourceEntry) -> str | None:
     if not entry.enabled:
         return None

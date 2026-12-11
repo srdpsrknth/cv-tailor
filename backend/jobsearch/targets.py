@@ -62,17 +62,26 @@ def _known(value, allowed: dict, kind: str) -> tuple:
 class TargetsSnapshot:
     targets: Optional[JobTargets]  # None until the candidate confirms
     revision: Optional[str]
+    #: The saved file could not be read. ``revision`` is then the bytes' revision, so the
+    #: next save replaces the file (keeping the old one as a backup).
+    invalid: bool = False
 
 
 def load_targets(profile_id: str, *, store=None) -> TargetsSnapshot:
+    """The confirmed targets. An unreadable file is reported, not raised, so it can be replaced."""
+    from jobsearch.storage import _current_bytes, _revision
+
     path = profile_document_path(profile_id, TARGETS_FILENAME, store=store)
-    data, revision = read_yaml(path)
+    try:
+        data, revision = read_yaml(path)
+    except ValueError:
+        return TargetsSnapshot(None, _revision(_current_bytes(path)), invalid=True)
     if revision is None:
         return TargetsSnapshot(None, None)
     try:
         return TargetsSnapshot(JobTargets.model_validate(data if isinstance(data, dict) else {}), revision)
     except ValidationError:
-        raise ValueError("The job targets file is not valid. Choose the domains and markets again.") from None
+        return TargetsSnapshot(None, revision, invalid=True)
 
 
 def save_targets(profile_id: str, domains: Iterable[str], markets: Iterable[str], *,
@@ -237,12 +246,14 @@ class CoverageCell:
     domain: str
     market: str
     boards: tuple          # source ids of the candidate's usable boards that cover the cell
-    aggregators: tuple     # source ids of keyed aggregators that cover the market
+    aggregators: tuple     # keyed aggregators searching the market (shown apart; never "covered")
     catalogue_available: int  # catalogue boards for the cell not yet in the list
 
     @property
     def covered(self) -> bool:
-        return bool(self.boards or self.aggregators)
+        """Only employer boards cover a cell. An aggregator's snippets for the whole market
+        would hide every gap R31 exists to name, so it is reported beside the cell."""
+        return bool(self.boards)
 
 
 @dataclass(frozen=True)
@@ -296,7 +307,7 @@ def coverage_report(targets: JobTargets, sources: Iterable, *, catalogue: Option
 
 
 def _aggregator_markets(entry) -> Optional[tuple]:
-    """The markets a keyed aggregator board covers for every domain, or ``None`` for an employer board."""
+    """The markets a keyed aggregator board searches, or ``None`` for an employer board."""
     country = getattr(entry, "country", None)
     if entry.family in {"jooble"} and country:
         market = market_of(country.upper())

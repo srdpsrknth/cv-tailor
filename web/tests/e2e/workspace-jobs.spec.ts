@@ -193,7 +193,7 @@ test('confirms suggested domains and markets, shows the coverage gap and fills i
 
   // The analyst's boards are not in the catalogue, so Germany has a gap with a way to fill it.
   const gaps = targets.getByRole('list', { name: 'Coverage gaps' });
-  await expect(gaps).toContainText('No boards for Data and analytics roles in Germany');
+  await expect(gaps).toContainText('No employer boards for Data and analytics roles in Germany');
   await gaps.getByRole('button', { name: 'Browse the catalogue for Data and analytics roles in Germany' }).click();
   await expect(page.getByRole('heading', { name: 'Add from the starter catalogue' })).toBeFocused();
   await expect(page.getByLabel('Domain', { exact: true })).toHaveValue('data-analytics');
@@ -207,7 +207,7 @@ test('confirms suggested domains and markets, shows the coverage gap and fills i
   await expect(boards).toContainText('Catalogue Example Analytics');
   await expect(catalogue).toContainText('Already added');
   await expect(targets.getByRole('table')).toBeVisible();
-  await expect(targets).not.toContainText('No boards for Data and analytics roles in Germany');
+  await expect(targets).not.toContainText('No employer boards for Data and analytics roles in Germany');
 
   // Put the boards back for the other specs.
   await page.getByRole('button', { name: 'Remove Catalogue Example Analytics' }).click();

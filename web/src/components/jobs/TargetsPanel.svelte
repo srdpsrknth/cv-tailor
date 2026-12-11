@@ -109,6 +109,9 @@
     <p class="muted" role="status">Loading the domains and markets</p>
   {:else if editing}
     <form class="jobs-targets-form" onsubmit={save} novalidate>
+      {#if targets.notice}
+        <div class="banner warn" role="note"><span>{targets.notice}</span></div>
+      {/if}
       {#if !targets.confirmed}
         <p class="muted">Suggested from this profile's roles, skills and locations. Confirm or change them; they decide which boards the coverage report expects.</p>
       {/if}
@@ -167,6 +170,9 @@
                       <span title={[...c.boards, ...c.aggregators].map((b) => b.label).join(', ')}>{c.count}</span>
                     {:else}
                       <span class="chip warn">None</span>
+                    {/if}
+                    {#if c?.aggregator_note}
+                      <span class="muted small jobs-coverage-via" title={c.aggregator_note}>+ {c.aggregators.map((a) => a.label).join(', ')}</span>
                     {/if}
                   </td>
                 {/each}

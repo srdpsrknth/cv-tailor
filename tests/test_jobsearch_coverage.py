@@ -7,6 +7,7 @@ transport (R25); no key is real and no test reaches the network.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -227,14 +228,23 @@ def test_r31_coverage_names_gaps_and_counts_only_usable_boards():
     from jobsearch import present
 
     view = present.present_coverage(report, {entry.source_id: entry for entry in sources})
-    assert "No boards for CRO, pharma and life sciences in Ireland" in " ".join(view["gaps"])
+    assert "No employer boards for CRO, pharma and life sciences in Ireland" in " ".join(view["gaps"])
 
 
-def test_r31_a_keyed_aggregator_covers_its_market_for_every_domain():
+def test_r31_a_keyed_aggregator_is_named_beside_a_gap_and_never_closes_it():
+    from jobsearch import present
+
     chosen = targets.JobTargets(domains=("medtech",), markets=("ie",))
     jooble = parse_source_spec("jooble", "ie")
     report = targets.coverage_report(chosen, (jooble,), catalogue=_catalogue(), usable=lambda entry: True)
-    assert report.cells[0].aggregators == ("jooble:ie",) and report.cells[0].covered
+    cell = report.cells[0]
+    assert cell.aggregators == ("jooble:ie",) and not cell.covered and report.gaps == (cell,)
+    view = present.present_coverage(report, {jooble.source_id: jooble})
+    shown = view["cells"][0]
+    assert shown["count"] == 0 and not shown["covered"]
+    assert "Searchable via Jooble IE" in shown["aggregator_note"]
+    assert shown["gap_message"].startswith("No employer boards for Medtech in Ireland")
+    assert "Searchable via Jooble IE" in shown["gap_message"]
 
 
 # --- R32: source health ---------------------------------------------------------------------------
@@ -307,6 +317,8 @@ class PostTransport(RecordingTransport):
         if url not in self.posts:
             raise AssertionError("no recorded POST for this URL")
         entry = self.posts[url]
+        if isinstance(entry, list):
+            entry = entry.pop(0)
         return entry if isinstance(entry, HttpResponse) else HttpResponse(200, json.dumps(entry).encode())
 
 
@@ -339,7 +351,6 @@ def test_q2_jooble_results_are_snippets_with_attribution_and_never_complete(monk
     assert board.state is BoardState.PARTIAL and board.complete is False  # never drives expiry (R17)
     assert board.raw_records == 3 and board.jobs == 2                    # the record without an id is counted
     assert transport.bodies[0]["keywords"] == "clinical data" and transport.bodies[0]["location"] == "Ireland"
-    jobs = {item.job.title: item.job for item in result.items} if result.items else {}
     snapshot_jobs = {job.title: job for outcome in result.snapshot.boards for job in outcome.jobs}
     first = snapshot_jobs["Clinical Data Analyst"]
     assert first.description_kind == "snippet" and first.attribution == "Jooble"
@@ -347,7 +358,21 @@ def test_q2_jooble_results_are_snippets_with_attribution_and_never_complete(monk
     assert first.country.value == "IE" and first.url == "https://ie.jooble.org/desc/7012345678901"
     assert snapshot_jobs["Marketing Analytics Lead"].url == ""  # http links are dropped
     assert SOURCE_REGISTRY["jooble"].capabilities.cache == "memory"
-    del jobs
+
+
+def test_q2_jooble_reads_at_most_two_pages_and_says_so(monkeypatch):
+    def page(start):
+        return {"totalCount": 500, "jobs": [
+            {"id": start + n, "title": f"Data Analyst {start + n}", "location": "Dublin", "snippet": "SQL reports.",
+             "link": f"https://ie.jooble.org/desc/{start + n}", "company": "Example", "updated": "2026-12-10T08:00:00"}
+            for n in range(50)]}
+    entry, transport, result = _jooble_run(monkeypatch, [page(1), page(51), page(101)])
+    board = result.boards[0]
+    assert len(transport.bodies) == 2 and [b["page"] for b in transport.bodies] == [1, 2]
+    assert board.requests == 3  # two search requests plus robots.txt
+    assert board.raw_records == 100 and board.jobs == 100
+    assert board.state is BoardState.PARTIAL and not board.complete
+    assert any("page cap of 2" in note for note in board.notes)
 
 
 @pytest.mark.parametrize("answer,state", [
@@ -372,3 +397,124 @@ def test_q2_jooble_route_is_allowed_only_with_a_key_and_refuses_odd_keys(monkeyp
     assert allows(entry.source_id, f"https://jooble.org/api/{KEY}")
     assert not allows(entry.source_id, "https://jooble.org/api/other")
     assert JoobleAdapter().unavailable_reason(entry) is None
+
+
+# --- R32 review fixes: outcomes that say nothing about the board ----------------------------------
+
+class OfflineTransport:
+    """Every request fails as if this computer had no network."""
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, headers=None):
+        from jobsearch.contract import TransportFailure
+
+        self.calls.append(url)
+        raise TransportFailure("could not reach the host")
+
+    def post(self, url, body, headers=None):
+        return self.get(url, headers)
+
+
+def _offline_search(monkeypatch, policy):
+    from jobsearch.service import SearchRequest, search
+
+    monkeypatch.setenv("JOOBLE_API_KEY_IE", KEY)
+    boards = (parse_source_spec("jooble", "ie"), parse_source_spec("greenhouse", "contoso-test"),
+              parse_source_spec("personio", "fabrikam-test"))
+    transport = OfflineTransport()
+    result = search(SearchRequest(query="analyst"), profile=load_profile(), sources=boards,
+                    transport=transport, clock=FakeClock(), policy=policy)
+    return boards, transport, result
+
+
+@pytest.mark.parametrize("policy", [FetchPolicy(request_budget=10), FetchPolicy(request_budget=10, run_deadline=0.0)],
+                         ids=["network-down", "run-deadline"])
+def test_r32_offline_or_out_of_time_searches_never_mark_boards_failing(monkeypatch, profile_store, policy):
+    boards, transport, result = _offline_search(monkeypatch, policy)
+    assert all(b.state is not BoardState.OK for b in result.boards)
+    for _ in range(4):
+        health.record_run("analyst", result.boards, store=profile_store)
+    assert health.load_health("analyst", store=profile_store) == {}
+
+
+def test_r32_run_deadline_and_unreachable_robots_are_neutral_but_a_missing_robots_file_counts():
+    assert health.neutral_outcome("policy_blocked", "robots.txt could not be checked")
+    assert health.neutral_outcome("timeout", "the search's overall time limit was reached")
+    assert not health.neutral_outcome("timeout", "the request timed out")
+    assert not health.neutral_outcome("policy_blocked", "robots.txt is unavailable")
+    assert health.failure_kind("policy_blocked", "robots.txt is unavailable") == "robots_unavailable"
+    assert health.neutral_outcome("rate_limited", "quota", keyed=True)
+    assert not health.neutral_outcome("rate_limited", "wait", keyed=False)
+
+
+def test_r32_a_run_where_nothing_could_be_reached_records_nothing(profile_store):
+    statuses = [_status("greenhouse:contoso-test", "failed", "could not reach the provider"),
+                _status("lever:northwind-test", "timeout", "the request timed out")]
+    health.record_run("analyst", statuses, store=profile_store)
+    assert health.load_health("analyst", store=profile_store) == {}
+    # With one board answering, the unreachable one does count.
+    statuses.append(_status("personio:fabrikam-test", "ok"))
+    state = health.record_run("analyst", statuses, store=profile_store)
+    assert state["greenhouse:contoso-test"].consecutive_failures == 1
+
+
+def test_r32_jooble_quota_is_not_a_failure_and_a_refused_key_names_the_variable(profile_store):
+    from jobsearch import present
+
+    quota = BoardStatus(source_id="jooble:ie", family="jooble", label="Jooble IE", state=BoardState.RATE_LIMITED,
+                        message="the provider's request quota is used up for now", requests=2)
+    health.record_run("analyst", [quota], store=profile_store)
+    assert health.load_health("analyst", store=profile_store) == {}
+    refused = BoardStatus(source_id="jooble:ie", family="jooble", label="Jooble IE", state=BoardState.FAILED,
+                          message="the provider refused the key (HTTP 403)", requests=2)
+    when = datetime(2026, 12, 11, 9, tzinfo=timezone.utc)
+    for run in range(3):
+        state = health.record_run("analyst", [refused], store=profile_store, now=when + timedelta(hours=run))
+    shown = present.present_board(refused, state["jooble:ie"])["health"]
+    assert shown["failing"] and "JOOBLE_API_KEY_IE" in shown["fix_hint"] and "private" not in shown["fix_hint"]
+    entry = parse_source_spec("jooble", "ie")
+    assert "JOOBLE_API_KEY_IE" in present.present_source(entry, state["jooble:ie"])["health"]["fix_hint"]
+
+
+def test_r32_health_file_is_rewritten_only_on_a_change_or_hourly_and_prunes_removed_boards(profile_store):
+    board, gone = "greenhouse:contoso-test", "lever:removed-test"
+    when = datetime(2026, 12, 11, 9, tzinfo=timezone.utc)
+    health.record_run("analyst", [_status(board, "ok"), _status(gone, "ok")], store=profile_store, now=when)
+    path = profile_store.root / "profiles" / "analyst" / health.HEALTH_FILENAME
+    first = path.read_bytes()
+    os.utime(path, (when.timestamp(), when.timestamp()))
+    # Same outcome ten minutes later: only a timestamp would change, so nothing is written.
+    health.record_run("analyst", [_status(board, "ok"), _status(gone, "ok")], store=profile_store,
+                      now=when + timedelta(minutes=10))
+    assert path.read_bytes() == first
+    # A change of state is written at once, and removed boards are pruned.
+    health.record_run("analyst", [_status(board, "failed", "the provider returned HTTP 404")], store=profile_store,
+                      now=when + timedelta(minutes=20), configured=[board])
+    saved = json.loads(path.read_text(encoding="utf-8"))["boards"]
+    assert set(saved) == {board} and saved[board]["consecutive_failures"] == 1
+
+
+def test_r3_sources_view_warns_when_more_boards_are_on_than_one_search_reads():
+    from jobsearch import present
+
+    many = SourceConfig(sources=tuple(parse_source_spec("greenhouse", f"board{n}-test") for n in range(40)))
+    capacity = present.present_sources(many, None)["capacity"]
+    assert capacity["searchable"] == 40 and capacity["per_search"] == 29  # one robots.txt, then one each
+    assert "about 29 of these 40 boards" in capacity["warning"]
+    few = SourceConfig(sources=many.sources[:5])
+    assert present.present_sources(few, None)["capacity"]["warning"] is None
+
+
+def test_r31_an_unreadable_targets_file_offers_suggestions_and_the_next_save_replaces_it(profile_store):
+    path = profile_store.root / "profiles" / "analyst" / targets.TARGETS_FILENAME
+    path.write_text("version: 1\ndomains: [not-a-domain]\nmarkets: [ie]\n", encoding="utf-8")
+    snapshot = targets.load_targets("analyst", store=profile_store)
+    assert snapshot.invalid and snapshot.targets is None and snapshot.revision
+    saved = targets.save_targets("analyst", ["medtech"], ["ie"], expected_revision=snapshot.revision,
+                                 store=profile_store)
+    assert targets.load_targets("analyst", store=profile_store).targets == saved.targets
+    path.write_text("{{ not yaml", encoding="utf-8")
+    broken = targets.load_targets("analyst", store=profile_store)
+    assert broken.invalid and broken.revision

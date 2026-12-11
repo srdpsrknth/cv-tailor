@@ -24,6 +24,7 @@
   let chosen = $state<Set<string>>(new Set());
   let adding = $state(false);
   let addError = $state<string | null>(null);
+  let capacityWarning = $state<string | null>(null);
   let loading = $state(false);
   let heading: HTMLElement | undefined = $state();
   let request = 0;
@@ -82,6 +83,7 @@
       const result = await api.addCatalogueBoards(profileId, [...chosen], revision);
       const n = result.added.length;
       chosen = new Set();
+      capacityWarning = result.sources.capacity?.warning ?? null;
       // The editor's update refreshes this list's "Already added" marks.
       onadded(result.sources, `Added ${n} ${n === 1 ? 'board' : 'boards'} from the catalogue.`);
     } catch (e) {
@@ -127,6 +129,7 @@
       {loading ? 'Updating' : `${catalogue.matching} of ${catalogue.total} boards match${addable.length !== catalogue.matching ? `; ${catalogue.matching - addable.length} already in the list` : ''}.`}
     </p>
     {#if addError}<p class="err" role="alert">{addError}</p>{/if}
+    {#if capacityWarning}<div class="banner warn" role="note"><span>{capacityWarning}</span></div>{/if}
     {#if catalogue.entries.length}
       <div class="jobs-inline-actions">
         <button type="button" class="btn primary" disabled={!count || adding} onclick={add}>
