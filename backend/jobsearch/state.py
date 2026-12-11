@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -54,6 +55,8 @@ STATUSES = ("saved", "applied", "dismissed")
 ADHOC_RUN = ""
 
 _KEY_MAX = 512
+#: The application id rule of ``api_v2.routes.JOB_ID`` (the saved application's folder name).
+_APPLICATION_ID = re.compile(r"^[A-Za-z0-9_][\w.-]*$")
 _TEXT_MAX = 300
 _URL_MAX = 2048
 
@@ -466,9 +469,7 @@ def set_status(profile_id: str, key: str, status: Optional[str], *, store=None, 
     if status is not None and status not in STATUSES:
         raise ShortlistError(f"Unknown shortlist status {status!r}. Use saved, applied or dismissed.")
     if application_id is not None:
-        from api_v2.routes import JOB_ID  # one rule for application ids
-
-        if not JOB_ID.match(application_id) or ".." in application_id or len(application_id) > 200:
+        if not _APPLICATION_ID.match(application_id) or ".." in application_id or len(application_id) > 200:
             raise ShortlistError("Not a valid application id.")
         if status not in (None, "applied"):
             raise ShortlistError("Only an applied posting links to an application.")

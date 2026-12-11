@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Callable, Mapping, Optional, Sequence
 
-from jobsearch.contract import BoardAdapter, BoardStatus, ProviderQuery
+from jobsearch.contract import BoardAdapter, BoardState, BoardStatus, ProviderQuery
 from jobsearch.fetch import FeedCache, FetchPolicy, RunFetcher, SystemClock
 from jobsearch.match import Assessment, Candidate, Eligibility, assess, detect_seniority
 from jobsearch.normalize import Annotations, annotate
@@ -67,6 +67,8 @@ class SearchRequest:
     include_uncertain_locations: bool = True
     include_uncertain_eligibility: bool = True
     show_ineligible: bool = False
+    #: Show postings the candidate dismissed (R18); they are hidden by default.
+    show_dismissed: bool = False
     seniority: tuple = ()
     limit: int = DEFAULT_PAGE_SIZE
     cursor: Optional[str] = None
@@ -91,7 +93,7 @@ class SearchRequest:
         material = {name: getattr(self, name) for name in (
             "query", "title_only", "country", "city", "remote_only", "english_only",
             "include_uncertain_locations", "include_uncertain_eligibility",
-            "show_ineligible", "seniority", "source_ids")}
+            "show_ineligible", "show_dismissed", "seniority", "source_ids")}
         return request_fingerprint(material)
 
     def as_dict(self) -> dict:
@@ -163,9 +165,19 @@ class ResultItem:
     location_confidence: str
     variants: tuple = ()
     assessed_locations: tuple = ()
+    #: Shortlist status, "new" and freshness from the profile's state (R17, R18, R30).
+    mark: object = None
+
+    @property
+    def aliases(self) -> tuple:
+        """The other keys the search merged into this posting."""
+        return tuple(variant.key for variant in self.variants)
 
     def as_dict(self) -> dict:
         return {
+            "key": self.job.key,
+            "aliases": list(self.aliases),
+            "mark": self.mark.as_dict() if self.mark is not None else None,
             "rank": self.rank,
             "score": self.score,
             "signals": [signal.as_dict() for signal in self.signals],
@@ -358,7 +370,7 @@ def _uncertain_location_pair(job, request: SearchRequest) -> bool:
 
 
 def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: Candidate,
-                  *, now: Optional[datetime] = None) -> SearchResult:
+                  *, now: Optional[datetime] = None, state=None) -> SearchResult:
     """Run the local pipeline over fetched boards. Makes no request."""
     now = now or utcnow()
     query = parse_query(request.query, title_only=request.title_only)
@@ -409,6 +421,10 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
             funnel.exclude("query_mismatch")
             continue
         funnel.matched += 1
+        group_keys = tuple(variant.key for variant in variants)
+        if state is not None and not request.show_dismissed and state.is_dismissed(group_keys):
+            funnel.exclude("dismissed")
+            continue
         if not candidates:
             funnel.exclude(visible_reason)
             continue
@@ -437,6 +453,8 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
 
     ranked.sort(key=lambda row: row[0])
     funnel.ranked = len(ranked)
+    if state is not None:
+        funnel.new = sum(1 for row in ranked if state.is_new((row[1].key, *(v.key for v in row[6]))))
     request_id = request.fingerprint()
     offset = decode_cursor(request.cursor, snapshot.id, request_id)
     page = ranked[offset:offset + request.limit]
@@ -444,7 +462,8 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
         ResultItem(job=job, rank=offset + position + 1, score=len(signals), signals=signals,
                    assessment=assessment, annotations=annotations, seniority=seniority,
                    location_confidence=confidence, variants=variants,
-                   assessed_locations=locations)
+                   assessed_locations=locations,
+                   mark=state.mark(job.key, tuple(v.key for v in variants)) if state is not None else None)
         for position, (_key, job, signals, assessment, annotations, seniority, variants, locations, confidence)
         in enumerate(page)
     )
@@ -452,6 +471,9 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
     end = offset + len(items)
     next_cursor = encode_cursor(end, snapshot.id, request_id) if end < len(ranked) else None
     notes = []
+    if state is not None and state.shortlist.problem:
+        notes.append(f"The shortlist could not be read ({state.shortlist.problem}), "
+                     "so no dismissed posting was hidden.")
     if candidate.authorization_configured is False:
         notes.append("The profile declares no work-authorisation rules, so eligibility "
                      "by country was not checked.")
@@ -484,11 +506,18 @@ def search(
     progress: Optional[Callable[[BoardStatus], None]] = None,
     snapshot: Optional[SearchSnapshot] = None,
     now: Optional[datetime] = None,
+    state_scope: Optional["StateScope"] = None,
 ) -> SearchResult:
-    """Search ``sources`` for ``profile``. The single entry point (R6)."""
+    """Search ``sources`` for ``profile``. The single entry point (R6).
+
+    With ``state_scope`` (a profile), a freshly fetched snapshot is recorded in the
+    profile's sweep before any filter (R17), dismissed postings are hidden (R18) and
+    each result is marked with its shortlist status, "new" and freshness (R30).
+    """
     query = parse_query(request.query, title_only=request.title_only)  # fail before fetching
     candidate = Candidate.from_profile(profile)
-    if snapshot is None or request.refresh:
+    fetched = snapshot is None or request.refresh
+    if fetched:
         from jobsearch.registry import default_adapters, request_policy
 
         selected = select_sources(sources, request.source_ids)
@@ -508,7 +537,50 @@ def search(
                               progress=progress)
         snapshot = SearchSnapshot.of(boards, clock.wall())
         request = replace(request, refresh=False)
-    return rank_snapshot(snapshot, request, candidate, now=now)
+    if state_scope is None:
+        return rank_snapshot(snapshot, request, candidate, now=now)
+    cancelled = bool(cancel is not None and cancel.is_set()) or any(
+        outcome.status.state is BoardState.CANCELLED for outcome in snapshot.boards)
+    return _rank_with_state(snapshot, request, candidate, state_scope, now=now,
+                            record=fetched, cancelled=cancelled)
+
+
+@dataclass(frozen=True)
+class StateScope:
+    """Whose sweep and shortlist a search reads and records (R17, R18, R30)."""
+
+    profile_id: str
+    store: object = None
+
+
+def _rank_with_state(snapshot, request, candidate, scope: StateScope, *, now, record: bool,
+                     cancelled: bool) -> SearchResult:
+    from jobsearch import state as job_state
+
+    run_key = request.saved_search_id or job_state.ADHOC_RUN
+    shortlist = job_state.load_shortlist(scope.profile_id, store=scope.store)
+    if not record:
+        sweep = job_state.load_sweep(scope.profile_id, store=scope.store)
+        view = job_state.StateView(sweep, shortlist, sweep.baseline(run_key))
+        return rank_snapshot(snapshot, request, candidate, now=now, state=view)
+    try:
+        with job_state.update_sweep(scope.profile_id, store=scope.store, now=now) as sweep:
+            fresh = sweep.record_snapshot(snapshot, cancelled=cancelled)
+            advance = fresh and not cancelled
+            if advance:
+                sweep.record_run(run_key, snapshot, new=0, ranked=0)
+            view = job_state.StateView(sweep, shortlist, sweep.baseline(run_key))
+            result = rank_snapshot(snapshot, request, candidate, now=now, state=view)
+            if not cancelled:
+                sweep.update_run_counts(run_key, snapshot, new=result.funnel.new, ranked=result.funnel.ranked)
+    except OSError:
+        # The search still answers; only its memory of what it saw is lost this time.
+        sweep = job_state.load_sweep(scope.profile_id, store=scope.store)
+        view = job_state.StateView(sweep, shortlist, sweep.baseline(run_key))
+        result = rank_snapshot(snapshot, request, candidate, now=now, state=view)
+        return replace(result, notes=result.notes + (
+            "This search could not be recorded, so expiry and \"new\" marks were not updated.",))
+    return result
 
 
 @dataclass(frozen=True)
@@ -576,6 +648,7 @@ def run_prepared(prepared: PreparedSearch, **kwargs) -> SearchResult:
     if kwargs.get("cache") is None and kwargs.get("snapshot") is None:
         kwargs["cache"] = profile_feed_cache(prepared.profile_id, prepared.store,
                                              kwargs.get("policy"), kwargs.get("clock"))
+    kwargs.setdefault("state_scope", StateScope(prepared.profile_id, prepared.store))
     return search(prepared.request, profile=prepared.profile, sources=prepared.sources, **kwargs)
 
 

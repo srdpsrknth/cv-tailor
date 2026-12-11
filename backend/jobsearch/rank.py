@@ -29,6 +29,7 @@ SIGNALS = (
 #: Exclusion reasons, in pipeline order. Every hidden posting has exactly one.
 EXCLUSION_REASONS = (
     "query_mismatch",
+    "dismissed",
     "country_mismatch",
     "location_unknown",
     "city_mismatch",
@@ -112,6 +113,8 @@ class Funnel:
     ineligible: int = 0
     ranked: int = 0
     displayed: int = 0
+    #: Ranked postings first seen since the search's previous run (R30).
+    new: int = 0
     exclusions: dict = field(default_factory=lambda: {reason: 0 for reason in EXCLUSION_REASONS})
 
     @property
@@ -135,6 +138,7 @@ class Funnel:
             "hidden": self.hidden,
             "ranked": self.ranked,
             "displayed": self.displayed,
+            "new": self.new,
             "exclusions": dict(self.exclusions),
         }
 
