@@ -433,3 +433,65 @@ def test_validation_errors_never_echo_their_input():
     except Exception as error:  # noqa: BLE001
         http = to_http(error)
     assert http.status_code == 400 and "secret-looking-value" not in str(http.detail)
+
+
+# --- WP10: catalogue, targets, coverage and health (R3, R31, R32) ------------------------------
+
+def _tiny_catalogue(monkeypatch):
+    from datetime import date
+
+    from jobsearch import catalogue as cat
+
+    entries = (
+        cat.CatalogueEntry("greenhouse:contoso-test", "greenhouse", "contoso-test", "Contoso Test",
+                           ("medtech", "data-analytics"), ("ie", "de"), date(2026, 12, 11), 4),
+        cat.CatalogueEntry("personio:fabrikam-test", "personio", "fabrikam-test", "Fabrikam Test",
+                           ("life-sciences",), ("de",), date(2026, 12, 11), 2),
+    )
+    monkeypatch.setattr(cat, "default_catalogue", lambda: cat.Catalogue(entries, "tools/verify_catalogue.py"))
+
+
+def test_r3_catalogue_browses_and_adds_in_bulk(client, boards, monkeypatch):
+    _tiny_catalogue(monkeypatch)
+    data = client.get(f"{P}/jobs/catalogue", params={"domain": "medtech", "market": "ie"}).json()
+    assert data["total"] == 2 and data["matching"] == 1
+    assert data["entries"][0]["in_list"] is True  # contoso-test is already one of the analyst's boards
+    revision = client.get(f"{P}/jobs/sources").json()["revision"]
+    added = client.post(f"{P}/jobs/catalogue/add", headers=WRITE, json={
+        "ids": ["greenhouse:contoso-test", "personio:fabrikam-test"], "expected_revision": revision})
+    assert added.status_code == 200, added.text
+    body = added.json()
+    assert body["added"] == ["personio:fabrikam-test"] and body["skipped"] == ["greenhouse:contoso-test"]
+    assert body["sources"]["sources"][-1]["label"] == "Fabrikam Test"
+    stale = client.post(f"{P}/jobs/catalogue/add", headers=WRITE, json={
+        "ids": ["personio:fabrikam-test"], "expected_revision": revision})
+    assert stale.status_code in (409, 422)
+
+
+def test_r31_targets_offer_suggestions_until_confirmed_then_coverage_names_gaps(client, boards, monkeypatch):
+    _tiny_catalogue(monkeypatch)
+    first = client.get(f"{P}/jobs/targets").json()
+    assert first["confirmed"] is False and first["suggestions"]["domains"]
+    assert client.get(f"{P}/jobs/coverage").status_code == 409
+    bad = client.put(f"{P}/jobs/targets", headers=WRITE, json={"domains": [], "markets": ["ie"],
+                                                                 "expected_revision": None})
+    assert bad.status_code == 422
+    saved = client.put(f"{P}/jobs/targets", headers=WRITE, json={
+        "domains": ["medtech", "life-sciences"], "markets": ["ie"], "expected_revision": None})
+    assert saved.status_code == 200 and saved.json()["confirmed"] and saved.json()["suggestions"] is None
+    coverage = client.get(f"{P}/jobs/coverage").json()
+    cells = {(c["domain"], c["market"]): c for c in coverage["cells"]}
+    assert cells[("medtech", "ie")]["covered"] and cells[("medtech", "ie")]["boards"][0]["label"]
+    assert "No boards for CRO, pharma and life sciences in Ireland" in coverage["gaps"][0]
+
+
+def test_r32_sources_and_board_status_carry_health(client, boards):
+    data, _ = _search(client)
+    page = client.get(data["results_url"]).json()
+    lever = next(b for b in page["boards"] if b["family"] == "lever")
+    assert lever["health"]["label"] == "Working" and lever["health"]["last_success"]
+    sources = client.get(f"{P}/jobs/sources").json()["sources"]
+    listed = next(s for s in sources if s["family"] == "lever")
+    assert listed["health"]["last_success"] and listed["health"]["failing"] is False
+    held = next(s for s in sources if s["family"] == "ashby")
+    assert held["health"]["label"] == "Not searched yet"

@@ -447,6 +447,8 @@ class JobTargetsView(BaseModel):
     confirmed: bool
     domains: List[str]
     markets: List[str]
+    domain_options: List[DomainOption]
+    market_options: List[Labelled]
     suggestions: Optional[TargetSuggestions] = None
 
 

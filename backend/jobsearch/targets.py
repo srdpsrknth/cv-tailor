@@ -17,7 +17,8 @@ from typing import Iterable, Optional
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from jobsearch.catalogue import DOMAINS, MARKETS, Catalogue, default_catalogue, market_of, countries_in_text
+from jobsearch import catalogue as catalogue_module
+from jobsearch.catalogue import DOMAINS, MARKETS, Catalogue, market_of, countries_in_text
 from jobsearch.storage import profile_document_path, read_yaml, save_yaml
 
 TARGETS_FILENAME = "job_targets.yaml"
@@ -264,7 +265,7 @@ def coverage_report(targets: JobTargets, sources: Iterable, *, catalogue: Option
     active, key present). Boards the catalogue does not describe count only through
     their country hint, and are listed so the candidate can see them.
     """
-    catalogue = catalogue or default_catalogue()
+    catalogue = catalogue or catalogue_module.default_catalogue()
     known = catalogue.by_id()
     usable = usable or (lambda entry: entry.enabled)
     active = [entry for entry in sources if usable(entry)]

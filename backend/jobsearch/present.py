@@ -420,7 +420,8 @@ def present_targets(snapshot, suggestions=None) -> dict:
         "confirmed": snapshot.targets is not None,
         "domains": list(snapshot.targets.domains) if snapshot.targets else [],
         "markets": list(snapshot.targets.markets) if snapshot.targets else [],
-        **catalogue_vocabulary(),
+        "domain_options": catalogue_vocabulary()["domains"],
+        "market_options": catalogue_vocabulary()["markets"],
         "suggestions": None,
     }
     if suggestions is not None:

@@ -6,7 +6,7 @@ profile's private ``job_source_health.json``: the last success, the last failure
 :data:`FAILING_AFTER` failed runs in a row the board is *failing*: it stays in the
 list and is still read, and the screen shows a fix hint. A run in which a board
 was not attempted (cancelled, budget used up, served from cache, a link card or
-a held family) changes nothing. Cache age comes from the feed cache's own
+a held family or a missing key, refused before any request) changes nothing. Cache age comes from the feed cache's own
 metadata, so no URL or posting is stored here.
 """
 from __future__ import annotations
@@ -121,6 +121,8 @@ def record_run(profile_id: str, statuses: Iterable, *, store=None, now: Optional
             state = status.state.value if hasattr(status.state, "value") else str(status.state)
             if state not in SUCCESS_STATES and state not in FAILURE_STATES:
                 continue
+            if state == "policy_blocked" and not getattr(status, "requests", 0):
+                continue  # held before any request (a held family, a missing key): nothing failed
             raw = dict(boards.get(status.source_id) or {})
             if state in SUCCESS_STATES:
                 raw["last_success"] = stamp
