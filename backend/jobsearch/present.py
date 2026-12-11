@@ -87,6 +87,7 @@ _IDENTIFIER_HINTS = {
     "teamtailor": ("Tenant", "The name before .teamtailor.com"),
     "workable": ("Account", "The name after apply.workable.com/"),
     "dvinci": ("Tenant", "The name before .dvinci-hr.com"),
+    "jooble": ("Country", "The two-letter country of your Jooble key, such as ie"),
     "workday_link": ("Short name", "Your own short name for this employer, such as acme"),
     "workday_cxs": ("Tenant", "The name before .wd3.myworkdayjobs.com"),
 }
@@ -128,6 +129,8 @@ def families() -> list:
         reason = _reason(registration) if registration else "No connector exists for this source."
         if not configurable and status == "active":
             reason = "This source cannot be added to a board list yet."
+        if registration and registration.capabilities.requires_key and status == "active":
+            reason = registration.note
         rows.append({
             "family": family,
             "name": FAMILY_NAMES.get(family, family),
@@ -157,10 +160,20 @@ def vocabulary() -> dict:
     }
 
 
-def present_source(entry) -> dict:
+def _key_reason(entry) -> Optional[str]:
+    """Why a keyed board can't be read yet (its key is missing), or ``None``. Never shows the key."""
+    adapter = getattr(SOURCE_REGISTRY.get(entry.family), "adapter", None)
+    if adapter is None or not adapter.capabilities.requires_key:
+        return None
+    return adapter.unavailable_reason(entry)
+
+
+def present_source(entry, health=None, cache_age: Optional[int] = None) -> dict:
     registration = SOURCE_REGISTRY.get(entry.family)
     status = registration.status if registration else "unsupported"
     field = _IDENTIFIER_FIELDS.get(entry.family)
+    key_reason = _key_reason(entry)
+    reason = _reason(registration) if registration else "No connector exists for this source."
     return {
         "source_id": entry.source_id,
         "family": entry.family,
@@ -172,13 +185,18 @@ def present_source(entry) -> dict:
         "enabled": entry.enabled,
         "status": status,
         "status_label": _STATUS_LABELS.get(status, "Unavailable"),
-        "available": status in ("active", "link_only"),
-        "reason": _reason(registration) if registration else "No connector exists for this source.",
+        "available": status in ("active", "link_only") and key_reason is None,
+        "reason": key_reason or reason,
+        "aggregator": bool(registration and registration.capabilities.requires_key),
+        "health": present_health(health, cache_age),
     }
 
 
-def present_sources(config: SourceConfig, revision: Optional[str]) -> dict:
-    entries = [present_source(entry) for entry in config.sources]
+def present_sources(config: SourceConfig, revision: Optional[str], *, health: Optional[dict] = None,
+                    cache_ages: Optional[dict] = None) -> dict:
+    health, cache_ages = health or {}, cache_ages or {}
+    entries = [present_source(entry, health.get(entry.source_id), cache_ages.get(entry.source_id))
+               for entry in config.sources]
     return {
         "revision": revision,
         "sources": entries,
@@ -207,10 +225,67 @@ def present_saved(saved) -> dict:
     }
 
 
-def present_board(status) -> dict:
+#: What to do about a board that keeps failing, by failure kind (R32).
+FIX_HINTS = {
+    "not_found": "The board was not found. The employer may have moved to another careers platform or "
+                 "renamed the board: check their careers page, then remove this board and add the new one.",
+    "refused": "The board refused access. It may have been made private; check the employer's careers page.",
+    "robots": "The site's robots.txt now blocks this feed, so it is not read. Keep the board in case the "
+              "rule changes, or remove it.",
+    "policy": "The source policy holds this request. Nothing to fix on your side.",
+    "too_large": "The board's feed is larger than one search may read. Search a smaller board from the "
+                 "same employer if there is one.",
+    "rate_limited": "The site asked for fewer requests. Search less often; the board is tried again next time.",
+    "timeout": "The site did not answer in time. If this keeps happening, check that the employer still "
+               "uses this careers platform.",
+    "unreachable": "The site could not be reached. Check the board name for a typo.",
+    "malformed": "The feed came back in an unexpected format. The employer may have changed platforms.",
+    "failed": "The board failed in several searches in a row. Check the employer's careers page.",
+}
+
+
+def _age_label(seconds: Optional[int]) -> Optional[str]:
+    if seconds is None:
+        return None
+    if seconds < 60:
+        return "Cached less than a minute ago"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"Cached {minutes} min ago"
+    hours = minutes // 60
+    return f"Cached {hours} h ago" if hours < 48 else f"Cached {hours // 24} days ago"
+
+
+def present_health(health, cache_age: Optional[int] = None) -> dict:
+    """A board's health for the sources editor and the board-status list (R32)."""
+    data = health.as_dict() if health is not None else {
+        "last_success": None, "last_failure": None, "failure_kind": None,
+        "consecutive_failures": 0, "failing": False}
+    data.pop("source_id", None)
+    data["cache_age_seconds"] = cache_age
+    data["cache_age_label"] = _age_label(cache_age)
+    data["fix_hint"] = FIX_HINTS.get(data["failure_kind"] or "failed") if data["failing"] else None
+    if data["failing"]:
+        data["label"] = f"Failing: {data['consecutive_failures']} searches in a row"
+        data["tone"] = "bad"
+    elif data["consecutive_failures"]:
+        data["label"] = "Failed in the last search"
+        data["tone"] = "warn"
+    elif data["last_success"]:
+        data["label"] = "Working"
+        data["tone"] = "ok"
+    else:
+        data["label"] = "Not searched yet"
+        data["tone"] = "neutral"
+    return data
+
+
+def present_board(status, health=None) -> dict:
     label, group, tone = BOARD_STATES.get(status.state.value, (status.state.value, "failed", "bad"))
     data = {**status.as_dict(), "family_name": FAMILY_NAMES.get(status.family, status.family),
             "state_label": label, "group": group, "tone": tone}
+    if health is not None:
+        data["health"] = present_health(health)
     message = data.get("message")
     if message:
         # The engine's messages start in lower case ("the provider is unavailable"); shown as a sentence.
@@ -274,7 +349,7 @@ def present_item(item, labels: dict, handoff: Callable) -> dict:
     }
 
 
-def present_result(result, *, handoff: Callable) -> dict:
+def present_result(result, *, handoff: Callable, health: Optional[dict] = None) -> dict:
     """A :class:`jobsearch.service.SearchResult` as the Jobs screen's page."""
     labels = {outcome.entry.source_id: (outcome.entry.label, FAMILY_NAMES.get(outcome.entry.family, outcome.entry.family))
               for outcome in result.snapshot.boards}
@@ -285,7 +360,8 @@ def present_result(result, *, handoff: Callable) -> dict:
         "query": result.query,
         "snapshot_id": result.snapshot.id,
         "fetched_at": result.snapshot.fetched_at.isoformat(),
-        "boards": [present_board(status) for status in result.boards],
+        "boards": [present_board(status, (health or {}).get(status.source_id) if health is not None else None)
+                   for status in result.boards],
         "link_cards": list(result.link_cards),
         "funnel": present_funnel(funnel),
         "results": [present_item(item, labels, handoff) for item in result.items],
@@ -293,4 +369,99 @@ def present_result(result, *, handoff: Callable) -> dict:
                  "total": funnel.ranked, "size": result.request.limit},
         "next_cursor": result.next_cursor,
         "notes": list(result.notes),
+    }
+
+
+# --- catalogue, targets and coverage (R3, R31) -----------------------------------------------
+
+def catalogue_vocabulary() -> dict:
+    from jobsearch.catalogue import DOMAINS, MARKETS
+
+    return {
+        "domains": [{"value": key, "label": label, "hint": hint} for key, (label, hint) in DOMAINS.items()],
+        "markets": [{"value": key, "label": label} for key, label in MARKETS.items()],
+    }
+
+
+def present_catalogue_entry(entry, in_list: bool) -> dict:
+    from jobsearch.catalogue import DOMAINS, MARKETS
+
+    return {
+        "id": entry.id, "family": entry.family, "family_name": FAMILY_NAMES.get(entry.family, entry.family),
+        "identifier": entry.identifier, "company": entry.company,
+        "domains": [{"value": d, "label": DOMAINS[d][0]} for d in entry.domains],
+        "markets": [{"value": m, "label": MARKETS[m]} for m in entry.markets],
+        "verified_on": entry.verified_on.isoformat(), "postings": entry.postings,
+        "in_list": in_list,
+    }
+
+
+def present_catalogue(catalogue, rows, config: SourceConfig, *, total: int) -> dict:
+    in_list = {entry.source_id for entry in config.sources}
+    return {
+        **catalogue_vocabulary(),
+        "entries": [present_catalogue_entry(entry, entry.id in in_list) for entry in rows],
+        "matching": len(rows),
+        "total": total,
+        "verified_with": catalogue.verified_with,
+    }
+
+
+def present_targets(snapshot, suggestions=None) -> dict:
+    from jobsearch.catalogue import DOMAINS, MARKETS
+
+    def rows(items, labels):
+        return [{"value": item.value, "label": labels[item.value][0] if isinstance(labels[item.value], tuple)
+                 else labels[item.value], "selected": item.selected, "evidence": list(item.evidence)}
+                for item in items]
+
+    data = {
+        "revision": snapshot.revision,
+        "confirmed": snapshot.targets is not None,
+        "domains": list(snapshot.targets.domains) if snapshot.targets else [],
+        "markets": list(snapshot.targets.markets) if snapshot.targets else [],
+        **catalogue_vocabulary(),
+        "suggestions": None,
+    }
+    if suggestions is not None:
+        data["suggestions"] = {"domains": rows(suggestions.domains, DOMAINS),
+                               "markets": rows(suggestions.markets, MARKETS),
+                               "titles": list(suggestions.titles)}
+    return data
+
+
+def present_coverage(report, sources_by_id: dict) -> dict:
+    from jobsearch.catalogue import DOMAINS, MARKETS
+
+    def label(source_id):
+        entry = sources_by_id.get(source_id)
+        return entry.label if entry else source_id
+
+    cells = []
+    for cell in report.cells:
+        domain, market = DOMAINS[cell.domain][0], MARKETS[cell.market]
+        if cell.covered:
+            message = None
+        elif cell.catalogue_available:
+            message = (f"No boards for {domain} in {market}. Add from the catalogue "
+                       f"({cell.catalogue_available} available).")
+        else:
+            message = (f"No boards for {domain} in {market}, and the catalogue has none yet. "
+                       f"Add an employer's board by name, or a keyed aggregator for this market.")
+        cells.append({
+            "domain": cell.domain, "domain_label": domain, "market": cell.market, "market_label": market,
+            "boards": [{"source_id": s, "label": label(s)} for s in cell.boards],
+            "aggregators": [{"source_id": s, "label": label(s)} for s in cell.aggregators],
+            "count": len(cell.boards) + len(cell.aggregators),
+            "covered": cell.covered, "catalogue_available": cell.catalogue_available,
+            "gap_message": message,
+        })
+    return {
+        "domains": [{"value": d, "label": DOMAINS[d][0]} for d in report.domains],
+        "markets": [{"value": m, "label": MARKETS[m]} for m in report.markets],
+        "cells": cells,
+        "gaps": [cell["gap_message"] for cell in cells if not cell["covered"]],
+        "unclassified": [{"source_id": s, "label": label(s)} for s in report.unclassified],
+        "note": ("Boards count when they are switched on and can be read now. The catalogue says which "
+                 "domains and markets each board serves; boards you added by name are listed separately."),
     }

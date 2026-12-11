@@ -176,6 +176,21 @@ class SearchCancelled(BaseModel):
     note: str
 
 
+class SourceHealthView(BaseModel):
+    """A board's health across searches (R32)."""
+
+    last_success: Optional[str] = None
+    last_failure: Optional[str] = None
+    failure_kind: Optional[str] = None
+    consecutive_failures: int = 0
+    failing: bool = False
+    cache_age_seconds: Optional[int] = None
+    cache_age_label: Optional[str] = None
+    fix_hint: Optional[str] = None
+    label: str
+    tone: str
+
+
 class BoardStatusView(BaseModel):
     source_id: str
     family: str
@@ -192,6 +207,7 @@ class BoardStatusView(BaseModel):
     retry_at: Optional[str] = None
     complete: bool
     notes: List[str]
+    health: Optional[SourceHealthView] = None
 
 
 class LinkCard(BaseModel):
@@ -357,6 +373,8 @@ class ConfiguredSource(BaseModel):
     status_label: str
     available: bool
     reason: Optional[str] = None
+    aggregator: bool = False
+    health: SourceHealthView
 
 
 class JobSourcesView(BaseModel):
@@ -364,6 +382,109 @@ class JobSourcesView(BaseModel):
     sources: List[ConfiguredSource]
     enabled_count: int
     families: List[SourceFamily]
+
+
+class DomainOption(BaseModel):
+    value: str
+    label: str
+    hint: str = ""
+
+
+class CatalogueEntryView(BaseModel):
+    id: str
+    family: str
+    family_name: str
+    identifier: str
+    company: str
+    domains: List[Labelled]
+    markets: List[Labelled]
+    verified_on: str
+    postings: int
+    in_list: bool
+
+
+class CatalogueView(BaseModel):
+    """Public starter boards by domain and market (R3). Never tied to a candidate."""
+
+    domains: List[DomainOption]
+    markets: List[Labelled]
+    entries: List[CatalogueEntryView]
+    matching: int
+    total: int
+    verified_with: str
+
+
+class CatalogueAddBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: List[str] = Field(min_length=1, max_length=500)
+    expected_revision: Optional[str] = Field(description="The list's revision as read; null when no list exists yet.")
+
+
+class CatalogueAdded(BaseModel):
+    sources: JobSourcesView
+    added: List[str]
+    skipped: List[str]
+
+
+class TargetSuggestion(BaseModel):
+    value: str
+    label: str
+    selected: bool
+    evidence: List[str]
+
+
+class TargetSuggestions(BaseModel):
+    domains: List[TargetSuggestion]
+    markets: List[TargetSuggestion]
+    titles: List[str]
+
+
+class JobTargetsView(BaseModel):
+    """The candidate's confirmed domains and markets, or suggestions to confirm (R31)."""
+
+    revision: Optional[str] = None
+    confirmed: bool
+    domains: List[str]
+    markets: List[str]
+    suggestions: Optional[TargetSuggestions] = None
+
+
+class JobTargetsSave(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    domains: List[str] = Field(max_length=20)
+    markets: List[str] = Field(max_length=20)
+    expected_revision: Optional[str] = None
+
+
+class CoverageBoard(BaseModel):
+    source_id: str
+    label: str
+
+
+class CoverageCellView(BaseModel):
+    domain: str
+    domain_label: str
+    market: str
+    market_label: str
+    boards: List[CoverageBoard]
+    aggregators: List[CoverageBoard]
+    count: int
+    covered: bool
+    catalogue_available: int
+    gap_message: Optional[str] = None
+
+
+class CoverageView(BaseModel):
+    """Usable boards per chosen domain and market, and the gaps (R31)."""
+
+    domains: List[Labelled]
+    markets: List[Labelled]
+    cells: List[CoverageCellView]
+    gaps: List[str]
+    unclassified: List[CoverageBoard]
+    note: str
 
 
 class SourceSpec(BaseModel):
@@ -643,7 +764,10 @@ def job_search_results(run_id: str, who: Candidate = Depends(candidate),
                                     profile=prepared.profile, sources=prepared.sources, snapshot=first.snapshot)
         else:
             result = first
-        page = present.present_result(result, handoff=bridge.posting_handoff)
+        from jobsearch import health as health_module
+
+        page = present.present_result(result, handoff=bridge.posting_handoff,
+                                      health=health_module.load_health(who.profile_id, store=_store(who)))
     page["cancelled"] = bool((run.outcome or {}).get("state") == "cancelled")
     return page
 
@@ -651,15 +775,21 @@ def job_search_results(run_id: str, who: Candidate = Depends(candidate),
 # --- sources (R1) ---------------------------------------------------------------------------
 
 
-def _sources_view(snapshot) -> dict:
-    return present.present_sources(snapshot.config, snapshot.revision)
+def _sources_view(snapshot, who: Optional[Candidate] = None) -> dict:
+    health = ages = None
+    if who is not None:
+        from jobsearch import health as health_module
+
+        health = health_module.load_health(who.profile_id, store=_store(who))
+        ages = health_module.cache_ages(who.profile_id, store=_store(who))
+    return present.present_sources(snapshot.config, snapshot.revision, health=health, cache_ages=ages)
 
 
 @router.get("/profiles/{profile_id}/jobs/sources", response_model=JobSourcesView, responses=_ERRORS)
 def list_job_sources(who: Candidate = Depends(candidate)):
     """The candidate's boards and every source family's policy status (held ones included)."""
     with translate():
-        return _sources_view(manage.sources(who.profile_id, store=_store(who)))
+        return _sources_view(manage.sources(who.profile_id, store=_store(who)), who)
 
 
 @router.post("/profiles/{profile_id}/jobs/sources/validate", response_model=SourceValidation, responses=_ERRORS)
@@ -678,14 +808,14 @@ def add_job_source(body: SourceAdd, who: Candidate = Depends(candidate)):
     """Add a board (422 with ``problems`` when invalid, 409 when the list changed since read)."""
     with translate():
         return _sources_view(manage.add_source(who.profile_id, body.source.model_dump(exclude_none=True),
-                                               expected_revision=body.expected_revision, store=_store(who)))
+                                               expected_revision=body.expected_revision, store=_store(who)), who)
 
 
 @router.patch("/profiles/{profile_id}/jobs/sources/{source_id}", response_model=JobSourcesView, responses=_ERRORS)
 def toggle_job_source(source_id: str, body: SourceToggle, who: Candidate = Depends(candidate)):
     with translate():
         return _sources_view(manage.set_source_enabled(who.profile_id, _source_id(source_id), body.enabled,
-                                                       expected_revision=body.expected_revision, store=_store(who)))
+                                                       expected_revision=body.expected_revision, store=_store(who)), who)
 
 
 @router.delete("/profiles/{profile_id}/jobs/sources/{source_id}", response_model=JobSourcesView, responses=_ERRORS)
@@ -694,7 +824,7 @@ def remove_job_source(source_id: str, who: Candidate = Depends(candidate),
     """Remove a board. The previous list is kept as a backup beside it."""
     with translate():
         return _sources_view(manage.remove_source(who.profile_id, _source_id(source_id),
-                                                  expected_revision=expected_revision, store=_store(who)))
+                                                  expected_revision=expected_revision, store=_store(who)), who)
 
 
 @router.post("/profiles/{profile_id}/jobs/sources/import/preview", response_model=SourceImportPreview,
@@ -710,7 +840,79 @@ def import_job_sources(body: SourceImport, who: Candidate = Depends(candidate)):
     """Import a pasted board list. Refused (422) unless every line is valid."""
     with translate():
         return _sources_view(manage.apply_import(who.profile_id, body.text,
-                                                 expected_revision=body.expected_revision, store=_store(who)))
+                                                 expected_revision=body.expected_revision, store=_store(who)), who)
+
+
+# --- starter catalogue, targets and coverage (R3, R31) ----------------------------------------
+
+
+@router.get("/profiles/{profile_id}/jobs/catalogue", response_model=CatalogueView, responses=_ERRORS)
+def job_catalogue(who: Candidate = Depends(candidate),
+                  domain: Optional[str] = Query(default=None, max_length=40),
+                  market: Optional[str] = Query(default=None, max_length=20),
+                  q: Optional[str] = Query(default=None, max_length=80)):
+    """Browse the public starter catalogue by domain and market; ``in_list`` marks boards already added."""
+    from jobsearch.catalogue import default_catalogue
+
+    catalogue = default_catalogue()
+    with translate():
+        config = manage.sources(who.profile_id, store=_store(who)).config
+        rows = catalogue.browse(domain=domain or None, market=market or None, text=q)
+        return present.present_catalogue(catalogue, rows, config, total=len(catalogue.entries))
+
+
+@router.post("/profiles/{profile_id}/jobs/catalogue/add", response_model=CatalogueAdded, responses=_ERRORS)
+def add_catalogue_boards(body: CatalogueAddBody, who: Candidate = Depends(candidate)):
+    """Copy chosen catalogue boards into the candidate's own list in one save (backup kept)."""
+    with translate():
+        result = manage.add_from_catalogue(who.profile_id, body.ids, expected_revision=body.expected_revision,
+                                           store=_store(who))
+        return {"sources": _sources_view(result.sources, who), "added": list(result.added),
+                "skipped": list(result.skipped)}
+
+
+@router.get("/profiles/{profile_id}/jobs/targets", response_model=JobTargetsView, responses=_ERRORS)
+def job_targets(who: Candidate = Depends(candidate)):
+    """The candidate's domains and markets; until confirmed, suggestions from their own profile."""
+    from jobsearch import targets as targets_module
+
+    with translate():
+        snapshot = targets_module.load_targets(who.profile_id, store=_store(who))
+        suggestions = None
+        if snapshot.targets is None:
+            profile = service._profile_store(_store(who)).load(who.profile_id)
+            suggestions = targets_module.suggest_targets(profile)
+        return present.present_targets(snapshot, suggestions)
+
+
+@router.put("/profiles/{profile_id}/jobs/targets", response_model=JobTargetsView, responses=_ERRORS)
+def save_job_targets(body: JobTargetsSave, who: Candidate = Depends(candidate)):
+    """Confirm the candidate's domains and markets (backup and atomic write)."""
+    from jobsearch import targets as targets_module
+
+    with translate():
+        try:
+            snapshot = targets_module.save_targets(who.profile_id, body.domains, body.markets,
+                                                   expected_revision=body.expected_revision, store=_store(who))
+        except ValueError as error:
+            if isinstance(error, manage.SourceEditError) or type(error).__name__ == "RevisionConflict":
+                raise
+            raise manage.SourceEditError(str(error), [{"path": "targets", "message": str(error)}]) from None
+        return present.present_targets(snapshot)
+
+
+@router.get("/profiles/{profile_id}/jobs/coverage", response_model=CoverageView, responses=_ERRORS)
+def job_coverage(who: Candidate = Depends(candidate)):
+    """Usable boards per confirmed domain and market, naming each gap (R31)."""
+    from jobsearch import targets as targets_module
+
+    with translate():
+        snapshot = targets_module.load_targets(who.profile_id, store=_store(who))
+        if snapshot.targets is None:
+            raise api_error(409, "targets_unconfirmed", "Choose the domains and markets first.")
+        config = manage.sources(who.profile_id, store=_store(who)).config
+        report = targets_module.coverage_report(snapshot.targets, config.sources, usable=service.board_usable)
+        return present.present_coverage(report, {entry.source_id: entry for entry in config.sources})
 
 
 # --- saved searches (R15) -------------------------------------------------------------------

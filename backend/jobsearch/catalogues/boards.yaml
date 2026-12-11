@@ -1,0 +1,4 @@
+# Public starter catalogue (R3); written by tools/verify_catalogue.py.
+version: 1
+verified_with: tools/verify_catalogue.py
+entries: []

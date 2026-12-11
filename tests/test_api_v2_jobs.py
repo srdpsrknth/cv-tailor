@@ -202,8 +202,10 @@ def test_r1_sources_list_every_family_with_its_policy_status(client, boards):
     assert ashby["available"] is False and ashby["reason"]
     families = {row["family"]: row for row in data["families"]}
     assert families["lever"]["addable"] and families["lever"]["identifier"]["field"] == "token"
-    for held in ("ashby", "smartrecruiters", "adzuna", "workday_cxs", "jooble"):
+    for held in ("ashby", "smartrecruiters", "adzuna", "workday_cxs"):
         assert families[held]["addable"] is False and families[held]["reason"], held
+    # Jooble can be added; it is read only once the owner's key is in .env (R31, Q2).
+    assert families["jooble"]["addable"] and "JOOBLE_API_KEY_IE" in families["jooble"]["reason"]
     assert families["workday_link"]["addable"] and families["workday_link"]["needs_careers_url"]
 
 

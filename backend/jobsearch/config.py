@@ -174,6 +174,35 @@ class ArbeitnowSource(_Source):
         return self.company or "Arbeitnow"
 
 
+#: Countries with a Jooble domain that the catalogue's markets use. One key per country.
+JOOBLE_COUNTRIES = ("ie", "de", "at", "ch", "nl", "be", "fr", "es", "it", "pl", "pt", "se", "dk",
+                    "fi", "no", "cz", "hu", "ro")
+
+
+class JoobleSource(_Source):
+    """A keyed Jooble search for one country (R31, owner decision Q2). The key is in ``.env``."""
+
+    family: Literal["jooble"] = "jooble"
+    country: Literal[JOOBLE_COUNTRIES]  # type: ignore[valid-type]
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def _lower(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @property
+    def source_id(self) -> str:
+        return f"{self.family}:{self.country}"
+
+    @property
+    def label(self) -> str:
+        return self.company or f"Jooble {self.country.upper()}"
+
+    @property
+    def key_env(self) -> str:
+        return f"JOOBLE_API_KEY_{self.country.upper()}"
+
+
 class WorkdayLinkSource(_Source):
     family: Literal["workday_link"] = "workday_link"
     slug: Tenant
@@ -230,7 +259,7 @@ class WorkdayCxsSource(_TenantSource):
 SourceEntry = Annotated[
     SoftgardenSource | PersonioSource | LeverSource | GreenhouseSource | AshbySource
     | RecruiteeSource | TeamtailorSource | WorkableSource | DvinciSource | ArbeitnowSource
-    | WorkdayLinkSource | WorkdayCxsSource,
+    | JoobleSource | WorkdayLinkSource | WorkdayCxsSource,
     Field(discriminator="family"),
 ]
 _SOURCE_ENTRY = TypeAdapter(SourceEntry, config=ConfigDict(hide_input_in_errors=True))
@@ -246,11 +275,12 @@ _IDENTIFIER_FIELDS = {
     "workable": "token",
     "dvinci": "tenant",
     "arbeitnow": None,
+    "jooble": "country",
     "workday_link": "slug",
     "workday_cxs": "tenant",
 }
 _VALIDATED_FIELDS = {
-    "careers_url", "company", "country_hint", "enabled", "family", "instance",
+    "careers_url", "company", "country", "country_hint", "enabled", "family", "instance",
     "opt_in", "region", "site", "slug", "sources", "tenant", "token", "version",
 }
 

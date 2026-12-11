@@ -34,7 +34,9 @@ def test_r2_registry_refuses_unreviewed_routes_and_workday_remains_link_only():
     assert not policy(workable.source_id, endpoint_for_source(workable) + "&extra=1")
     assert not policy(cxs.source_id, "https://example-board.wd5.myworkdayjobs.com/robots.txt")
     assert SOURCE_REGISTRY["ashby"].status == "hold"
-    assert SOURCE_REGISTRY["jooble"].status == "deferred"
+    # Jooble is active behind the owner's regional key (R31, owner decision Q2, 2026-12-10).
+    assert SOURCE_REGISTRY["jooble"].status == "active"
+    assert SOURCE_REGISTRY["jooble"].capabilities.requires_key
     assert SOURCE_REGISTRY["arbeitnow"].capabilities.cache == "memory"
 
     transport = RecordingTransport({})

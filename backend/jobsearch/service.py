@@ -459,6 +459,16 @@ def rank_snapshot(snapshot: SearchSnapshot, request: SearchRequest, candidate: C
                         next_cursor=next_cursor, query=query.describe(), notes=tuple(notes))
 
 
+def board_usable(entry) -> bool:
+    """Whether a configured board is read by a search now: enabled, an active family, any key present."""
+    from jobsearch.registry import SOURCE_REGISTRY
+
+    registration = SOURCE_REGISTRY.get(entry.family)
+    if not entry.enabled or registration is None or registration.status != "active":
+        return False
+    return registration.adapter is None or registration.adapter.unavailable_reason(entry) is None
+
+
 def select_sources(sources: Sequence, source_ids: Optional[Sequence[str]]) -> tuple:
     """All enabled entries, or exactly the listed ``source_id`` values (R15)."""
     if source_ids is None:
@@ -576,7 +586,16 @@ def run_prepared(prepared: PreparedSearch, **kwargs) -> SearchResult:
     if kwargs.get("cache") is None and kwargs.get("snapshot") is None:
         kwargs["cache"] = profile_feed_cache(prepared.profile_id, prepared.store,
                                              kwargs.get("policy"), kwargs.get("clock"))
-    return search(prepared.request, profile=prepared.profile, sources=prepared.sources, **kwargs)
+    fetched = kwargs.get("snapshot") is None or prepared.request.refresh
+    result = search(prepared.request, profile=prepared.profile, sources=prepared.sources, **kwargs)
+    if fetched:
+        from jobsearch.health import record_run
+
+        try:
+            record_run(prepared.profile_id, result.boards, store=prepared.store)
+        except OSError:
+            pass  # health is a convenience; a read-only store never fails a search (R32)
+    return result
 
 
 def search_profile(

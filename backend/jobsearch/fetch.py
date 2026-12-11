@@ -341,7 +341,14 @@ class CappedUrlLibTransport(Transport):
         self.agent = agent or build_user_agent()
 
     def get(self, url: str, headers: Optional[dict] = None) -> HttpResponse:
-        request = urllib.request.Request(url, method="GET")
+        return self._open(url, headers, None)
+
+    def post(self, url: str, body: bytes, headers: Optional[dict] = None) -> HttpResponse:
+        """POST ``body`` (a keyed aggregator's documented search call). Same caps as GET."""
+        return self._open(url, headers, body)
+
+    def _open(self, url: str, headers: Optional[dict], body: Optional[bytes]) -> HttpResponse:
+        request = urllib.request.Request(url, data=body, method="GET" if body is None else "POST")
         request.add_header("User-Agent", self.agent)
         request.add_header("Accept", "application/json, application/xml, text/xml, */*")
         for name, value in (headers or {}).items():
@@ -491,7 +498,7 @@ class RunFetcher:
         self.clock.sleep(seconds, self.cancel)
         self._check_cancel()
 
-    def _send(self, url: str, headers: Optional[dict]) -> HttpResponse:
+    def _send(self, url: str, headers: Optional[dict], body: Optional[bytes] = None) -> HttpResponse:
         host = urlsplit(url).hostname or ""
         request_headers = dict(headers or {})
         request_headers["User-Agent"] = build_user_agent()
@@ -504,7 +511,12 @@ class RunFetcher:
             if next_allowed is not None:
                 self._wait(next_allowed - self.clock.monotonic())
             try:
-                response = self.transport.get(url, headers=request_headers)
+                if body is None:
+                    response = self.transport.get(url, headers=request_headers)
+                elif hasattr(self.transport, "post"):
+                    response = self.transport.post(url, body, headers=request_headers)
+                else:
+                    raise TransportFailure(f"cannot send a search request to {host}")
             except (FetchTimeout, TooLarge, TransportFailure, Cancelled):
                 raise
             except JobSourceError as error:
@@ -701,6 +713,50 @@ class BoardContext:
                 raise PolicyBlocked("robots.txt is unavailable")
             if not cached.can_fetch(build_user_agent().split("/", 1)[0], url):
                 raise PolicyBlocked("robots.txt disallows this request")
+
+    def post_json(self, url: str, payload: dict, *, headers: Optional[dict] = None):
+        """POST a JSON search to a keyed aggregator's documented endpoint (R31, Q2).
+
+        The same allowlist, robots check, budget, pacing and size cap as :meth:`get`.
+        No redirect is followed, because the key travels in the request. Messages
+        never contain the URL, so a key in its path never reaches the screen or a log.
+        """
+        fetcher = self.fetcher
+        fetcher._check_cancel()
+        if fetcher.allows is not None:
+            self._require_allowed(url)
+            self._require_robots_allowed(url, headers)
+        body = json.dumps(payload, sort_keys=True).encode("utf-8")
+        request_headers = {**(headers or {}), "Content-Type": "application/json"}
+        key = FeedCache.key(f"POST {url} {body.decode('utf-8')}", headers)
+        if not fetcher.refresh:
+            cached = fetcher.cache.get(key, self.cache_policy)
+            if cached is not None:
+                self.cache_hits += 1
+                self._mark_started()
+                return self._decode_json(cached)
+        fetcher._reserve(board_started=self.started)
+        self.requests += 1
+        self.payload_requests += 1
+        self._mark_started()
+        response = fetcher._send(url, request_headers, body)
+        if response.status == 200:
+            self._pending.append((key, response.body))
+            return self._decode_json(response.body)
+        if response.status in (301, 302, 303, 307, 308):
+            raise PolicyBlocked("the provider redirected a keyed request, which is never followed")
+        if response.status == 429:
+            raise RateLimited("the provider's request quota is used up for now")
+        if response.status in (401, 403):
+            raise HttpStatusError(f"the provider refused the key (HTTP {response.status})", response.status)
+        raise HttpStatusError(f"the provider returned HTTP {response.status}", response.status)
+
+    @staticmethod
+    def _decode_json(body: bytes):
+        try:
+            return json.loads(body.decode("utf-8", "replace"))
+        except json.JSONDecodeError:
+            raise MalformedPayload("the provider's response was not valid JSON") from None
 
     def get_text(self, url: str, *, headers: Optional[dict] = None) -> str:
         return self.get(url, headers=headers).body.decode("utf-8", "replace")

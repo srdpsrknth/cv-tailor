@@ -15,6 +15,7 @@ from jobsearch.contract import AdapterCapabilities, BoardAdapter, PolicyBlocked
 from jobsearch.sources.existing import (
     ArbeitnowAdapter, GreenhouseAdapter, LeverAdapter, PersonioAdapter, SoftgardenAdapter,
 )
+from jobsearch.sources.aggregators import JoobleAdapter, jooble_url
 from jobsearch.sources.public_ats import (
     DvinciAdapter, RecruiteeAdapter, TeamtailorAdapter, WorkableAdapter,
 )
@@ -89,10 +90,13 @@ _REGISTRATIONS = (
     SourceRegistration("workday_cxs", None, "hold", "none", "no reviewed tenant/site permission",
                        "CXS paths unmatched in sampled rules", "https://www.workday.com/en-us/legal/terms-of-use.html",
                        note="Workday listing access requires an approved ADR and verified tenant/site permission."),
-    SourceRegistration("jooble", None, "deferred", "regional_env_key",
-                       "owner deferred until applicable terms and keys are available", "DE and IE API paths allowed",
-                       "https://help.jooble.org/en/support/solutions/articles/60001448238",
-                       "100 requests per UTC day per regional key", frozenset({"keywords", "country", "city"})),
+    SourceRegistration("jooble", JoobleAdapter(), "active", "regional_env_key",
+                       "official REST API, one key per country; no published clause forbids personal use",
+                       "documented search API path allowed on the regional hosts (2026-11-30)",
+                       "https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation",
+                       "100 requests per UTC day per regional key", frozenset({"keywords", "country", "city"}),
+                       verified_on=date(2026, 12, 10),
+                       note="Jooble needs the owner's key for each country in .env (JOOBLE_API_KEY_IE)."),
     SourceRegistration("adzuna", None, "hold", "env_key_pair", "personal job search is permitted by API terms",
                        "API origin disallows all automated paths", "https://developer.adzuna.com/docs/terms_of_service",
                        server_filters=frozenset({"keywords", "country", "city"})),
@@ -134,7 +138,9 @@ def default_adapters() -> dict[str, BoardAdapter]:
 def _permitted_routes(entry: SourceEntry) -> set[str]:
     registration = SOURCE_REGISTRY[entry.family]
     base = endpoint_for_source(entry)
-    if base is None or registration.status != "active" or not entry.enabled:
+    if registration.status != "active" or not entry.enabled:
+        return set()
+    if base is None and entry.family != "jooble":
         return set()
     routes = {base}
     maximum = registration.capabilities.max_pages
@@ -142,6 +148,9 @@ def _permitted_routes(entry: SourceEntry) -> set[str]:
         routes = {f"{base}?page={page}" for page in range(1, maximum + 1)}
     elif entry.family == "teamtailor":
         routes.update(f"{base}?offset={100 * page}&per_page=100" for page in range(1, maximum))
+    elif entry.family == "jooble":
+        url = jooble_url(entry)
+        routes = {url} if url else set()
     elif entry.family == "workable":
         routes.add(f"https://apply.workable.com/api/v1/widget/accounts/{entry.token}?details=true")
     return routes

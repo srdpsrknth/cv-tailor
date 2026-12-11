@@ -1,0 +1,9 @@
+{
+  "_comment": "Synthetic payload in the shape documented by Jooble's REST API (help.jooble.org article 60001448238, checked 2026-12-10). Not a recorded live response: no key was used.",
+  "totalCount": 3,
+  "jobs": [
+    {"id": 7012345678901, "title": "Clinical Data Analyst", "location": "Dublin", "snippet": "Join our <b>clinical data</b> team to build SQL reports for trials.", "salary": "50000 - 60000 EUR", "source": "example-employer.test", "type": "Full-time", "link": "https://ie.jooble.org/desc/7012345678901", "company": "Example Clinical Research", "updated": "2026-12-08T09:30:00.0000000"},
+    {"id": "7012345678902", "title": "Marketing Analytics Lead", "location": "Cork", "snippet": "Own attribution and campaign measurement.", "salary": "", "source": "example-agency.test", "type": "", "link": "http://ie.jooble.org/desc/7012345678902", "company": "Example Agency", "updated": "2026-12-01T00:00:00.0000000"},
+    {"id": null, "title": "A record without an id", "location": "Galway", "snippet": "", "link": "https://ie.jooble.org/desc/x", "company": "", "updated": ""}
+  ]
+}

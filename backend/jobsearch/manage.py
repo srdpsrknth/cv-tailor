@@ -242,3 +242,36 @@ def delete_search(profile_id: str, search_id: str, *, expected_revision: Optiona
     updated = SavedSearches(searches=tuple(s for s in current.searches.searches if s.id != search_id))
     snapshot = save_saved_searches(profile_id, updated, expected_revision=expected_revision, store=store)
     return Saved(snapshot.config, snapshot.revision, current.sources)
+
+
+# --- starter catalogue (R3) ------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class CatalogueAdd:
+    sources: Sources
+    added: tuple
+    skipped: tuple  # already in the list
+
+
+def add_from_catalogue(profile_id: str, entry_ids, *, expected_revision: Optional[str], store=None,
+                       catalogue=None) -> CatalogueAdd:
+    """Copy catalogue boards into the candidate's own list in one save. Boards already listed are skipped."""
+    from jobsearch.catalogue import default_catalogue
+
+    catalogue = catalogue or default_catalogue()
+    known = catalogue.by_id()
+    ids = list(dict.fromkeys(entry_ids or ()))
+    if not ids:
+        raise SourceEditError("Choose at least one board from the catalogue.")
+    unknown = [entry_id for entry_id in ids if entry_id not in known]
+    if unknown:
+        raise SourceEditError("Some boards are not in the catalogue. Reload the catalogue.",
+                              [{"path": "ids", "message": f"Not in the catalogue: {', '.join(unknown[:5])}."}])
+    current = load_sources(profile_id, store=store).config
+    present_ids = {entry.source_id for entry in current.sources}
+    added = tuple(known[entry_id].to_source() for entry_id in ids if entry_id not in present_ids)
+    skipped = tuple(entry_id for entry_id in ids if entry_id in present_ids)
+    if not added:
+        raise SourceEditError("These boards are already in the list.")
+    saved = _save(profile_id, (*current.sources, *added), expected_revision=expected_revision, store=store)
+    return CatalogueAdd(saved, tuple(entry.source_id for entry in added), skipped)

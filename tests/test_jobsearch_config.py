@@ -91,7 +91,7 @@ def test_discriminants_reject_fields_and_config_rejects_duplicate_source_ids():
     assert "test-key" not in str(error.value)
     assert "test-secret-key" not in str(error.value)
     with pytest.raises(ValueError):
-        parse_source({"family": "jooble", "country": "DE"})
+        parse_source({"family": "jooble", "country": "xx"})  # only countries with a Jooble domain
     with pytest.raises(ValueError):
         parse_source_spec("arbeitnow", "sample")
     with pytest.raises(ValueError):
