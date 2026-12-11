@@ -99,6 +99,8 @@ describe('provenance', () => {
   it('is shown in the workspace as plain words', () => {
     expect(postingSource({ url: 'https://jobs.example.org/1', posted_at: '2026-11-20', source: 'Example board', transferred_at: '2026-11-29T10:00:00+00:00' }))
       .toBe('Posting: https://jobs.example.org/1 · posted 20 Nov 2026 · from Example board, via Jobs on 29 Nov 2026.');
+    expect(postingSource({ url: 'https://c.example/1', source: 'c.example (pasted link)', transferred_at: '2026-12-10T10:00:00+00:00' }))
+      .toBe('Posting: https://c.example/1 · from c.example (pasted link), read on 10 Dec 2026.');
     expect(postingSource({ posted_at: '2026-11-20' })).toBe('Posted 20 Nov 2026.');
     expect(postingSource({})).toBeNull();
     expect(postingSource(null)).toBeNull();

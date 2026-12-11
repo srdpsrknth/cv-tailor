@@ -132,7 +132,9 @@ export function postingSource(provenance: unknown): string | null {
   const parts: string[] = [];
   if (text('url')) parts.push(`Posting: ${text('url')}`);
   if (text('posted_at')) parts.push(`posted ${dateLabel(text('posted_at'))}`);
-  const via = text('transferred_at') ? `, via Jobs on ${dateLabel(text('transferred_at'))}` : '';
+  // A pasted link (job-search WP6) was read from its page, not chosen in Jobs.
+  const pasted = text('source').endsWith('(pasted link)');
+  const via = text('transferred_at') ? `, ${pasted ? 'read' : 'via Jobs'} on ${dateLabel(text('transferred_at'))}` : '';
   if (text('source')) parts.push(`from ${text('source')}${via}`);
   else if (via) parts.push(via.slice(2));
   if (!parts.length) return null;

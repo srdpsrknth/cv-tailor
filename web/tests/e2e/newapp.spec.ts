@@ -421,3 +421,107 @@ test('a typed posting URL must be http or https before the paid button works', a
   await expect(page.locator('#np-url-problem')).toBeEmpty();
   await expect(page.getByRole('button', { name: /^Draft CV and cover letter \(paid/ })).toBeEnabled();
 });
+
+// --- job-search WP6: paste a posting link (R20) and the full-text hand-off (R19) ---------------
+// serve.py installs stub_import.py: the real importer runs against invented pages, offline.
+
+test('a pasted posting link is read, checked and used; every field stays editable', async ({ page }) => {
+  await open(page);
+  await page.getByLabel(/^Paste a posting link/).fill('https://careers.example.test/jobs/greenhouse');
+  await page.getByRole('button', { name: 'Read the posting' }).click();
+  const preview = page.getByRole('region', { name: 'Check what was read' });
+  await expect(preview).toBeVisible();
+  await expect(preview).toBeFocused();
+  await expect(preview).toContainText('Senior Data Analyst');
+  await expect(preview).toContainText('Examplebio');
+  await expect(preview).toContainText('Munich, Bavaria, Germany');
+  await expect(preview).toContainText('careers.example.test (pasted link)');
+  // Nothing in the form changes before "Use this posting".
+  await expect(page.getByLabel('Job posting')).toHaveValue('');
+  await preview.getByRole('button', { name: 'Use this posting' }).click();
+  await expect(page.getByLabel('Job posting')).toBeFocused();
+  await expect(page.getByLabel('Job posting')).toHaveValue(/About the role[\s\S]*- SQL and dbt/);
+  await expect(page.getByLabel('Role')).toHaveValue('Senior Data Analyst');
+  await expect(page.getByLabel('Company')).toHaveValue('Examplebio');
+  await expect(page.getByLabel(/^Posting URL/)).toHaveValue('https://careers.example.test/jobs/greenhouse');
+  await expect(page.getByLabel(/^Posted on/)).toHaveValue('2026-11-28');
+  await expect(page.locator('#np-url-help')).toContainText('From careers.example.test (pasted link), added');
+  await expect(page.locator('#np-posting-help')).toContainText('The full posting, read from its page.');
+  await page.getByLabel('Role').fill('Lead Data Analyst');
+  await expect(page.getByLabel('Role')).toHaveValue('Lead Data Analyst');
+});
+
+test('a page without structured data is read as text and says to check it', async ({ page }) => {
+  await open(page);
+  await page.getByLabel(/^Paste a posting link/).fill('https://careers.example.test/jobs/plain');
+  await page.getByRole('button', { name: 'Read the posting' }).click();
+  const preview = page.getByRole('region', { name: 'Check what was read' });
+  await expect(preview).toContainText('The page’s text (check it carefully)');
+  await expect(preview).toContainText('no structured job data');
+  await expect(preview.getByRole('region', { name: 'Posting text that was read' })).not.toContainText('Similar jobs');
+  await preview.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByLabel(/^Paste a posting link/)).toBeFocused();
+  await expect(preview).toHaveCount(0);
+});
+
+for (const [link, message] of [
+  ['https://blocked.example.test/jobs/1', 'This site does not allow automated reading of this page. Copy the text from the posting instead.'],
+  ['https://intranet.example.test/jobs/1', 'private or local network address'],
+  ['https://careers.example.test/files/posting.pdf', 'not a web page'],
+  ['ftp://careers.example.test/x', 'Only http and https links'],
+] as const) {
+  test(`a refused link explains what to do instead: ${link}`, async ({ page }) => {
+    await open(page);
+    const field = page.getByLabel(/^Paste a posting link/);
+    await field.fill(link);
+    await field.press('Enter');
+    await expect(page.locator('#np-link-problem')).toContainText(message);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    // The manual form stays ready.
+    await paste(page, POSTING);
+    await expect(page.getByLabel('Role')).toHaveValue('Analytics Engineer');
+  });
+}
+
+test('a Jobs result with only a snippet comes over with the full posting and its board in words', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('cvtailor.posting-handoff', JSON.stringify({
+      profile_id: 'analyst_a', job_description: 'Clinical data manager in Basel. Short text from the board only.',
+      company: 'Examplepharma', role: 'Clinical Data Manager', work_country: '', description_kind: 'snippet',
+      provenance: { url: 'https://careers.example.test/jobs/workday', source: 'Examplepharma (Arbeitnow)', posted_at: '2026-10-07T00:00:00+00:00', transferred_at: '2026-12-10T09:00:00+00:00' },
+    }));
+  });
+  await open(page);
+  await expect(page.getByText('The full posting was read from its page and is in the form.')).toBeVisible();
+  await expect(page.getByLabel('Job posting')).toHaveValue(/Review clinical trial data in line with GCP/);
+  await expect(page.getByLabel('Role')).toHaveValue('Clinical Data Manager');
+  await expect(page.locator('#np-url-help')).toContainText('From Examplepharma (Arbeitnow), added 10 Dec 2026');
+  await expect(page.locator('#np-posting-help')).toContainText('The full posting, read from its page.');
+});
+
+test('a Jobs result whose page refuses keeps the board text and says why', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('cvtailor.posting-handoff', JSON.stringify({
+      profile_id: 'analyst_a', job_description: 'Data analyst for a medtech company. The board published this short text only.',
+      company: 'Examplemed', role: 'Data Analyst', work_country: '', description_kind: 'snippet',
+      provenance: { url: 'https://blocked.example.test/jobs/9', source: 'Examplemed (Arbeitnow)', posted_at: null, transferred_at: '2026-12-10T09:00:00+00:00' },
+    }));
+  });
+  await open(page);
+  await expect(page.getByRole('alert')).toContainText('The full posting could not be read. This site does not allow automated reading');
+  await expect(page.getByLabel('Job posting')).toHaveValue(/The board published this short text only/);
+  await expect(page.locator('#np-posting-help')).toContainText('Only the job board’s short text');
+});
+
+test('the posting link block fits every width in both themes', async ({ page }) => {
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const width of [390, 1440, 2560]) {
+      await open(page, width, scheme);
+      await page.getByLabel(/^Paste a posting link/).fill('https://careers.example.test/jobs/greenhouse');
+      await page.getByRole('button', { name: 'Read the posting' }).click();
+      await expect(page.getByRole('region', { name: 'Check what was read' })).toBeVisible();
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(sideways, `${scheme} ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});

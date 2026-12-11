@@ -89,6 +89,9 @@ def main() -> None:
     import stub_jobs
 
     stub_jobs.install(store)  # Job search reads invented, recorded boards; no network (WP7a, R25).
+    import stub_import
+
+    stub_import.install()  # Posting links read invented pages; no network (job-search WP6, R25).
     stub_provider.install_answers_provider()  # drafting returns canned text; no key, no cost
     if args.newapp:
         os.environ["CVTAILOR_MAX_COST_USD"] = "2"
