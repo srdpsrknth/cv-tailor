@@ -68,6 +68,7 @@ def _mapping():
     from jobsearch.query import QueryError
     from jobsearch.rank import CursorError
     from jobsearch.storage import RevisionConflict
+    from jobsearch.state import ShortlistError, StateFileError, UnknownPosting
 
     return (
         (InvalidProfileIdError, 400, "invalid_profile"),
@@ -88,6 +89,9 @@ def _mapping():
         (SourceEditError, 422, "source_invalid"),
         (QueryError, 400, "invalid_query"),
         (CursorError, 400, "invalid_cursor"),
+        (UnknownPosting, 404, "unknown_posting"),
+        (ShortlistError, 422, "shortlist_invalid"),
+        (StateFileError, 409, "state_unreadable"),
     )
 
 

@@ -188,3 +188,41 @@ def test_r6_r21_cli_search_prints_results_funnel_and_board_states(job_store, cap
     assert [board["state"] for board in payload["boards"]] == ["cached", "failed"]
     assert payload["funnel"]["exclusions"]["query_mismatch"] == 1
     assert len(transport.calls) == 5  # two policy checks; the second run reused the cached good board
+
+
+def test_r18_r21_cli_shortlist_save_dismiss_applied_list(job_store, capsys, monkeypatch):
+    """`jobs shortlist` uses the same state as the web UI; dismissed postings leave `jobs search`."""
+    from jobsearch_support import lever_entry, lever_posting, transport_for
+
+    assert run_cli(job_store, "sources", "add", "lever", "sample-board") == 0
+    transport = transport_for({lever_entry(): [lever_posting("1", "Data Analyst", description="SQL."),
+                                               lever_posting("2", "Data Engineer", description="SQL.")]},
+                              robots=True)
+    monkeypatch.setattr("jobsearch.fetch.CappedUrlLibTransport", lambda **_: transport)
+    capsys.readouterr()
+    assert main(["--store", str(job_store), "--profile-id", "sample", "jobs", "search"]) == 0
+    assert "key: lever:sample-board:2" in capsys.readouterr().out
+
+    assert run_cli(job_store, "shortlist", "save", "lever:sample-board:1") == 0
+    assert json.loads(capsys.readouterr().out)["entry"]["posting"]["title"] == "Data Analyst"
+    assert run_cli(job_store, "shortlist", "applied", "lever:sample-board:1", "--application-id", "acme_2026") == 0
+    assert run_cli(job_store, "shortlist", "dismiss", "lever:sample-board:2") == 0
+    capsys.readouterr()
+
+    assert run_cli(job_store, "shortlist", "list") == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert {row["key"]: row["status"] for row in listed["entries"]} == {
+        "lever:sample-board:1": "applied", "lever:sample-board:2": "dismissed"}
+    assert listed["counts"]["applied"] == 1
+
+    assert run_cli(job_store, "search") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [row["job"]["source_id"] for row in payload["results"]] == ["1"]
+    assert payload["funnel"]["exclusions"]["dismissed"] == 1
+    assert payload["results"][0]["mark"]["status"] == "applied"
+
+    assert run_cli(job_store, "shortlist", "remove", "lever:sample-board:2") == 0
+    assert run_cli(job_store, "shortlist", "save", "lever:nowhere:9") != 0
+    capsys.readouterr()
+    assert run_cli(job_store, "shortlist", "list", "--status", "dismissed") == 0
+    assert json.loads(capsys.readouterr().out)["entries"] == []

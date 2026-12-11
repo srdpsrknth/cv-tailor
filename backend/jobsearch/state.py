@@ -513,6 +513,41 @@ def set_status(profile_id: str, key: str, status: Optional[str], *, store=None, 
         return previous, ({**entry, "key": entry_key} if entry else None)
 
 
+_POSTING_FIELDS = ("title", "url", "source", "source_label", "company", "location", "country",
+                   "posted_at", "attribution")
+
+
+def _clean_entry(entry: Mapping) -> dict:
+    """An entry sent back for undo, reduced to the fields an entry has and checked."""
+    if not isinstance(entry, Mapping) or entry.get("status") not in STATUSES:
+        raise ShortlistError("Unknown shortlist status.")
+    clean = {"status": entry["status"]}
+    for name in ("created_at", "updated_at"):
+        moment = _parse(entry.get(name))
+        if moment is not None:
+            clean[name] = _iso(moment)
+    application_id = entry.get("application_id")
+    if application_id is not None:
+        if (not isinstance(application_id, str) or not _APPLICATION_ID.match(application_id)
+                or ".." in application_id or entry["status"] != "applied"):
+            raise ShortlistError("Not a valid application id.")
+        clean["application_id"] = application_id
+    aliases = entry.get("aliases") or []
+    if not isinstance(aliases, list):
+        raise ShortlistError("Not a list of posting identifiers.")
+    if aliases:
+        clean["aliases"] = sorted({valid_key(alias) for alias in aliases})[:20]
+    posting = entry.get("posting") or {}
+    if not isinstance(posting, Mapping):
+        raise ShortlistError("Not a posting.")
+    kept = {name: _text(posting.get(name), _URL_MAX if name == "url" else _TEXT_MAX)
+            for name in _POSTING_FIELDS if isinstance(posting.get(name), str)}
+    if kept.get("url") and not kept["url"].startswith(("https://", "http://")):
+        kept["url"] = ""
+    clean["posting"] = {name: value for name, value in kept.items() if value is not None}
+    return clean
+
+
 def restore_entry(profile_id: str, key: str, entry: Optional[Mapping], *, store=None) -> None:
     """Put back an entry exactly as :func:`set_status` returned it as ``previous`` (undo)."""
     key = valid_key(key)
@@ -522,9 +557,7 @@ def restore_entry(profile_id: str, key: str, entry: Optional[Mapping], *, store=
         if entry is None:
             entries.pop(key, None)
         else:
-            if entry.get("status") not in STATUSES:
-                raise ShortlistError("Unknown shortlist status.")
-            entries[key] = {name: value for name, value in entry.items() if name != "key"}
+            entries[key] = _clean_entry(entry)
         _write_json(path, {"version": STATE_VERSION, "entries": entries})
 
 

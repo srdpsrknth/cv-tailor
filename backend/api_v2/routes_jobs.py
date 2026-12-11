@@ -95,6 +95,7 @@ class SearchValues(BaseModel):
     include_uncertain_locations: bool
     include_uncertain_eligibility: bool
     show_ineligible: bool
+    show_dismissed: bool = False
     seniority: List[str]
     limit: int
     cursor: Optional[str] = None
@@ -125,6 +126,7 @@ class JobSearchStart(BaseModel):
     include_uncertain_locations: Optional[bool] = None
     include_uncertain_eligibility: Optional[bool] = None
     show_ineligible: Optional[bool] = None
+    show_dismissed: Optional[bool] = None
     seniority: Optional[List[JobSeniority]] = None
     limit: Optional[int] = Field(default=None, ge=1, le=PAGE_SIZE_MAX)
     source_ids: Optional[List[str]] = None
@@ -219,6 +221,7 @@ class FunnelView(BaseModel):
     hidden: int
     ranked: int
     displayed: int
+    new: int = Field(default=0, description="Ranked postings first seen since this search's previous run (R30).")
     exclusions: List[FunnelExclusion]
 
 
@@ -271,8 +274,31 @@ class Handoff(BaseModel):
     provenance: Dict[str, Optional[str]]
 
 
+class FreshnessView(BaseModel):
+    """What the sweep knows about a posting (R17). ``unknown``: no full read confirms it."""
+
+    state: Literal["live", "missing", "expired", "unknown"]
+    label: str
+    tone: str
+    first_seen: Optional[str] = None
+    last_seen: Optional[str] = None
+    expired_at: Optional[str] = None
+    absences: int = 0
+
+
+class PostingMarkView(BaseModel):
+    status: Optional[Literal["saved", "applied", "dismissed"]] = None
+    status_label: Optional[str] = None
+    entry_key: Optional[str] = Field(default=None, description="The shortlist entry this posting belongs to.")
+    application_id: Optional[str] = None
+    new: bool = Field(description="First seen since this search's previous run (R30).")
+    freshness: FreshnessView
+
+
 class JobResultView(BaseModel):
     key: str
+    aliases: List[str] = Field(default_factory=list, description="Keys of the postings merged into this one.")
+    mark: Optional[PostingMarkView] = None
     rank: int
     job: PostingView
     source: str
@@ -420,7 +446,15 @@ class SourceImportPreview(BaseModel):
     valid: bool
 
 
+class SavedSearchRun(BaseModel):
+    last_run_at: Optional[str] = None
+    previous_run_at: Optional[str] = None
+    new: int = Field(description="Postings first seen since the run before (\"N new since your last run\").")
+    ranked: int
+
+
 class SavedSearchView(_Open):
+    last_run: Optional[SavedSearchRun] = None
     id: str
     name: str
     query: Optional[str] = None
@@ -452,6 +486,72 @@ class SavedSearchCreate(BaseModel):
     expected_revision: Optional[str]
 
 
+ShortlistStatus = Literal["saved", "applied", "dismissed"]
+
+
+class ShortlistPosting(BaseModel):
+    title: Optional[str] = None
+    url: str = ""
+    source: str = ""
+    source_label: str = ""
+    company: Optional[str] = None
+    location: Optional[str] = None
+    country: Optional[str] = None
+    posted_at: Optional[str] = None
+    attribution: Optional[str] = None
+
+
+class ShortlistEntry(BaseModel):
+    key: str
+    status: ShortlistStatus
+    status_label: str
+    application_id: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    aliases: List[str]
+    posting: ShortlistPosting
+    freshness: FreshnessView
+
+
+class ShortlistCounts(BaseModel):
+    saved: int
+    applied: int
+    dismissed: int
+
+
+class ShortlistView(BaseModel):
+    entries: List[ShortlistEntry]
+    counts: ShortlistCounts
+
+
+class ShortlistChange(BaseModel):
+    """Set one posting's status, or remove it with ``status: null`` (R18)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(max_length=512)
+    status: Optional[ShortlistStatus]
+    run_id: Optional[str] = Field(default=None, description="The search the posting came from; needed to add a posting.")
+    aliases: List[str] = Field(default_factory=list, max_length=20)
+    application_id: Optional[str] = Field(default=None, max_length=200)
+
+
+class ShortlistRestore(BaseModel):
+    """Undo: put an entry back as a change returned it in ``previous`` (``null`` removes it)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(max_length=512)
+    entry: Optional[Dict[str, Any]] = None
+
+
+class ShortlistChanged(BaseModel):
+    key: str
+    entry: Optional[Dict[str, Any]] = None
+    previous: Optional[Dict[str, Any]] = Field(default=None, description="Send back to ``.../restore`` to undo.")
+    counts: ShortlistCounts
+
+
 # --- helpers --------------------------------------------------------------------------------
 
 
@@ -469,6 +569,12 @@ def _search_id(value: str) -> str:
     if not SEARCH_ID.match(value or ""):
         raise api_error(400, "invalid_saved_search", "Invalid saved search identifier.")
     return value
+
+
+def _saved_view(who: Candidate, saved) -> dict:
+    from jobsearch.state import load_sweep
+
+    return present.present_saved(saved, load_sweep(who.profile_id, store=_store(who)))
 
 
 def _now() -> str:
@@ -640,7 +746,8 @@ def job_search_results(run_id: str, who: Candidate = Depends(candidate),
             from dataclasses import replace
 
             result = service.search(replace(prepared.request, cursor=cursor, refresh=False),
-                                    profile=prepared.profile, sources=prepared.sources, snapshot=first.snapshot)
+                                    profile=prepared.profile, sources=prepared.sources, snapshot=first.snapshot,
+                                    state_scope=service.StateScope(who.profile_id, _store(who)))
         else:
             result = first
         page = present.present_result(result, handoff=bridge.posting_handoff)
@@ -719,7 +826,7 @@ def import_job_sources(body: SourceImport, who: Candidate = Depends(candidate)):
 @router.get("/profiles/{profile_id}/jobs/saved-searches", response_model=SavedSearchesView, responses=_ERRORS)
 def list_saved_searches(who: Candidate = Depends(candidate)):
     with translate():
-        return present.present_saved(manage.saved_searches(who.profile_id, store=_store(who)))
+        return _saved_view(who, manage.saved_searches(who.profile_id, store=_store(who)))
 
 
 @router.post("/profiles/{profile_id}/jobs/saved-searches", response_model=SavedSearchesView, responses=_ERRORS)
@@ -729,7 +836,7 @@ def create_saved_search(body: SavedSearchCreate, who: Candidate = Depends(candid
     if "seniority" in filters:
         filters["seniority"] = tuple(filters["seniority"])
     with translate():
-        return present.present_saved(manage.save_search(
+        return _saved_view(who, manage.save_search(
             who.profile_id, name=body.name, query=body.query, filters=filters,
             source_ids=tuple(body.source_ids) if body.source_ids is not None else None,
             expected_revision=body.expected_revision, store=_store(who)))
@@ -740,5 +847,70 @@ def create_saved_search(body: SavedSearchCreate, who: Candidate = Depends(candid
 def delete_saved_search(search_id: str, who: Candidate = Depends(candidate),
                         expected_revision: Optional[str] = Query(default=None, max_length=128)):
     with translate():
-        return present.present_saved(manage.delete_search(who.profile_id, _search_id(search_id),
+        return _saved_view(who, manage.delete_search(who.profile_id, _search_id(search_id),
                                                           expected_revision=expected_revision, store=_store(who)))
+
+
+# --- shortlist (R18) ------------------------------------------------------------------------
+
+
+def _counts(who: Candidate) -> dict:
+    from jobsearch.state import load_shortlist
+
+    return load_shortlist(who.profile_id, store=_store(who), strict=True).counts()
+
+
+def _posting_in_run(who: Candidate, run_id: Optional[str], key: str, aliases: List[str]):
+    """The posting ``key`` from a finished search of this candidate, its board label and proven aliases."""
+    if not run_id:
+        return None, None, []
+    run = _search_run_or_404(who, run_id)
+    if not run.payload:
+        raise api_error(409, "search_failed", "This search has no results to take the posting from.")
+    found, label, known = None, None, set()
+    for outcome in run.payload["result"].snapshot.boards:
+        for job in outcome.jobs:
+            known.add(job.key)
+            if job.key == key:
+                found, label = job, outcome.entry.label
+    return found, label, [alias for alias in aliases if alias in known]
+
+
+@router.get("/profiles/{profile_id}/jobs/shortlist", response_model=ShortlistView, responses=_ERRORS)
+def get_shortlist(who: Candidate = Depends(candidate),
+                  status: Optional[ShortlistStatus] = Query(default=None)):
+    """Saved, applied and dismissed postings, newest change first, each with its freshness (R17, R18)."""
+    from jobsearch.state import shortlist_view
+
+    with translate():
+        return present.present_shortlist(shortlist_view(who.profile_id, store=_store(who), status=status))
+
+
+@router.post("/profiles/{profile_id}/jobs/shortlist", response_model=ShortlistChanged, responses=_ERRORS)
+def change_shortlist(body: ShortlistChange, who: Candidate = Depends(candidate)):
+    """Save, mark applied, dismiss or remove one posting. Returns ``previous`` for undo.
+
+    A posting not on the shortlist yet is taken from the search named by ``run_id``
+    (404 ``unknown_posting`` otherwise). Dismissed postings are hidden from later searches.
+    """
+    from jobsearch.state import set_status
+
+    with translate():
+        job, label, aliases = _posting_in_run(who, body.run_id, body.key, body.aliases)
+        previous, entry = set_status(who.profile_id, body.key, body.status, store=_store(who), job=job,
+                                     label=label, aliases=aliases, application_id=body.application_id)
+        counts = _counts(who)
+    return {"key": (entry or {}).get("key") or body.key, "entry": entry, "previous": previous, "counts": counts}
+
+
+@router.post("/profiles/{profile_id}/jobs/shortlist/restore", response_model=ShortlistChanged, responses=_ERRORS)
+def restore_shortlist(body: ShortlistRestore, who: Candidate = Depends(candidate)):
+    """Undo a change: put back the ``previous`` entry it returned (``null`` removes the entry)."""
+    from jobsearch.state import load_shortlist, restore_entry
+
+    with translate():
+        restore_entry(who.profile_id, body.key, body.entry, store=_store(who))
+        entry = load_shortlist(who.profile_id, store=_store(who), strict=True).entries.get(body.key)
+        counts = _counts(who)
+    return {"key": body.key, "entry": {**entry, "key": body.key} if entry else None, "previous": None,
+            "counts": counts}

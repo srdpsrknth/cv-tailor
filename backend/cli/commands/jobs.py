@@ -6,7 +6,7 @@ import re
 from cli.context import CliError, Console, EXIT_FAILED, EXIT_OK, EXIT_USAGE
 from services.profile_store import resolve_profile_id
 
-ACTIONS = ("search", "sources", "saved")
+ACTIONS = ("search", "sources", "saved", "shortlist")
 
 
 def run(args, console: Console, config) -> int:
@@ -20,6 +20,9 @@ def run(args, console: Console, config) -> int:
     if action == "saved":
         from cli.commands.job_search_config import saved
         return saved(args, console, config)
+    if action == "shortlist":
+        from cli.commands import job_shortlist
+        return job_shortlist.run(args, console, config)
     if action == "search":
         return search(args, console, config)
     raise CliError(f"Unknown jobs action: {action}", EXIT_USAGE,
@@ -156,6 +159,7 @@ def search(args, console: Console, config) -> int:
             include_uncertain_locations=getattr(args, "include_uncertain_locations", None),
             include_uncertain_eligibility=getattr(args, "include_uncertain_eligibility", None),
             show_ineligible=getattr(args, "show_ineligible", None),
+            show_dismissed=getattr(args, "show_dismissed", None),
             seniority=tuple(getattr(args, "seniority", None) or ()) or None,
             limit=limit,
             cursor=getattr(args, "cursor", None),
@@ -178,8 +182,9 @@ def search(args, console: Console, config) -> int:
             console.out(f"Sources: {', '.join(entry.source_id for entry in selected)}")
         console.out("")
     try:
+        scope = None if standalone else service.StateScope(profile_id, config.store)
         result = service.search(request, profile=profile, sources=selected,
-                                policy=policy, cache=cache)
+                                policy=policy, cache=cache, state_scope=scope)
     except (QueryError, CursorError) as error:
         raise CliError(str(error), EXIT_USAGE) from error
 
@@ -214,11 +219,18 @@ def _print_result(result, console: Console) -> None:
             flags.append(remote)
         if item.assessment.eligibility.value != "eligible":
             flags.append(item.assessment.eligibility.label.upper())
+        mark = item.mark
+        if mark is not None:
+            if mark.new:
+                flags.insert(0, "NEW")
+            if mark.status:
+                flags.append(mark.status)
         suffix = f"  [{', '.join(flags)}]" if flags else ""
         place = job.city.value or job.location_raw
         console.out(f"{item.rank:2}. {job.title}{suffix}")
         console.out(f"    {job.company or '(company not stated)'}{'  --  ' + place if place else ''}")
         console.out(f"    {job.source}  {job.url or '(no public link)'}")
+        console.out(f"    key: {job.key}")
         for variant in item.variants:
             location = f" ({variant.location_raw})" if variant.location_raw else ""
             console.out(f"      Also listed: {variant.source}:{variant.source_id}{location}"
@@ -238,5 +250,7 @@ def _print_result(result, console: Console) -> None:
                 f"{funnel.ineligible} ineligible).")
     if hidden:
         console.out(f"Hidden: {hidden}.")
+    if funnel.new:
+        console.out(f"{funnel.new} new since your last run.")
     if result.next_cursor:
         console.out(f"More results: --cursor {result.next_cursor}")

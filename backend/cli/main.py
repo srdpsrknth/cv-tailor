@@ -205,6 +205,10 @@ def build_parser() -> argparse.ArgumentParser:
     register_source_actions(sources)
     saved = jobs_sub.add_parser("saved", help="Manage saved searches for a profile.")
     register_saved_actions(saved)
+    from cli.commands.job_shortlist import register_shortlist_actions
+
+    shortlist = jobs_sub.add_parser("shortlist", help="Saved, applied and dismissed postings.")
+    register_shortlist_actions(shortlist)
 
     job_search = jobs_sub.add_parser("search", help="Search, deduplicate and rank jobs.")
     job_search.add_argument("--profile", dest="profile_path", default=argparse.SUPPRESS,
@@ -229,6 +233,8 @@ def build_parser() -> argparse.ArgumentParser:
                             default=None, help="Include postings whose eligibility needs a check.")
     job_search.add_argument("--show-ineligible", action=argparse.BooleanOptionalAction, default=None,
                             help="Also show postings you are not eligible for.")
+    job_search.add_argument("--show-dismissed", action="store_true", default=None,
+                            help="Also show postings you dismissed.")
     job_search.add_argument("--limit", type=int,
                             help="Results per page (default 10).")
     job_search.add_argument("--cursor", help="Show the next page of an earlier search.")

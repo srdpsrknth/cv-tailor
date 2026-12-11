@@ -431,3 +431,69 @@ def test_validation_errors_never_echo_their_input():
     except Exception as error:  # noqa: BLE001
         http = to_http(error)
     assert http.status_code == 400 and "secret-looking-value" not in str(http.detail)
+
+
+# --- WP5: shortlist, dismissed postings and new since the last run (R17, R18, R30) -------------
+
+def _results(client, data):
+    page = client.get(data["results_url"])
+    assert page.status_code == 200, page.text
+    return page.json()
+
+
+def test_r18_shortlist_save_dismiss_hide_show_and_undo(client, boards):
+    data, _ = _search(client, {"query": "analytics", "limit": 50})
+    page = _results(client, data)
+    first = page["results"][0]
+    assert first["mark"]["status"] is None and first["mark"]["freshness"]["label"]
+    assert page["funnel"]["new"] == 0
+
+    saved = client.post(f"{P}/jobs/shortlist", headers=WRITE, json={
+        "key": first["key"], "status": "saved", "run_id": data["run_id"], "aliases": first["aliases"]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["counts"] == {"saved": 1, "applied": 0, "dismissed": 0}
+    listed = client.get(f"{P}/jobs/shortlist").json()
+    assert [row["key"] for row in listed["entries"]] == [first["key"]]
+    assert listed["entries"][0]["posting"]["title"] == first["job"]["title"]
+    assert listed["entries"][0]["status_label"] == "Saved"
+
+    dismissed = client.post(f"{P}/jobs/shortlist", headers=WRITE,
+                            json={"key": first["key"], "status": "dismissed"}).json()
+    assert dismissed["previous"]["status"] == "saved"
+    again = _results(client, _search(client, {"query": "analytics", "limit": 50})[0])
+    assert first["key"] not in [row["key"] for row in again["results"]]
+    reasons = {row["reason"]: row["count"] for row in again["funnel"]["exclusions"]}
+    assert reasons["dismissed"] == 1
+    shown = _results(client, _search(client, {"query": "analytics", "limit": 50, "show_dismissed": True})[0])
+    marks = {row["key"]: row["mark"]["status"] for row in shown["results"]}
+    assert marks[first["key"]] == "dismissed"
+
+    undone = client.post(f"{P}/jobs/shortlist/restore", headers=WRITE,
+                         json={"key": dismissed["key"], "entry": dismissed["previous"]})
+    assert undone.status_code == 200 and undone.json()["entry"]["status"] == "saved"
+    assert client.get(f"{P}/jobs/shortlist", params={"status": "dismissed"}).json()["entries"] == []
+
+
+def test_r18_shortlist_refusals(client, boards):
+    unknown = client.post(f"{P}/jobs/shortlist", headers=WRITE, json={"key": "lever:x:1", "status": "saved"})
+    assert unknown.status_code == 404 and unknown.json()["detail"]["code"] == "unknown_posting"
+    assert client.post(f"{P}/jobs/shortlist", json={"key": "lever:x:1", "status": "saved"}).status_code == 403
+    bad = client.post(f"{P}/jobs/shortlist", headers=WRITE, json={"key": "lever:x:1", "status": "archived"})
+    assert bad.status_code in (400, 422)
+    data, _ = _search(client, {"limit": 5})
+    key = _results(client, data)["results"][0]["key"]
+    wrong = client.post(f"{P}/jobs/shortlist", headers=WRITE, json={
+        "key": key, "status": "saved", "run_id": data["run_id"], "application_id": "x"})
+    assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == "shortlist_invalid"
+    other = client.get(f"/api/v2/profiles/{OTHER}/jobs/shortlist")
+    assert other.status_code == 200 and other.json()["entries"] == []
+
+
+def test_r30_saved_searches_show_their_last_run(client, boards):
+    saved = client.post(f"{P}/jobs/saved-searches", headers=WRITE, json={
+        "name": "Analytics", "query": "analytics", "expected_revision": None}).json()
+    assert saved["searches"][0]["last_run"] is None
+    _search(client, {"saved_search_id": "analytics"})
+    listed = client.get(f"{P}/jobs/saved-searches").json()["searches"][0]
+    assert listed["last_run"]["new"] == 0 and listed["last_run"]["ranked"] > 0
+    assert listed["last_run"]["last_run_at"]

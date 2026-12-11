@@ -564,7 +564,8 @@ def _rank_with_state(snapshot, request, candidate, scope: StateScope, *, now, re
         view = job_state.StateView(sweep, shortlist, sweep.baseline(run_key))
         return rank_snapshot(snapshot, request, candidate, now=now, state=view)
     try:
-        with job_state.update_sweep(scope.profile_id, store=scope.store, now=now) as sweep:
+        with job_state.update_sweep(scope.profile_id, store=scope.store,
+                                     now=now or snapshot.fetched_at) as sweep:
             fresh = sweep.record_snapshot(snapshot, cancelled=cancelled)
             advance = fresh and not cancelled
             if advance:

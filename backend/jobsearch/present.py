@@ -32,6 +32,7 @@ BOARD_STATES = {
 
 EXCLUSION_LABELS = {
     "query_mismatch": "Did not match the query",
+    "dismissed": "Dismissed by you",
     "country_mismatch": "In another country",
     "location_unknown": "Location unknown or uncertain",
     "city_mismatch": "In another city",
@@ -60,6 +61,16 @@ ELIGIBILITY = {
 
 LANGUAGES = {"en": "English", "de": "German", "other": "Another language",
              "mixed": "Mixed languages", "unknown": "Language not detected"}
+
+SHORTLIST_STATUSES = {"saved": "Saved", "applied": "Applied", "dismissed": "Dismissed"}
+
+#: Freshness from the sweep (R17). Expired and unknown are told apart (ADR 0033 §8).
+FRESHNESS = {
+    "live": ("Still listed", "ok"),
+    "missing": ("Missing from the board's last full read", "warn"),
+    "expired": ("No longer listed", "bad"),
+    "unknown": ("Not confirmed by a full read of the board", "neutral"),
+}
 
 LOCATION_CONFIDENCE = {"verified": "Country stated by the source",
                        "inferred": "Country inferred", "unknown": "Country unknown"}
@@ -196,14 +207,38 @@ def present_import(preview) -> dict:
     }
 
 
-def present_saved(saved) -> dict:
+def present_saved(saved, sweep=None) -> dict:
+    """Saved searches, each with its last run and "N new since your last run" (R30)."""
     return {
         "revision": saved.revision,
         "searches": [
             {**search.model_dump(mode="json"),
-             "missing_source_ids": list(search.missing_source_ids(saved.sources))}
+             "missing_source_ids": list(search.missing_source_ids(saved.sources)),
+             "last_run": sweep.run(search.id) if sweep is not None else None}
             for search in saved.searches.searches
         ],
+    }
+
+
+def present_freshness(freshness: dict) -> dict:
+    label, tone = FRESHNESS.get(freshness["state"], FRESHNESS["unknown"])
+    return {**freshness, "label": label, "tone": tone}
+
+
+def present_mark(mark) -> Optional[dict]:
+    if mark is None:
+        return None
+    data = mark.as_dict()
+    data["status_label"] = SHORTLIST_STATUSES.get(data["status"]) if data["status"] else None
+    data["freshness"] = present_freshness(data["freshness"])
+    return data
+
+
+def present_shortlist(view: dict) -> dict:
+    return {
+        "counts": view["counts"],
+        "entries": [{**row, "status_label": SHORTLIST_STATUSES.get(row["status"], row["status"]),
+                     "freshness": present_freshness(row["freshness"])} for row in view["entries"]],
     }
 
 
@@ -241,6 +276,8 @@ def present_item(item, labels: dict, handoff: Callable) -> dict:
     source_label, family_name = labels.get(job.source, (job.source, job.family))
     return {
         "key": job.key,
+        "aliases": list(item.aliases),
+        "mark": present_mark(item.mark),
         "rank": item.rank,
         "job": {
             "title": job.title, "company": job.company or "", "url": job.url or "",
