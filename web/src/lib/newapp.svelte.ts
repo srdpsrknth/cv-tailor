@@ -1,11 +1,19 @@
 import { ApiError } from '../api/http';
 import type { ApiClient } from '../api/types';
-import type { EstimateView, ModelsResponse, NewOptions, PostingReading, WorkRule } from '../api/newapp';
+import type { EstimateView, ModelsResponse, NewOptions, PostingImport, PostingReading, WorkRule } from '../api/newapp';
 import { clearHandoff, peekHandoff, type PostingHandoff } from './handoff';
 import { initialRun, isActive, isTerminal, postingUrlProblem, provenanceFor, reduceRun, type Provenance, type RunAction, type RunState } from './newapp';
 import { runSpend } from './runspend.svelte';
 
 export type EstimateStatus = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
+
+/**
+ * Where the posting text in the form came from (ADR 0033 §9): typed or pasted by the user,
+ * the full posting read from its page, or only the job board's short text.
+ */
+export type TextOrigin = 'manual' | 'full' | 'snippet';
+/** Reading a posting page: a pasted link (R20) or the full text of a Jobs result (R19). */
+export type LinkStatus = 'idle' | 'reading' | 'read' | 'failed';
 
 const STORE_KEY = 'cvtailor.newapp.run';
 
@@ -23,6 +31,7 @@ interface Draft {
   postedOn: string;
   handoffProvenance: Provenance | null;
   questionsText: string;
+  textOrigin?: TextOrigin;
 }
 type Touched = { company: boolean; role: boolean; country: boolean };
 const drafts = new Map<string, Draft>();
@@ -106,6 +115,19 @@ export class NewAppStore {
   startError = $state('');
   cancelError = $state('');
   loadError = $state('');
+  /** Where the posting text came from; any edit by the user makes it `manual`. */
+  textOrigin = $state<TextOrigin>('manual');
+  /** The "Paste a posting link" field (R20). */
+  link = $state('');
+  linkStatus = $state<LinkStatus>('idle');
+  linkError = $state('');
+  /** What was read from the link, shown for checking before it fills the form. */
+  linkPreview = $state<PostingImport | null>(null);
+  /** Reading the full posting for a Jobs result that only had a snippet (R19). */
+  fullStatus = $state<LinkStatus>('idle');
+  fullError = $state('');
+  /** The board the hand-off came from, in words, for the status line. */
+  fullSource = $state('');
   /** A posting chosen in Jobs while this form already held other text: waits for the user's choice. */
   pendingHandoff = $state<PostingHandoff | null>(null);
   run = $state<RunState>(initialRun());
@@ -114,7 +136,7 @@ export class NewAppStore {
 
   private touched: Touched = { company: false, role: false, country: false };
   private timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
-  private seqs = { parse: 0, rule: 0, estimate: 0, questions: 0 };
+  private seqs = { parse: 0, rule: 0, estimate: 0, questions: 0, link: 0, full: 0 };
   private subscription: { close(): void } | null = null;
   private disposed = false;
 
@@ -136,6 +158,7 @@ export class NewAppStore {
       this.url = saved.url;
       this.postedOn = saved.postedOn;
       this.handoffProvenance = saved.handoffProvenance;
+      this.textOrigin = saved.textOrigin ?? 'manual';
       this.questionsText = saved.questionsText;
     }
   }
@@ -218,7 +241,10 @@ export class NewAppStore {
   private takeHandoff(): void {
     if (this.run.phase !== 'idle') return;
     const handoff = peekHandoff(this.profileId);
-    if (!handoff || handoff.job_description.trim() === '') return;
+    if (!handoff) return;
+    // A result with no description can still come over when its page can be read (R19).
+    const fetchable = (handoff.description_kind ?? 'full') !== 'full' && !!handoff.provenance?.url;
+    if (handoff.job_description.trim() === '' && !fetchable) return;
     if (this.text.trim() === '' || this.text === handoff.job_description) this.useHandoff(handoff);
     else this.pendingHandoff = handoff;
   }
@@ -242,7 +268,109 @@ export class NewAppStore {
     this.url = from.url ?? '';
     this.postedOn = (from.posted_at ?? '').slice(0, 10);
     this.setText(handoff.job_description);
+    const kind = handoff.description_kind ?? 'full';
+    this.textOrigin = kind === 'full' ? 'full' : 'snippet';
     if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
+    if (kind !== 'full' && from.url) void this.readFullPosting(from.url, handoff.job_description, from.source ?? '');
+  }
+
+  /**
+   * R19: the board published only a snippet (or nothing), so read the full posting from its
+   * page through the server's safe importer. The user's choice in Jobs started this; it runs
+   * once. The text is replaced only while the form still holds the board's text, so an edit
+   * the user made meanwhile is never overwritten. A refusal leaves the form as it is.
+   */
+  async readFullPosting(url: string, snippet: string, source: string): Promise<void> {
+    const seq = ++this.seqs.full;
+    this.fullStatus = 'reading';
+    this.fullError = '';
+    this.fullSource = source;
+    try {
+      const read = await this.api.importUrl(this.profileId, url);
+      if (this.disposed || seq !== this.seqs.full) return;
+      if (this.text === snippet && this.run.phase === 'idle') {
+        this.setText(read.description);
+        this.textOrigin = 'full';
+        this.fullStatus = 'read';
+      } else {
+        this.fullStatus = 'idle';
+      }
+    } catch (e) {
+      if (this.disposed || seq !== this.seqs.full) return;
+      this.fullStatus = 'failed';
+      this.fullError = messageOf(e);
+    }
+  }
+
+  dismissFullStatus(): void {
+    this.seqs.full++;
+    this.fullStatus = 'idle';
+    this.fullError = '';
+  }
+
+  // --- a pasted posting link (R20) -----------------------------------------------------
+
+  setLink(value: string): void {
+    this.link = value;
+    if (this.linkStatus === 'failed') {
+      this.linkStatus = 'idle';
+      this.linkError = '';
+    }
+  }
+
+  /** One user-started read of the page; nothing in the form changes until `useLinkPreview`. */
+  async readLink(): Promise<void> {
+    const url = this.link.trim();
+    if (!url) {
+      this.linkStatus = 'failed';
+      this.linkError = 'Paste the link to the posting first.';
+      return;
+    }
+    const seq = ++this.seqs.link;
+    this.linkStatus = 'reading';
+    this.linkError = '';
+    this.linkPreview = null;
+    try {
+      const read = await this.api.importUrl(this.profileId, url);
+      if (this.disposed || seq !== this.seqs.link) return;
+      this.linkPreview = read;
+      this.linkStatus = 'read';
+    } catch (e) {
+      if (this.disposed || seq !== this.seqs.link) return;
+      this.linkStatus = 'failed';
+      this.linkError = messageOf(e);
+    }
+  }
+
+  /** Fill the form from the checked preview; every field stays editable afterwards. */
+  useLinkPreview(): void {
+    const read = this.linkPreview;
+    if (!read || this.run.phase !== 'idle') return;
+    this.company = read.company;
+    this.role = read.title;
+    const code = read.country.trim();
+    this.country = code ? (this.options?.countries.find((c) => c.code === code)?.name ?? (read.country_name || code)) : '';
+    this.touched = { company: read.company !== '', role: read.title !== '', country: code !== '' };
+    const from = read.provenance;
+    this.handoffProvenance = {
+      url: from.url ?? null, source: from.source ?? null, posted_at: from.posted_at ?? null, transferred_at: from.transferred_at ?? null,
+    };
+    this.url = from.url ?? '';
+    this.postedOn = (read.date_posted ?? '').slice(0, 10);
+    this.setText(read.description);
+    this.textOrigin = 'full';
+    this.linkPreview = null;
+    this.linkStatus = 'idle';
+    this.link = '';
+    this.seqs.full++;
+    this.fullStatus = 'idle';
+    if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
+  }
+
+  discardLinkPreview(): void {
+    this.seqs.link++;
+    this.linkPreview = null;
+    this.linkStatus = 'idle';
   }
 
   /** Keep the text already in the form and drop the waiting hand-off. */
@@ -261,6 +389,7 @@ export class NewAppStore {
         epoch: this.epoch, text: this.text, company: this.company, role: this.role, country: this.country,
         layoutId: this.layoutId, model: this.model, touched: { ...this.touched },
         url: this.url, postedOn: this.postedOn, handoffProvenance: this.handoffProvenance, questionsText: this.questionsText,
+        textOrigin: this.textOrigin,
       });
     }
     runSpend.clear();
@@ -275,6 +404,7 @@ export class NewAppStore {
 
   setText(value: string): void {
     this.text = value;
+    this.textOrigin = 'manual';
     this.confirming = false;
     this.startError = '';
     if (value.trim() === '') {
@@ -594,6 +724,13 @@ export class NewAppStore {
     this.url = '';
     this.postedOn = '';
     this.handoffProvenance = null;
+    this.textOrigin = 'manual';
+    this.link = '';
+    this.linkPreview = null;
+    this.linkStatus = 'idle';
+    this.linkError = '';
+    this.fullStatus = 'idle';
+    this.fullError = '';
     this.questionsText = '';
     this.questionList = [];
     this.questionCount = 0;

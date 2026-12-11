@@ -9,6 +9,7 @@ import type {
   GenerationRequest,
   ModelsResponse,
   NewOptions,
+  PostingImport,
   PostingReading,
   RunEvent,
   RunOutcome,
@@ -18,7 +19,7 @@ import type {
   WorkRule,
 } from './generated';
 
-export type { CuratedModelOut, ModelsResponse, NewOptions, PostingReading, RunEvent, RunOutcome, RunStarted, RunStatus, SpendSummary, WorkRule };
+export type { CuratedModelOut, ModelsResponse, NewOptions, PostingImport, PostingReading, RunEvent, RunOutcome, RunStarted, RunStatus, SpendSummary, WorkRule };
 
 /** `Estimate` is an open object on the wire; these are the fields the screen reads. */
 export interface EstimateView {
@@ -50,6 +51,12 @@ export interface NewAppApi {
   /** The server's posting validation, plus what it can read from the posting. Free. */
   parsePosting(profileId: string, text: string): Promise<PostingReading>;
   newOptions(profileId: string): Promise<NewOptions>;
+  /**
+   * Free, no model call: the server reads one posting page (R19, R20) if the site's robots.txt
+   * allows it and the address is public. A refusal is an `ApiError` (422 `import_refused`)
+   * whose message says what to do instead.
+   */
+  importUrl(profileId: string, url: string): Promise<PostingImport>;
   /** The candidate's own work-authorization rule for a country, read from the profile. */
   workRule(profileId: string, country: string): Promise<WorkRule>;
   listModels(): Promise<ModelsResponse>;
@@ -76,12 +83,13 @@ const enc = encodeURIComponent;
 /** The methods http.ts does not already define; it supplies `request`, `startRun`, `subscribeRun` and `cancelRun`. */
 export function newAppHttp(request: <T>(method: string, path: string, body?: unknown) => Promise<T>): Pick<
   NewAppApi,
-  'parsePosting' | 'newOptions' | 'workRule' | 'listModels' | 'runVocabulary' | 'estimate' | 'getRun' | 'listRuns' | 'getSpend'
+  'parsePosting' | 'newOptions' | 'importUrl' | 'workRule' | 'listModels' | 'runVocabulary' | 'estimate' | 'getRun' | 'listRuns' | 'getSpend'
 > {
   const p = (profileId: string) => `/profiles/${enc(profileId)}`;
   return {
     parsePosting: (profileId, text) => request('POST', `${p(profileId)}/new/parse`, { job_description: text }),
     newOptions: (profileId) => request('GET', `${p(profileId)}/new/options`),
+    importUrl: (profileId, url) => request('POST', `${p(profileId)}/new/import-url`, { url }),
     workRule: (profileId, country) => request('GET', `${p(profileId)}/new/work-rule?country=${enc(country)}`),
     listModels: () => request('GET', '/models'),
     runVocabulary: () => request('GET', '/generation/events'),

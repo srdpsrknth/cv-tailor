@@ -3,6 +3,7 @@
   import type { ApiClient } from '../api/types';
   import BeforeRun from '../components/newapp/BeforeRun.svelte';
   import PortalQuestions from '../components/newapp/PortalQuestions.svelte';
+  import PostingLink from '../components/newapp/PostingLink.svelte';
   import PostingPaste from '../components/newapp/PostingPaste.svelte';
   import PostingSource from '../components/newapp/PostingSource.svelte';
   import ReadFields from '../components/newapp/ReadFields.svelte';
@@ -72,9 +73,25 @@
     </div>
   {/if}
 
+  {#if idle && store.fullStatus === 'reading'}
+    <div class="banner" role="status">
+      <span>Reading the full posting from {store.fullSource || 'its page'}. The job board’s short text is in the form until then.</span>
+    </div>
+  {:else if idle && store.fullStatus === 'read'}
+    <div class="banner" role="status">
+      <span>The full posting was read from its page and is in the form.</span>
+      <button class="linkbtn" onclick={() => store.dismissFullStatus()}>Dismiss</button>
+    </div>
+  {:else if idle && store.fullStatus === 'failed'}
+    <div class="banner warn" role="alert">
+      <span>The full posting could not be read. {store.fullError} {store.text.trim() ? 'The job board’s short text is in the form.' : 'The job board published no text for it.'}</span>
+      <button class="linkbtn" onclick={() => store.dismissFullStatus()}>Dismiss</button>
+    </div>
+  {/if}
+
   {#if idle}
     <div class="na-grid">
-      <div class="ng-post na-post-stack"><PostingPaste {store} /><PortalQuestions {store} /></div>
+      <div class="ng-post na-post-stack"><PostingLink {store} /><PostingPaste {store} /><PortalQuestions {store} /></div>
       <div class="ng-fields"><ReadFields {store} /><PostingSource {store} /><RunOptions {store} /></div>
       <div class="ng-run"><BeforeRun {store} /></div>
     </div>

@@ -318,3 +318,107 @@ describe('the hand-off from Jobs (WP11 → WP6)', () => {
     expect(store.pendingHandoff).toBeNull();
   });
 });
+
+describe('the full posting for a Jobs result with only a snippet (R19)', () => {
+  const SNIPPET = 'Clinical data analyst for phase III trials. Short summary from the job board, more on the page.';
+  const snippetHandoff = (url: string, job_description = SNIPPET) =>
+    stampHandoff({
+      job_description, company: 'Examplepharma', role: 'Clinical Data Analyst', work_country: '',
+      provenance: { source: 'Examplepharma (Arbeitnow)', url, posted_at: '2026-12-01T00:00:00+00:00' },
+      description_kind: job_description ? 'snippet' : 'none',
+    }, 'analyst_a');
+  beforeEach(() => clearHandoff());
+
+  it('reads the full posting on arrival and keeps the board’s provenance in words', async () => {
+    setHandoff(snippetHandoff('https://example.test/jobs/7'));
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 20, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    expect(store.textOrigin).toBe('snippet');
+    await vi.waitFor(() => expect(store.fullStatus).toBe('read'));
+    expect(store.text).toMatch(/^Clinical Data Analyst\n\nExamplepharma runs phase II and III trials/);
+    expect(store.textOrigin).toBe('full');
+    expect(store.provenance).toMatchObject({ url: 'https://example.test/jobs/7', source: 'Examplepharma (Arbeitnow)', posted_at: '2026-12-01T00:00:00+00:00' });
+    expect(store.provenance?.transferred_at).toBeTruthy();
+    store.dispose();
+  });
+
+  it('keeps the form and says why when the site refuses, even with no text at all', async () => {
+    setHandoff(snippetHandoff('https://example.test/robots/7', ''));
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 21, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    await vi.waitFor(() => expect(store.fullStatus).toBe('failed'));
+    expect(store.fullError).toMatch(/does not allow automated reading/);
+    expect(store.text).toBe('');
+    expect([store.company, store.role, store.url]).toEqual(['Examplepharma', 'Clinical Data Analyst', 'https://example.test/robots/7']);
+    store.dispose();
+  });
+
+  it('never overwrites an edit made while the page was being read', async () => {
+    let release: () => void = () => undefined;
+    const base = createMockApi();
+    const api: ApiClient = { ...base, importUrl: async (p, u) => { await new Promise<void>((r) => { release = r; }); return base.importUrl(p, u); } };
+    setHandoff(snippetHandoff('https://example.test/jobs/8'));
+    const store = new NewAppStore(api, 'analyst_a', 22, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    expect(store.fullStatus).toBe('reading');
+    store.setText(SNIPPET + ' My own note.');
+    release();
+    await vi.waitFor(() => expect(store.fullStatus).toBe('idle'));
+    expect(store.text).toBe(SNIPPET + ' My own note.');
+    expect(store.textOrigin).toBe('manual');
+    store.dispose();
+  });
+});
+
+describe('paste a posting link (R20)', () => {
+  beforeEach(() => clearHandoff());
+
+  it('previews what was read and changes the form only on use', async () => {
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 30, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    store.setText('My own text that stays until I choose otherwise.');
+    store.setLink('https://careers.example.test/jobs/42');
+    await store.readLink();
+    expect(store.linkStatus).toBe('read');
+    expect(store.linkPreview?.title).toBe('Clinical Data Analyst');
+    expect(store.text).toBe('My own text that stays until I choose otherwise.');
+    store.useLinkPreview();
+    expect(store.text).toMatch(/^Clinical Data Analyst/);
+    expect([store.role, store.company, store.country, store.postedOn]).toEqual(['Clinical Data Analyst', 'Examplepharma', 'Switzerland', '2026-12-02']);
+    expect(store.provenance).toMatchObject({ url: 'https://careers.example.test/jobs/42', source: 'careers.example.test (pasted link)' });
+    expect(store.textOrigin).toBe('full');
+    expect(store.linkPreview).toBeNull();
+    // Every field stays editable; an edit makes the text the person's own.
+    store.setField('role', 'Senior Clinical Data Analyst');
+    store.setText(store.text + '\nEdited.');
+    expect(store.role).toBe('Senior Clinical Data Analyst');
+    expect(store.textOrigin).toBe('manual');
+    store.dispose();
+  });
+
+  it('shows a refusal with what to do instead and leaves the form alone', async () => {
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 31, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    store.setLink('https://example.test/robots/1');
+    await store.readLink();
+    expect(store.linkStatus).toBe('failed');
+    expect(store.linkError).toMatch(/does not allow automated reading.*copy the text/i);
+    expect(store.text).toBe('');
+    store.setLink('https://example.test/jobs/1');
+    expect(store.linkStatus).toBe('idle');
+    store.dispose();
+  });
+
+  it('asks for a link before reading and can discard a preview', async () => {
+    const store = new NewAppStore(createMockApi(), 'analyst_a', 32, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    await store.readLink();
+    expect(store.linkError).toMatch(/Paste the link/);
+    store.setLink('https://example.test/jobs/2');
+    await store.readLink();
+    store.discardLinkPreview();
+    expect(store.linkPreview).toBeNull();
+    expect(store.text).toBe('');
+    store.dispose();
+  });
+});

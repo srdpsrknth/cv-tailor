@@ -32,8 +32,9 @@ export function signalCountLabel(count: number): string {
 /** What the "Use this posting" button promises, so a posting without text is not a surprise. */
 export function useHint(result: Pick<JobResultView, 'has_description' | 'handoff' | 'job'>): string {
   const bits: string[] = [];
-  if (!result.has_description) bits.push('The source published no description, so you will paste it.');
-  else if (result.job.description_kind === 'snippet') bits.push('The source published only a snippet; paste the full posting if you have it.');
+  const readable = !!result.job.url;
+  if (!result.has_description) bits.push(readable ? 'The source published no description; New application will try to read it from the posting page.' : 'The source published no description, so you will paste it.');
+  else if (result.job.description_kind === 'snippet') bits.push(readable ? 'The source published only a snippet; New application will try to read the full posting from its page.' : 'The source published only a snippet; paste the full posting if you have it.');
   if (!result.handoff.work_country) bits.push('The source did not verify a country, so you will choose it.');
   return bits.join(' ');
 }

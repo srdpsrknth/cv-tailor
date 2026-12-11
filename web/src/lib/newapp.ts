@@ -291,3 +291,41 @@ export function provenanceFor(url: string, postedOn: string, handoff: Provenance
   };
   return Object.values(result).some((v) => v) ? result : null;
 }
+
+/** How a posting page was read (R20), in words. */
+export function importMethodLabel(method: string): string {
+  if (method === 'json-ld') return 'The page’s structured job data';
+  if (method === 'json-ld+text') return 'Structured job data, with the text from the page';
+  if (method === 'text') return 'The page’s text (check it carefully)';
+  return method;
+}
+
+/** An ISO date or date-time as a day, e.g. 2 Dec 2026; "Not stated" when absent or unreadable. */
+export function postedDayLabel(value: string | null | undefined): string {
+  if (!value) return 'Not stated';
+  const day = value.slice(0, 10);
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** "From Acme (Lever), added 10 Dec 2026, 14:03." for a posting chosen in Jobs or read from a link. */
+export function provenanceLine(provenance: Provenance | null): string {
+  if (!provenance) return '';
+  const source = provenance.source || 'the job source';
+  let when = '';
+  if (provenance.transferred_at) {
+    const at = new Date(provenance.transferred_at);
+    if (!Number.isNaN(at.getTime())) {
+      when = `, added ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+    }
+  }
+  return `From ${source}${when}.`;
+}
+
+/** Where the text in the posting box came from (ADR 0033 §9: full, snippet, failed or manual). */
+export function textOriginLabel(origin: 'manual' | 'full' | 'snippet', fullFailed: boolean): string {
+  if (origin === 'full') return 'The full posting, read from its page.';
+  if (origin === 'snippet') return fullFailed ? 'Only the job board’s short text: the full posting could not be read.' : 'Only the job board’s short text so far.';
+  return '';
+}

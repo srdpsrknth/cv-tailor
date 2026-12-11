@@ -54,7 +54,7 @@ function posting(n: number, title: string, company: string, board: ConfiguredSou
     eligibility: 'eligible', eligibility_label: 'Eligible', eligibility_tone: 'ok', eligibility_meaning: 'Nothing found in the posting rules you out.',
     findings: [], posting_language: 'en', posting_language_label: 'English', language_requirements: [], seniority: [],
     location_confidence: 'verified', location_label: 'Country stated by the source', has_description: true, duplicates: [],
-    handoff: { job_description: description, company, role: title, work_country: 'DE', provenance: { url, source: board.source_id, posted_at: '2026-11-20T00:00:00+00:00', transferred_at: null } },
+    handoff: { job_description: description, company, role: title, work_country: 'DE', provenance: { url, source: `${board.label} (${board.family_name})`, posted_at: '2026-11-20T00:00:00+00:00', transferred_at: null }, description_kind: 'full' },
     ...over,
   };
 }
@@ -108,7 +108,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
       const board = readable[i % readable.length];
       const over: Partial<JobResultView> = i === 1
         ? { eligibility: 'uncertain', eligibility_label: 'Check first', eligibility_tone: 'warn', eligibility_meaning: 'Something open decides whether you can apply.', findings: [{ code: 'language_level_unknown', eligibility: 'uncertain', detail: 'The posting asks for German; your level is not confirmed.', evidence: 'gute Deutschkenntnisse' }], posting_language: 'de', posting_language_label: 'German', location_confidence: 'inferred', location_label: 'Country inferred' }
-        : i === 2 ? { has_description: false, job: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).job, description: '', description_kind: 'none' }, handoff: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).handoff, job_description: '', work_country: '' } }
+        : i === 2 ? { has_description: false, job: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).job, description: '', description_kind: 'none' }, handoff: { ...posting(i + 1, titles[i % titles.length], 'Sample Metrics', board).handoff, job_description: '', work_country: '', description_kind: 'none' } }
           : {};
       return posting(i + 1, titles[i % titles.length], i % 2 ? 'Sample Metrics' : 'Nordwind Analytics (sample)', board, over);
     }) : [];

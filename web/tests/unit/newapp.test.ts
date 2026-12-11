@@ -169,3 +169,19 @@ describe('run state machine', () => {
     expect(fresh.jobId).toBeNull();
   });
 });
+
+describe('posting import labels (R19, R20)', () => {
+  it('names how a page was read, the day and where it came from', async () => {
+    const { importMethodLabel, postedDayLabel, provenanceLine, textOriginLabel } = await import('../../src/lib/newapp');
+    expect(importMethodLabel('json-ld')).toMatch(/structured job data/);
+    expect(importMethodLabel('text')).toMatch(/check it carefully/);
+    expect(postedDayLabel('2026-12-02')).toBe('2 Dec 2026');
+    expect(postedDayLabel('2026-11-15T09:30:00+01:00')).toBe('15 Nov 2026');
+    expect(postedDayLabel(null)).toBe('Not stated');
+    expect(provenanceLine({ url: 'u', source: 'Acme (Lever)', posted_at: null, transferred_at: null })).toBe('From Acme (Lever).');
+    expect(provenanceLine({ url: 'u', source: 'Acme (Lever)', posted_at: null, transferred_at: '2026-12-10T14:03:00+00:00' })).toMatch(/^From Acme \(Lever\), added 10 Dec 2026/);
+    expect(provenanceLine(null)).toBe('');
+    expect(textOriginLabel('snippet', true)).toMatch(/could not be read/);
+    expect(textOriginLabel('manual', false)).toBe('');
+  });
+});

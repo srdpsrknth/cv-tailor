@@ -95,6 +95,11 @@ describe('use hint', () => {
     expect(useHint({ has_description: false, handoff: handoff(''), job: job('none') })).toMatch(/paste it.*choose it/);
     expect(useHint({ has_description: true, handoff: handoff('DE'), job: job('snippet') })).toMatch(/snippet/);
   });
+  it('says New application will read the page when the result has a link (R19)', () => {
+    const linked = (kind: string) => ({ ...job(kind), url: 'https://example.test/1' });
+    expect(useHint({ has_description: false, handoff: handoff('DE'), job: linked('none') })).toMatch(/try to read it from the posting page/);
+    expect(useHint({ has_description: true, handoff: handoff('DE'), job: linked('snippet') })).toMatch(/read the full posting/);
+  });
 });
 
 describe('handoff to New application', () => {

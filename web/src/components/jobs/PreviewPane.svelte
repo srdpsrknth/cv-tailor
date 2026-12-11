@@ -21,7 +21,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="jobs-desc" tabindex="0" role="region" aria-label="Posting text">{result.job.description}</div>
     {:else}
-      <p class="muted">The source published no description. After you choose this posting, paste it into New application.</p>
+      <p class="muted">The source published no description. After you choose this posting, New application tries to read it from the posting page; if the site does not allow that, paste it there.</p>
     {/if}
   {:else}
     <p class="muted">Choose Preview on a result to read it here.</p>

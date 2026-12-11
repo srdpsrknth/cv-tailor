@@ -55,6 +55,29 @@ export function createNewAppMock(wait: () => Promise<void>): Pick<NewAppApi, key
       const [role, company] = first.split(/,\s+/);
       return { valid, message, characters: t.length, lines: lines.length, minimum: 50, company: valid ? (company ?? null) : null, role: valid ? (role ?? null) : null, work_country: /germany/i.test(t.slice(0, 200)) ? 'Germany' : null };
     },
+    async importUrl(_p, url) {
+      await wait();
+      // Synthetic: a link containing "robots", "private" or "pdf" shows the matching refusal.
+      const refuse = (reason: string, message: string) => {
+        throw new ApiError(422, 'import_refused', message, [{ path: 'url', message }]);
+      };
+      if (/robots/i.test(url)) refuse('robots_disallowed', 'This site does not allow automated reading of this page. Copy the text from the posting instead.');
+      if (/private|localhost|127\.0\.0\.1/i.test(url)) refuse('private_address', 'This link points to a private or local network address, which is never read. Paste the posting text instead.');
+      if (/\.pdf$/i.test(url)) refuse('wrong_type', 'The link is not a web page (for example a PDF or an image). Copy the posting text instead.');
+      if (!/^https?:\/\//i.test(url.trim())) refuse('invalid_url', 'This is not a web address CV Tailor can read. Check the link, or paste the posting text instead.');
+      const host = new URL(url.trim()).hostname;
+      const text = /plain/i.test(url);
+      return {
+        title: 'Clinical Data Analyst', company: text ? '' : 'Examplepharma', location: text ? '' : 'Basel, Switzerland',
+        country: text ? '' : 'CH', country_name: text ? '' : 'Switzerland',
+        description: 'Clinical Data Analyst\n\nExamplepharma runs phase II and III trials across Europe. You will clean, review and report clinical trial data.\n\nWhat you bring\n- SQL and R or SAS\n- Two years in a CRO or sponsor\n- Fluent English; German is a plus',
+        date_posted: text ? null : '2026-12-02', valid_through: text ? null : '2027-01-31', employment_type: text ? '' : 'Full-time',
+        salary: text ? '' : 'CHF 95,000–110,000 per year', url: url.trim(), remote: false, method: text ? 'text' : 'json-ld',
+        notes: text ? ['This page has no structured job data, so its text was read. Check the posting text and the details before you use them.'] : [],
+        final_url: url.trim(), redirects: 0, extractor_version: 1,
+        provenance: { url: url.trim(), source: `${host} (pasted link)`, posted_at: text ? null : '2026-12-02', transferred_at: new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00') },
+      };
+    },
     async newOptions() {
       await wait();
       return {
