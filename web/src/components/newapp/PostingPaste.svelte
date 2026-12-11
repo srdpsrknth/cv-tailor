@@ -21,7 +21,7 @@
     <textarea
       id="np-posting"
       value={store.text}
-      oninput={(e) => store.setText(e.currentTarget.value)}
+      oninput={(e) => store.editText(e.currentTarget.value)}
       aria-describedby="np-posting-help np-posting-problem"
       aria-invalid={shown}
       spellcheck="false"

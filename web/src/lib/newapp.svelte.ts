@@ -14,6 +14,10 @@ export type EstimateStatus = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
 export type TextOrigin = 'manual' | 'full' | 'snippet';
 /** Reading a posting page: a pasted link (R20) or the full text of a Jobs result (R19). */
 export type LinkStatus = 'idle' | 'reading' | 'read' | 'failed';
+/** The full-posting read for a Jobs result also knows when leaving the screen stopped it. */
+export type FullStatus = LinkStatus | 'interrupted';
+/** What a full-posting read needs to be tried again. */
+interface FullRequest { url: string; source: string }
 
 const STORE_KEY = 'cvtailor.newapp.run';
 
@@ -32,6 +36,9 @@ interface Draft {
   handoffProvenance: Provenance | null;
   questionsText: string;
   textOrigin?: TextOrigin;
+  userEdited?: boolean;
+  /** A full-posting read that was still running, or failed, when the screen was left. */
+  fullRequest?: FullRequest | null;
 }
 type Touched = { company: boolean; role: boolean; country: boolean };
 const drafts = new Map<string, Draft>();
@@ -124,7 +131,11 @@ export class NewAppStore {
   /** What was read from the link, shown for checking before it fills the form. */
   linkPreview = $state<PostingImport | null>(null);
   /** Reading the full posting for a Jobs result that only had a snippet (R19). */
-  fullStatus = $state<LinkStatus>('idle');
+  fullStatus = $state<FullStatus>('idle');
+  /** The user typed in the posting box since it was last filled from Jobs or a link. */
+  userEdited = $state(false);
+  /** The read to try again after a failure or an interrupted read. */
+  fullRequest = $state<FullRequest | null>(null);
   fullError = $state('');
   /** The board the hand-off came from, in words, for the status line. */
   fullSource = $state('');
@@ -159,6 +170,12 @@ export class NewAppStore {
       this.postedOn = saved.postedOn;
       this.handoffProvenance = saved.handoffProvenance;
       this.textOrigin = saved.textOrigin ?? 'manual';
+      this.userEdited = saved.userEdited ?? false;
+      if (saved.fullRequest) {
+        this.fullRequest = saved.fullRequest;
+        this.fullSource = saved.fullRequest.source;
+        this.fullStatus = 'interrupted';
+      }
       this.questionsText = saved.questionsText;
     }
   }
@@ -271,7 +288,8 @@ export class NewAppStore {
     const kind = handoff.description_kind ?? 'full';
     this.textOrigin = kind === 'full' ? 'full' : 'snippet';
     if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
-    if (kind !== 'full' && from.url) void this.readFullPosting(from.url, handoff.job_description, from.source ?? '');
+    this.userEdited = false;
+    if (kind !== 'full' && from.url) void this.readFullPosting(from.url, from.source ?? '');
   }
 
   /**
@@ -280,15 +298,19 @@ export class NewAppStore {
    * once. The text is replaced only while the form still holds the board's text, so an edit
    * the user made meanwhile is never overwritten. A refusal leaves the form as it is.
    */
-  async readFullPosting(url: string, snippet: string, source: string): Promise<void> {
+  async readFullPosting(url: string, source: string): Promise<void> {
     const seq = ++this.seqs.full;
     this.fullStatus = 'reading';
     this.fullError = '';
     this.fullSource = source;
+    this.fullRequest = { url, source };
     try {
       const read = await this.api.importUrl(this.profileId, url);
       if (this.disposed || seq !== this.seqs.full) return;
-      if (this.text === snippet && this.run.phase === 'idle') {
+      this.fullRequest = null;
+      // An explicit flag, not a text comparison: an empty snippet must not match a box the
+      // user typed in and then cleared.
+      if (!this.userEdited && this.run.phase === 'idle') {
         this.setText(read.description);
         this.textOrigin = 'full';
         this.fullStatus = 'read';
@@ -306,6 +328,19 @@ export class NewAppStore {
     this.seqs.full++;
     this.fullStatus = 'idle';
     this.fullError = '';
+    this.fullRequest = null;
+  }
+
+  /** Try the full-posting read again after a failure, or after leaving the screen stopped it. */
+  retryFullPosting(): void {
+    const request = this.fullRequest;
+    if (request && this.run.phase === 'idle') void this.readFullPosting(request.url, request.source);
+  }
+
+  /** The user's own typing in the posting box (the box's input handler). */
+  editText(value: string): void {
+    this.userEdited = true;
+    this.setText(value);
   }
 
   // --- a pasted posting link (R20) -----------------------------------------------------
@@ -359,11 +394,13 @@ export class NewAppStore {
     this.postedOn = (read.date_posted ?? '').slice(0, 10);
     this.setText(read.description);
     this.textOrigin = 'full';
+    this.userEdited = false;
     this.linkPreview = null;
     this.linkStatus = 'idle';
     this.link = '';
     this.seqs.full++;
     this.fullStatus = 'idle';
+    this.fullRequest = null;
     if (this.country) this.later('rule', this.debounce.rule, () => this.runRule());
   }
 
@@ -389,7 +426,8 @@ export class NewAppStore {
         epoch: this.epoch, text: this.text, company: this.company, role: this.role, country: this.country,
         layoutId: this.layoutId, model: this.model, touched: { ...this.touched },
         url: this.url, postedOn: this.postedOn, handoffProvenance: this.handoffProvenance, questionsText: this.questionsText,
-        textOrigin: this.textOrigin,
+        textOrigin: this.textOrigin, userEdited: this.userEdited,
+        fullRequest: this.fullStatus === 'reading' || this.fullStatus === 'failed' || this.fullStatus === 'interrupted' ? this.fullRequest : null,
       });
     }
     runSpend.clear();
@@ -731,6 +769,8 @@ export class NewAppStore {
     this.linkError = '';
     this.fullStatus = 'idle';
     this.fullError = '';
+    this.fullRequest = null;
+    this.userEdited = false;
     this.questionsText = '';
     this.questionList = [];
     this.questionCount = 0;

@@ -85,7 +85,18 @@
   {:else if idle && store.fullStatus === 'failed'}
     <div class="banner warn" role="alert">
       <span>The full posting could not be read. {store.fullError} {store.text.trim() ? 'The job board’s short text is in the form.' : 'The job board published no text for it.'}</span>
-      <button class="linkbtn" onclick={() => store.dismissFullStatus()}>Dismiss</button>
+      <span class="banner-actions">
+        <button class="linkbtn" onclick={() => store.retryFullPosting()}>Try again</button>
+        <button class="linkbtn" onclick={() => store.dismissFullStatus()}>Dismiss</button>
+      </span>
+    </div>
+  {:else if idle && store.fullStatus === 'interrupted'}
+    <div class="banner" role="status">
+      <span>Reading the full posting from {store.fullSource || 'its page'} stopped when you left this screen.</span>
+      <span class="banner-actions">
+        <button class="linkbtn" onclick={() => store.retryFullPosting()}>Read the full posting</button>
+        <button class="linkbtn" onclick={() => store.dismissFullStatus()}>Dismiss</button>
+      </span>
     </div>
   {/if}
 

@@ -361,7 +361,7 @@ describe('the full posting for a Jobs result with only a snippet (R19)', () => {
     const store = new NewAppStore(api, 'analyst_a', 22, { parse: 0, estimate: 0, rule: 0 });
     await store.init();
     expect(store.fullStatus).toBe('reading');
-    store.setText(SNIPPET + ' My own note.');
+    store.editText(SNIPPET + ' My own note.');
     release();
     await vi.waitFor(() => expect(store.fullStatus).toBe('idle'));
     expect(store.text).toBe(SNIPPET + ' My own note.');
@@ -419,6 +419,62 @@ describe('paste a posting link (R20)', () => {
     store.discardLinkPreview();
     expect(store.linkPreview).toBeNull();
     expect(store.text).toBe('');
+    store.dispose();
+  });
+});
+
+describe('the full-posting read after review (R19)', () => {
+  const emptyHandoff = (url: string) =>
+    stampHandoff({
+      job_description: '', company: 'Examplemed', role: 'Data Analyst', work_country: '',
+      provenance: { source: 'Examplemed (Arbeitnow)', url }, description_kind: 'none',
+    }, 'analyst_a');
+  beforeEach(() => clearHandoff());
+
+  it('keeps a box the user typed in and then cleared, even when the board text was empty', async () => {
+    let release: () => void = () => undefined;
+    const base = createMockApi();
+    const api: ApiClient = { ...base, importUrl: async (p, u) => { await new Promise<void>((r) => { release = r; }); return base.importUrl(p, u); } };
+    setHandoff(emptyHandoff('https://example.test/jobs/40'));
+    const store = new NewAppStore(api, 'analyst_a', 40, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    store.editText('typed');
+    store.editText('');
+    release();
+    await vi.waitFor(() => expect(store.fullStatus).toBe('idle'));
+    expect(store.text).toBe('');
+    store.dispose();
+  });
+
+  it('offers the read again after leaving the screen stopped it', async () => {
+    const base = createMockApi();
+    const api: ApiClient = { ...base, importUrl: () => new Promise(() => undefined) };
+    setHandoff(emptyHandoff('https://example.test/jobs/41'));
+    const first = new NewAppStore(api, 'analyst_a', 41, { parse: 0, estimate: 0, rule: 0 });
+    await first.init();
+    expect(first.fullStatus).toBe('reading');
+    first.dispose();
+    const again = new NewAppStore(createMockApi(), 'analyst_a', 41, { parse: 0, estimate: 0, rule: 0 });
+    expect(again.fullStatus).toBe('interrupted');
+    expect(again.fullSource).toBe('Examplemed (Arbeitnow)');
+    await again.init();
+    again.retryFullPosting();
+    await vi.waitFor(() => expect(again.fullStatus).toBe('read'));
+    expect(again.text).toMatch(/^Clinical Data Analyst/);
+    again.dispose();
+  });
+
+  it('can try a failed read again', async () => {
+    let fail = true;
+    const base = createMockApi();
+    const api: ApiClient = { ...base, importUrl: async (p, u) => { if (fail) throw new ApiError(422, 'import_refused', 'The site took too long to answer.'); return base.importUrl(p, u); } };
+    setHandoff(emptyHandoff('https://example.test/jobs/42'));
+    const store = new NewAppStore(api, 'analyst_a', 42, { parse: 0, estimate: 0, rule: 0 });
+    await store.init();
+    await vi.waitFor(() => expect(store.fullStatus).toBe('failed'));
+    fail = false;
+    store.retryFullPosting();
+    await vi.waitFor(() => expect(store.fullStatus).toBe('read'));
     store.dispose();
   });
 });
