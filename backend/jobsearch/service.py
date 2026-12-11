@@ -567,7 +567,8 @@ def _rank_with_state(snapshot, request, candidate, scope: StateScope, *, now, re
         with job_state.update_sweep(scope.profile_id, store=scope.store,
                                      now=now or snapshot.fetched_at) as sweep:
             fresh = sweep.record_snapshot(snapshot, cancelled=cancelled)
-            advance = fresh and not cancelled
+            # A cached rerun is the same run again, unless the search has never been recorded.
+            advance = not cancelled and (fresh or sweep.run(run_key) is None)
             if advance:
                 sweep.record_run(run_key, snapshot, new=0, ranked=0)
             view = job_state.StateView(sweep, shortlist, sweep.baseline(run_key))

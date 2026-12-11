@@ -194,12 +194,54 @@ test('saves the current search, runs it and deletes it', async ({ page }) => {
   await saved.getByRole('button', { name: 'Run Analytics titles e2e' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Results' })).toBeVisible();
   await expect(page.getByLabel('Query', { exact: true })).toHaveValue('title:analytics');
+  // WP5 (R30): the saved search now shows when it last ran.
+  await expect(saved).toContainText('Last run');
 
   await saved.getByRole('button', { name: 'Delete Analytics titles e2e' }).click();
   await expect(page.getByRole('group', { name: 'Delete Analytics titles e2e?' })).toBeFocused();
   await page.getByRole('button', { name: 'Delete search' }).click();
   await expect(saved.getByRole('button', { name: 'Run Analytics titles e2e' })).toHaveCount(0);
   await expect(saved).toContainText('Deleted “Analytics titles e2e”.');
+});
+
+test('saves, dismisses with Restore, hides dismissed postings and lists the shortlist (R17, R18)', async ({ page }) => {
+  await open(page, 1440);
+  await search(page);
+  const results = page.getByRole('list', { name: 'Search results' });
+  const shortlist = page.getByTestId('shortlist');
+  const first = results.getByRole('article').first();
+  const firstTitle = (await first.getByRole('heading', { level: 3 }).getByRole('link').innerText()).replace(/\s*\(opens.*$/, '');
+
+  await first.getByRole('button', { name: /^Save\s*:/ }).click();
+  await expect(first.getByRole('button', { name: /^Saved\s*:/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shortlist).toContainText(firstTitle);
+  await expect(shortlist).toContainText('Still listed');
+
+  // Dismiss collapses the card; keyboard focus lands on Restore, and Restore undoes it.
+  const second = results.getByRole('article').nth(1);
+  await second.getByRole('button', { name: /^Dismiss\s*:/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(second.getByRole('button', { name: /^Restore\s*:/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(second.getByRole('button', { name: /^Dismiss\s*:/ })).toBeFocused();
+
+  // Dismissed postings leave the next search and come back on request.
+  await second.getByRole('button', { name: /^Dismiss\s*:/ }).click();
+  await expect(second.getByRole('button', { name: /^Restore\s*:/ })).toBeVisible();
+  await search(page);
+  await page.getByRole('button', { name: 'Show 1 dismissed' }).click();
+  await expect(page.getByRole('button', { name: 'Hide dismissed postings' })).toBeVisible();
+  await expect(results.getByRole('button', { name: /^Restore\s*:/ })).toHaveCount(1);
+
+  // The Shortlist filter and Remove with Undo; leave the shared store as it was.
+  await shortlist.getByRole('button', { name: /^Dismissed/ }).click();
+  await expect(shortlist.getByRole('listitem')).toHaveCount(1);
+  await shortlist.getByRole('button', { name: /^All/ }).click();
+  while (await shortlist.getByRole('button', { name: /^Remove\s*:/ }).count()) {
+    await shortlist.getByRole('button', { name: /^Remove\s*:/ }).first().click();
+    await expect(shortlist.getByRole('button', { name: 'Undo' })).toBeFocused();
+  }
+  await expect(shortlist).toContainText('Nothing yet.');
 });
 
 test('a failed page move keeps the page and the cursor, and Try again repeats it', async ({ page }) => {

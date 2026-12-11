@@ -202,6 +202,15 @@ def test_r30_each_saved_search_keeps_its_own_last_run(tmp_path):
     assert state.load_sweep("sample", store=store).run("weekly")["new"] == 1
 
 
+def test_r30_a_first_run_from_the_feed_cache_still_records_the_run(tmp_path):
+    store = _store(tmp_path)
+    entry = lever_entry("a")
+    _search(store, [entry], {entry: [lever_posting("1", "Data Analyst", description=EN)]}, at=day(0),
+            saved="weekly", cached=True)
+    run = state.load_sweep("sample", store=store).run("weekly")
+    assert run is not None and run["new"] == 0 and run["ranked"] == 1
+
+
 def test_r30_paging_a_snapshot_reads_marks_without_recording(tmp_path):
     store = _store(tmp_path)
     entry = lever_entry("a")

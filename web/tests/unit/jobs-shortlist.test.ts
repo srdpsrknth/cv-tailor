@@ -71,12 +71,12 @@ describe('result cards', () => {
     setup();
     await searchAndWait(user);
     const card = within(results()).getAllByRole('article')[0];
-    await user.click(within(card).getByRole('button', { name: /^Save:/ }));
-    const pressed = await within(card).findByRole('button', { name: /^Saved:/ }, LONG);
+    await user.click(within(card).getByRole('button', { name: /^Save\s*:/ }));
+    const pressed = await within(card).findByRole('button', { name: /^Saved\s*:/ }, LONG);
     expect(pressed).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(within(shortlistSection()).getByRole('button', { name: /^Saved/ })).toHaveTextContent('Saved 2'));
     await user.click(pressed);
-    expect(await within(card).findByRole('button', { name: /^Save:/ }, LONG)).toHaveAttribute('aria-pressed', 'false');
+    expect(await within(card).findByRole('button', { name: /^Save\s*:/ }, LONG)).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('collapses a dismissed card with Restore, moves focus there, and Restore undoes it', async () => {
@@ -84,12 +84,12 @@ describe('result cards', () => {
     setup();
     await searchAndWait(user);
     const card = within(results()).getAllByRole('article')[0];
-    await user.click(within(card).getByRole('button', { name: /^Dismiss:/ }));
-    const restore = await within(card).findByRole('button', { name: /^Restore:/ }, LONG);
+    await user.click(within(card).getByRole('button', { name: /^Dismiss\s*:/ }));
+    const restore = await within(card).findByRole('button', { name: /^Restore\s*:/ }, LONG);
     await waitFor(() => expect(restore).toHaveFocus());
     expect(within(card).getByText('Dismissed. Later searches hide it.')).toBeInTheDocument();
     await user.click(restore);
-    const back = await within(card).findByRole('button', { name: /^Dismiss:/ }, LONG);
+    const back = await within(card).findByRole('button', { name: /^Dismiss\s*:/ }, LONG);
     await waitFor(() => expect(back).toHaveFocus());
   });
 
@@ -97,21 +97,21 @@ describe('result cards', () => {
     const user = userEvent.setup();
     setup();
     await searchAndWait(user);
-    await user.click(within(results()).getAllByRole('button', { name: /^Dismiss:/ })[0]);
-    await within(results()).findByRole('button', { name: /^Restore:/ });
+    await user.click(within(results()).getAllByRole('button', { name: /^Dismiss\s*:/ })[0]);
+    await within(results()).findByRole('button', { name: /^Restore\s*:/ });
     await searchAndWait(user);
     const show = await screen.findByRole('button', { name: 'Show 1 dismissed' });
-    expect(within(results()).queryByRole('button', { name: /^Restore:/ })).toBeNull();
+    expect(within(results()).queryByRole('button', { name: /^Restore\s*:/ })).toBeNull();
     await user.click(show);
     await screen.findByRole('button', { name: 'Hide dismissed postings' }, LONG);
-    expect(await within(results()).findByRole('button', { name: /^Restore:/ })).toBeInTheDocument();
+    expect(await within(results()).findByRole('button', { name: /^Restore\s*:/ })).toBeInTheDocument();
   });
 
   it('says so beside the card when the shortlist cannot be changed', async () => {
     const user = userEvent.setup();
     setup(() => ({ changeShortlist: vi.fn().mockRejectedValue(new ApiError(409, 'state_unreadable', 'job_shortlist.json is not valid JSON.')) }));
     await searchAndWait(user);
-    await user.click(within(results()).getAllByRole('button', { name: /^Save:/ })[0]);
+    await user.click(within(results()).getAllByRole('button', { name: /^Save\s*:/ })[0]);
     expect(await within(results()).findByRole('alert')).toHaveTextContent('job_shortlist.json is not valid JSON.');
   });
 });
