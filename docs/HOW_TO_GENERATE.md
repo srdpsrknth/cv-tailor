@@ -143,9 +143,34 @@ command itself. A saved file makes the input inspectable and repeatable. The CLI
 rejects input starting with a CV Tailor invocation before any paid call and prints
 the posting's length and first line before generation.
 
-> **Tip:** if a website blocks copying, the posting is often also readable via the
-> page's "JobPosting" data. Ask an agent to fetch it, or paste it from the email
-> alert. Never guess at requirements you cannot read.
+> **Tip:** if a website blocks copying, try **Paste a posting link** in New application,
+> or `jobs import-url` in the CLI (see [Reading a posting from its link](#reading-a-posting-from-its-link)).
+> They read the page's "JobPosting" data or its text, only where the site allows automated
+> reading. Otherwise paste the text from the email alert. Never guess at requirements you cannot read.
+
+#### Reading a posting from its link
+
+New application has **Paste a posting link**. Paste the address and choose **Read the posting**.
+CV Tailor reads that one page, then shows **Check what was read**: role, company, location, the
+dates, employment type and salary when the page states them, how it was read and the posting
+text. **Use this posting** fills the form, and every field stays editable; **Discard** leaves the
+form alone. No AI model is used and nothing is saved until you start a run.
+
+The page is read only when the site's robots.txt allows it, the address is a public `http` or
+`https` address on the standard port, and the page is an HTML page of at most 3 MiB. A page with
+structured "JobPosting" data is read from that; otherwise its main text is read, and a note asks
+you to check it. When a site refuses (for example *This site does not allow automated reading
+of this page. Copy the text from the posting instead.*), paste the text into **Job posting** as
+usual.
+
+The CLI does the same:
+
+```bash
+python cvtailor.py --profile-id sample-analyst jobs import-url "https://jobs.example.com/postings/123" --out posting.txt
+```
+
+It prints what was read and, with `--out`, writes the posting text to a new file for
+`generate --job-file`. `--json` prints every field.
 
 ### 2. Generate
 
@@ -663,7 +688,7 @@ Open **Jobs**. It searches the same boards as the CLI, for the candidate chosen 
 - **While it runs:** each board reports as it finishes; **Cancel search** keeps the boards already read. Reloading the page returns to the same search.
 - **Results:** one ranking across all boards, paged with **Previous page** and **Next page**. Boards that failed, were held by policy or came from the cache are named above the results; **How N postings became M results** shows the funnel and what each filter removed. Workday careers pages appear as links to check yourself.
 - **Saved searches:** **Save this search** keeps the query and filters under a name; **Run** and **Delete** are beside each one.
-- **Use this posting** opens New application with the posting, company, role and its link filled in.
+- **Use this posting** opens New application with the posting, company, role and its link filled in. When the board published only a snippet or no text, New application reads the full posting from its page (same rules as [Reading a posting from its link](#reading-a-posting-from-its-link)); an edit you make meanwhile is kept, and a refusal keeps the board's text with the reason. **Where the posting came from** names the board in words, for example *From Acme (Lever), added 10 Dec 2026, 14:03*.
 
 ### Configure sources
 
