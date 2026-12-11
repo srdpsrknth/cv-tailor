@@ -133,6 +133,18 @@ def test_r3_verifier_leaves_out_a_board_without_european_postings_or_that_failed
     assert verifier.build_entries(candidates, state, date(2026, 12, 11)) == []
 
 
+def test_r3_verifier_asks_again_only_boards_that_answered_429(tmp_path):
+    path = tmp_path / "state.jsonl"
+    records = [
+        {"source_id": "workable:busy-test", "ok": False, "state": "rate_limited"},
+        {"source_id": "lever:gone-test", "ok": False, "state": "failed"},
+        {"source_id": "lever:open-test", "ok": True, "postings": 0, "facts": []},
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    assert set(verifier._state(path)) == {"workable:busy-test", "lever:gone-test", "lever:open-test"}
+    assert set(verifier._state(path, retry_rate_limited=True)) == {"lever:gone-test", "lever:open-test"}
+
+
 # --- R3: adding catalogue boards to a candidate's own list ---------------------------------------
 
 @pytest.fixture

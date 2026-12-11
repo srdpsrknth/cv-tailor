@@ -664,6 +664,19 @@ Open **Jobs**. It searches the same boards as the CLI, for the candidate chosen 
 - **Results:** one ranking across all boards, paged with **Previous page** and **Next page**. Boards that failed, were held by policy or came from the cache are named above the results; **How N postings became M results** shows the funnel and what each filter removed. Workday careers pages appear as links to check yourself.
 - **Saved searches:** **Save this search** keeps the query and filters under a name; **Run** and **Delete** are beside each one.
 - **Use this posting** opens New application with the posting, company, role and its link filled in.
+- **What to search for:** the first time you open Jobs for a candidate, it suggests domains (for example medtech, CRO and life sciences, data and analytics roles) and markets (Germany, Austria, Switzerland, Ireland, the Netherlands, the rest of the EU, remote in Europe) from the profile's roles, skills and locations. Confirm or change them. The coverage table then counts the switched-on boards per domain and market and names each gap, for example "No boards for CRO, pharma and life sciences in Ireland". **Change domains and markets** edits the choice. It is saved per candidate as `profiles/<id>/job_targets.yaml` in the private store.
+- **Starter catalogue:** under the board editor, **Add from the starter catalogue** lists public employer boards that were each checked live once, with the check date and the number of open postings seen. Filter by domain, market or employer name, tick the boards you want and choose **Add N boards**; they are copied into this candidate's own list. A gap's **Browse the catalogue** button opens the catalogue on that domain and market. The catalogue is shared and holds no candidate data.
+- **Board health:** each board in the editor shows whether its last search worked, when it was last read and how old its cached copy is. A board that fails three searches in a row is marked **Failing** with a hint on how to fix it; it is not removed. Failing boards are also marked in the board list under **How N postings became M results**.
+
+#### Jooble (optional, needs your own free key)
+
+Jooble is the first keyed job aggregator. It is the one official API found that covers Ireland. It returns short snippets with a link to Jooble and never decides that a posting has expired. To use it:
+
+1. Request a free key for Ireland at `https://ie.jooble.org/api/about` (one key per country).
+2. Add `JOOBLE_API_KEY_IE=<your key>` to `.env` (never commit it; `.env.example` lists the variable names). Other countries use `JOOBLE_API_KEY_<CC>`, for example `JOOBLE_API_KEY_DE`.
+3. Restart CV Tailor, then add the board **Jooble** with country `ie` in the board editor, or with `jobs sources add jooble ie`.
+
+A Jooble key allows about 100 requests a day; each search uses at most two. Without the key, the board shows "Add JOOBLE_API_KEY_IE to .env…" and is skipped without any request.
 
 ### Configure sources
 

@@ -74,7 +74,7 @@ Don't reopen these without the user.
 
 Agents add questions here instead of guessing, and ask the user in chat as well. The user answers inline. Move each answered question into the Decisions table with a date.
 
-- *(none open; Q2–Q5 answered 2026-12-10, see Decisions)*
+- **Q6 (WP10, 2026-12-11): Jooble's terms for personal use.** Jooble publishes no separate API terms; its site terms (effective 2026-12-07) allow personal viewing and bar bots on the *Site*, and the API form asks for a website. The adapter is built and stays inactive until `JOOBLE_API_KEY_IE` is set. When requesting the Ireland key at `ie.jooble.org/api/about`, could you ask Jooble to confirm that one person reading results in a private desktop app is allowed? If they say no, remove the `jooble` board; the code can stay switched off. This supersedes the 2026-11-30 deferral under Q2.
 
 ## Work packages
 
@@ -94,7 +94,7 @@ Status values: `todo`, `claimed: <agent/model>, <date>`, `in review`, `done (<sh
 | WP7 | Superseded by WP7a (2026-12-09 revision) | — | | |
 | WP8 | Optional paid enrichment | todo | | |
 | WP9 | Retire old modules, docs, ADR approval, final PR | todo | | Since WP7a these are unreachable dead code (no route, CLI command or test calls them): `app_bridge.search_from_fields`, `app_bridge.run_job_search`, `app_bridge.source_coverage` and `services/job_connectors.py` with its `SAMPLE_*` boards. Delete them with the other `services/job_*.py` modules. |
-| WP10 | Source coverage: catalogues, per-profile domains, careers-page connector, keyed aggregators, source health | claimed: Claude Code (Sonnet 5.5), 2026-12-10 | `arundhathi/job-search-redesign--wp10` | |
+| WP10 | Source coverage: catalogues, per-profile domains, careers-page connector, keyed aggregators, source health | first round in review (catalogue, domains and markets, coverage, health, Jooble); the careers-page connector waits for WP6 | `arundhathi/job-search-redesign--wp10` | see log |
 | WP11 | User intent: suggested searches, intent filters, must-have terms | todo | | |
 
 ## Sync protocol

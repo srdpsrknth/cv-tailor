@@ -132,13 +132,16 @@ def check_board(entry, fetcher: RunFetcher, adapters: dict) -> dict:
     return {"ok": True, "postings": len(facts), "facts": facts, "requests": ctx.requests}
 
 
-def _state(path: Path) -> dict:
+def _state(path: Path, *, retry_rate_limited: bool = False) -> dict:
+    """The latest outcome per board. A 429 showed no postings, so it may be asked again once."""
     seen = {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 record = json.loads(line)
                 seen[record["source_id"]] = record
+    if retry_rate_limited:
+        seen = {k: v for k, v in seen.items() if v.get("state") != "rate_limited"}
     return seen
 
 
@@ -173,17 +176,20 @@ def main() -> int:
     parser.add_argument("--state", type=Path, required=True, help="JSONL file of outcomes (append-only)")
     parser.add_argument("--output", type=Path, default=CATALOGUE_PATH)
     parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--interval", type=float, default=1.0, help="seconds between requests to one host")
+    parser.add_argument("--retry-rate-limited", action="store_true",
+                        help="ask again, once, the boards whose provider answered 429 (they showed no postings)")
     args = parser.parse_args()
 
     candidates = parse_candidates(args.candidates.read_text(encoding="utf-8"))
-    state = _state(args.state)
+    state = _state(args.state, retry_rate_limited=args.retry_rate_limited)
     if args.live:
         from jobsearch.registry import default_adapters
 
         adapters = default_adapters()
         sources = [source_for(f, r, c.identifier, c.company) for c in candidates for f, r in c.options]
         allows = request_policy(sources)
-        policy = FetchPolicy(max_in_flight=args.workers, min_interval=1.0, request_budget=100_000,
+        policy = FetchPolicy(max_in_flight=args.workers, min_interval=args.interval, request_budget=100_000,
                              request_timeout=15.0, run_deadline=6 * 3600.0)
         fetcher = RunFetcher(policy=policy, cache=FeedCache(ttl=0), refresh=True, allows=allows)
         lock = threading.Lock()
@@ -222,8 +228,7 @@ def main() -> int:
         print(f"requests made: {fetcher.requests_made}")
 
     entries = build_entries(candidates, state, date.today())
-    # Keep earlier verified entries whose candidates were removed from the list? No:
-    # the candidate list is the source of truth, so the output is rebuilt from it.
+    # The candidate list is the source of truth: the output is rebuilt from it and the state.
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(dump_catalogue(entries, verified_with=TOOL_ID), encoding="utf-8")
     load_catalogue(args.output)  # validate what was written

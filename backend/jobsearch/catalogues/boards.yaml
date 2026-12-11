@@ -1,4 +1,2596 @@
-# Public starter catalogue (R3); written by tools/verify_catalogue.py.
+# Public starter catalogue of employer boards (R3). Not tied to any candidate.
+# Written by tools/verify_catalogue.py from live checks; do not edit by hand.
 version: 1
 verified_with: tools/verify_catalogue.py
-entries: []
+entries:
+- family: dvinci
+  identifier: gmg
+  company: GMG
+  domains:
+  - healthcare
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 13
+  countries:
+    DE: 8
+- family: dvinci
+  identifier: intermed-karriere
+  company: Intermed
+  domains:
+  - healthcare
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 25
+  countries:
+    DE: 21
+- family: dvinci
+  identifier: mvz-uhlenbrock
+  company: MVZ Uhlenbrock
+  domains:
+  - healthcare
+  - life-sciences
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 22
+  countries:
+    DE: 22
+- family: dvinci
+  identifier: prodinger
+  company: Prodinger
+  domains:
+  - data-analytics
+  - finance
+  - consulting
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 27
+  countries:
+    DE: 27
+- family: greenhouse
+  identifier: adyen
+  company: Adyen
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 233
+  countries:
+    NL: 69
+    SG: 13
+    GB: 9
+    DE: 7
+    SE: 3
+    CZ: 2
+    IT: 2
+    BE: 1
+    ES: 1
+    FR: 1
+    PL: 1
+- family: greenhouse
+  identifier: affirm
+  company: Affirm
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 219
+  countries:
+    CA: 71
+    PL: 17
+    ES: 15
+    US: 11
+    GB: 1
+- family: greenhouse
+  identifier: airbnb
+  company: Airbnb
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  - consumer-retail
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 179
+  countries:
+    US: 64
+    CA: 24
+    FR: 12
+    GB: 9
+    ES: 8
+    IN: 8
+    SG: 6
+    AU: 3
+    IE: 3
+    IT: 3
+    DE: 2
+    BE: 1
+    GR: 1
+    LU: 1
+    NL: 1
+    PT: 1
+- family: greenhouse
+  identifier: airship
+  company: Airship
+  domains:
+  - marketing-analytics
+  - software
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    FR: 1
+- family: greenhouse
+  identifier: applovin
+  company: AppLovin
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 35
+  countries:
+    CA: 14
+    DE: 5
+    SG: 1
+    US: 1
+- family: greenhouse
+  identifier: appsflyer
+  company: AppsFlyer
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 45
+  countries:
+    PL: 3
+    GB: 2
+- family: greenhouse
+  identifier: asana
+  company: Asana
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 113
+  countries:
+    PL: 22
+    DE: 3
+    IE: 3
+    FR: 1
+    GB: 1
+    SG: 1
+- family: greenhouse
+  identifier: autoscout24
+  company: AutoScout24
+  domains:
+  - data-analytics
+  - software
+  - mobility-industry
+  markets:
+  - de
+  - at
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 37
+  countries:
+    DE: 27
+    CA: 3
+    IT: 3
+    NL: 3
+    AT: 1
+- family: greenhouse
+  identifier: bitpanda
+  company: Bitpanda
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - finance
+  markets:
+  - de
+  - at
+  - eu
+  verified_on: '2026-12-11'
+  postings: 26
+  countries:
+    AT: 18
+    ES: 7
+    DE: 5
+    RO: 4
+- family: greenhouse
+  identifier: bitwarden
+  company: Bitwarden
+  domains:
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 35
+  countries:
+    GB: 4
+    US: 1
+- family: greenhouse
+  identifier: bloomreach
+  company: Bloomreach
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 52
+  countries:
+    CZ: 18
+    SK: 18
+    US: 7
+    DE: 2
+    GB: 2
+    IN: 2
+    SG: 2
+    FR: 1
+- family: greenhouse
+  identifier: canonical
+  company: Canonical
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 319
+  countries:
+    GB: 20
+    CA: 2
+- family: greenhouse
+  identifier: celonis
+  company: Celonis
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ch
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 246
+  countries:
+    DE: 59
+    ES: 24
+    IN: 23
+    FR: 19
+    GB: 19
+    NL: 11
+    CH: 9
+    DK: 4
+    CA: 2
+    IT: 2
+    SE: 1
+- family: greenhouse
+  identifier: coinbase
+  company: Coinbase
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - finance
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 251
+  countries:
+    US: 170
+    CA: 12
+    GB: 12
+    IN: 9
+    SG: 9
+    IE: 3
+    LU: 3
+    AU: 1
+    DE: 1
+- family: greenhouse
+  identifier: collibra
+  company: Collibra
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 21
+  countries:
+    US: 13
+    AU: 2
+    BE: 2
+    CZ: 2
+    GB: 1
+    SG: 1
+- family: greenhouse
+  identifier: commercetools
+  company: commercetools
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 18
+  countries:
+    US: 9
+    DE: 6
+    GB: 2
+    NL: 1
+- family: greenhouse
+  identifier: contentful
+  company: Contentful
+  domains:
+  - software
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 47
+  countries:
+    US: 28
+    GB: 10
+    DE: 3
+    FR: 3
+    IE: 1
+    NL: 1
+- family: greenhouse
+  identifier: datadog
+  company: Datadog
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - at
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 386
+  countries:
+    US: 160
+    FR: 29
+    IE: 23
+    SG: 18
+    NL: 17
+    GB: 16
+    AU: 11
+    ES: 5
+    IN: 5
+    DE: 3
+    DK: 2
+    SE: 2
+    AT: 1
+    IT: 1
+    PL: 1
+    PT: 1
+- family: greenhouse
+  identifier: dataiku
+  company: Dataiku
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 29
+  countries:
+    US: 18
+    FR: 7
+    GB: 4
+    ES: 2
+- family: greenhouse
+  identifier: discord
+  company: Discord
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 31
+  countries:
+    AU: 1
+    CA: 1
+    PT: 1
+- family: greenhouse
+  identifier: dropbox
+  company: Dropbox
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 93
+  countries:
+    CA: 32
+    PL: 6
+    IE: 3
+    AU: 2
+    SG: 2
+- family: greenhouse
+  identifier: duolingo
+  company: Duolingo
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 64
+  countries:
+    GB: 2
+    IN: 1
+- family: greenhouse
+  identifier: feedzai
+  company: Feedzai
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 14
+  countries:
+    PT: 8
+    DE: 1
+    GB: 1
+    NL: 1
+- family: greenhouse
+  identifier: figma
+  company: Figma
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 150
+  countries:
+    US: 83
+    GB: 17
+    DE: 7
+    CA: 5
+    FR: 3
+    IN: 3
+    SG: 1
+- family: greenhouse
+  identifier: fivetran
+  company: Fivetran
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 177
+  countries:
+    US: 98
+    IN: 24
+    CA: 6
+    GB: 4
+    IE: 4
+    DE: 3
+    AU: 2
+- family: greenhouse
+  identifier: flatironhealth
+  company: Flatiron Health
+  domains:
+  - life-sciences
+  - data-analytics
+  - marketing-analytics
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 28
+  countries:
+    GB: 5
+    DE: 2
+    US: 2
+- family: greenhouse
+  identifier: flipdish
+  company: Flipdish
+  domains:
+  - marketing-analytics
+  - software
+  markets:
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 11
+  countries:
+    GB: 4
+    IE: 4
+- family: greenhouse
+  identifier: flix
+  company: Flix
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - mobility-industry
+  markets:
+  - de
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 181
+  countries:
+    DE: 59
+    PL: 28
+    BG: 15
+    PT: 13
+    HR: 2
+    NL: 2
+    CZ: 1
+    GB: 1
+    RO: 1
+- family: greenhouse
+  identifier: gitlab
+  company: GitLab
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - at
+  - ch
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 232
+  countries:
+    US: 106
+    CA: 40
+    GB: 37
+    IN: 16
+    PL: 16
+    DE: 10
+    FR: 9
+    SG: 9
+    AU: 8
+    ES: 8
+    NL: 7
+    IE: 6
+    AT: 2
+    SE: 2
+    CH: 1
+- family: greenhouse
+  identifier: grafanalabs
+  company: Grafana Labs
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 126
+  countries:
+    US: 46
+    DE: 15
+    CA: 14
+    GB: 13
+    ES: 11
+    IE: 11
+    SE: 10
+    NL: 3
+    AU: 1
+    FR: 1
+- family: greenhouse
+  identifier: hellofresh
+  company: HelloFresh
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - consumer-retail
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 359
+  countries:
+    US: 115
+    DE: 77
+    CA: 71
+    NL: 19
+    GB: 15
+    PL: 15
+    AU: 11
+    FR: 10
+    DK: 4
+    IE: 3
+    SE: 1
+- family: greenhouse
+  identifier: helsing
+  company: Helsing
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 165
+  countries:
+    DE: 118
+    GB: 36
+    ES: 14
+    FR: 12
+    SE: 2
+- family: greenhouse
+  identifier: intercom
+  company: Intercom
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 135
+  countries:
+    IE: 49
+    GB: 21
+    DE: 9
+    AU: 6
+- family: greenhouse
+  identifier: isomorphiclabs
+  company: Isomorphic Labs
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - ch
+  verified_on: '2026-12-11'
+  postings: 42
+  countries:
+    GB: 42
+    CH: 1
+- family: greenhouse
+  identifier: jetbrains
+  company: JetBrains
+  domains:
+  - software
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    DE: 3
+    CZ: 2
+    NL: 2
+    PL: 2
+    ES: 1
+    US: 1
+- family: greenhouse
+  identifier: klaviyo
+  company: Klaviyo
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 128
+  countries:
+    CA: 23
+    GB: 8
+    IE: 8
+    AU: 5
+    SG: 4
+    DE: 2
+    FR: 2
+- family: greenhouse
+  identifier: konux
+  company: KONUX
+  domains:
+  - data-analytics
+  - software
+  - mobility-industry
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 2
+- family: greenhouse
+  identifier: learnupon
+  company: LearnUpon
+  domains:
+  - software
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 6
+  countries:
+    AU: 1
+    IE: 1
+- family: greenhouse
+  identifier: make
+  company: Make
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 9
+  countries:
+    ES: 5
+    CZ: 4
+- family: greenhouse
+  identifier: mentimeter
+  company: Mentimeter
+  domains:
+  - software
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 17
+  countries:
+    SE: 13
+    DE: 1
+- family: greenhouse
+  identifier: mixpanel
+  company: Mixpanel
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 43
+  countries:
+    SG: 5
+    IN: 4
+    GB: 3
+    AU: 1
+- family: greenhouse
+  identifier: moia
+  company: MOIA
+  domains:
+  - mobility-industry
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 2
+- family: greenhouse
+  identifier: mongodb
+  company: MongoDB
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ch
+  - ie
+  - eu
+  verified_on: '2026-12-11'
+  postings: 443
+  countries:
+    IE: 76
+    US: 45
+    DE: 11
+    GB: 11
+    SG: 10
+    FR: 6
+    ES: 3
+    PL: 3
+    SE: 3
+    CH: 2
+    IT: 2
+    IN: 1
+- family: greenhouse
+  identifier: mozilla
+  company: Mozilla
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 139
+  countries:
+    DE: 22
+    CA: 19
+    FR: 15
+    BE: 10
+    FI: 9
+    NL: 9
+    ES: 8
+    SE: 8
+    DK: 1
+    PL: 1
+- family: greenhouse
+  identifier: n26
+  company: N26
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 27
+  countries:
+    DE: 16
+    ES: 11
+    FR: 1
+- family: greenhouse
+  identifier: natera
+  company: Natera
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 216
+  countries:
+    CA: 56
+    DE: 2
+    IN: 2
+    IT: 1
+    US: 1
+- family: greenhouse
+  identifier: navvis
+  company: NavVis
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 28
+  countries:
+    DE: 22
+    DK: 1
+    'NO': 1
+    SE: 1
+- family: greenhouse
+  identifier: nlcventures
+  company: NLC Ventures
+  domains:
+  - medtech
+  - life-sciences
+  markets:
+  - de
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    NL: 3
+    DE: 1
+- family: greenhouse
+  identifier: northbeam
+  company: Northbeam
+  domains:
+  - data-analytics
+  - marketing-analytics
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 30
+  countries:
+    US: 14
+    CA: 9
+- family: greenhouse
+  identifier: okta
+  company: Okta
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 341
+  countries:
+    IN: 68
+    CA: 62
+    US: 59
+    IE: 16
+    AU: 8
+    GB: 5
+    SG: 5
+    PL: 2
+    DE: 1
+    ES: 1
+- family: greenhouse
+  identifier: pinterest
+  company: Pinterest
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - ch
+  - ie
+  verified_on: '2026-12-11'
+  postings: 131
+  countries:
+    US: 99
+    CA: 14
+    IE: 7
+    SG: 7
+    GB: 3
+    CH: 2
+- family: greenhouse
+  identifier: planetscale
+  company: PlanetScale
+  domains:
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    US: 1
+- family: greenhouse
+  identifier: proton
+  company: Proton
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - ch
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 47
+  countries:
+    CH: 20
+    FR: 18
+    ES: 16
+    GB: 10
+- family: greenhouse
+  identifier: raisin
+  company: Raisin
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - finance
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 34
+  countries:
+    DE: 24
+    US: 6
+    GB: 5
+    ES: 1
+- family: greenhouse
+  identifier: recast
+  company: Recast
+  domains:
+  - data-analytics
+  - marketing-analytics
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries: {}
+- family: greenhouse
+  identifier: recursionpharmaceuticals
+  company: Recursion
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 22
+  countries:
+    US: 7
+    GB: 2
+- family: greenhouse
+  identifier: reddit
+  company: Reddit
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 176
+  countries:
+    US: 94
+    CA: 31
+    GB: 13
+    NL: 6
+    SG: 4
+    AU: 2
+    DE: 1
+    IE: 1
+- family: greenhouse
+  identifier: robinhood
+  company: Robinhood
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - finance
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 188
+  countries:
+    CA: 116
+    GB: 5
+    LU: 4
+    LT: 1
+    SG: 1
+    SI: 1
+- family: greenhouse
+  identifier: samsara
+  company: Samsara
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 309
+  countries:
+    US: 110
+    CA: 66
+    GB: 23
+    DE: 8
+    FR: 4
+    NL: 2
+    IN: 1
+    PL: 1
+- family: greenhouse
+  identifier: sigmacomputing
+  company: Sigma Computing
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 78
+  countries:
+    CA: 30
+    GB: 8
+    AU: 2
+    US: 1
+- family: greenhouse
+  identifier: similarweb
+  company: Similarweb
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 47
+  countries:
+    CZ: 6
+    GB: 5
+    SG: 2
+    CA: 1
+- family: greenhouse
+  identifier: solarisbank
+  company: Solaris
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 14
+  countries:
+    DE: 14
+- family: greenhouse
+  identifier: squarespace
+  company: Squarespace
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 23
+  countries:
+    IE: 4
+- family: greenhouse
+  identifier: staffbase
+  company: Staffbase
+  domains:
+  - software
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 24
+  countries:
+    DE: 12
+    CA: 5
+    US: 5
+    GB: 3
+- family: greenhouse
+  identifier: sumup
+  company: SumUp
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - finance
+  markets:
+  - de
+  - at
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 344
+  countries:
+    GB: 85
+    IT: 76
+    FR: 44
+    DE: 30
+    BG: 14
+    IE: 13
+    ES: 11
+    BE: 3
+    FI: 3
+    NL: 3
+    PT: 3
+    AT: 2
+    HR: 2
+    LT: 1
+    LU: 1
+    PL: 1
+    SE: 1
+- family: greenhouse
+  identifier: tines
+  company: Tines
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 35
+  countries:
+    US: 23
+    IE: 5
+    CA: 3
+    AU: 1
+- family: greenhouse
+  identifier: toast
+  company: Toast
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 279
+  countries:
+    CA: 33
+    IE: 33
+    US: 29
+    GB: 10
+    IN: 8
+    AU: 3
+    DE: 1
+- family: greenhouse
+  identifier: traderepublicbank
+  company: Trade Republic
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 38
+  countries:
+    DE: 6
+    FR: 4
+    GB: 2
+- family: greenhouse
+  identifier: triplewhale
+  company: Triple Whale
+  domains:
+  - marketing-analytics
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 16
+  countries:
+    GB: 4
+    US: 1
+- family: greenhouse
+  identifier: trustpilot
+  company: Trustpilot
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 51
+  countries:
+    GB: 21
+    DK: 19
+    DE: 5
+    NL: 3
+- family: greenhouse
+  identifier: twilio
+  company: Twilio
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 110
+  countries:
+    US: 49
+    IN: 10
+    IE: 8
+    SG: 6
+    CA: 5
+    GB: 5
+    AU: 3
+    EE: 1
+    ES: 1
+- family: greenhouse
+  identifier: twistbioscience
+  company: Twist Bioscience
+  domains:
+  - life-sciences
+  - data-analytics
+  - marketing-analytics
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 68
+  countries:
+    CA: 26
+- family: greenhouse
+  identifier: typeform
+  company: Typeform
+  domains:
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 6
+  countries:
+    GB: 4
+    DE: 3
+    IE: 3
+    NL: 3
+    PT: 3
+    ES: 2
+    US: 2
+- family: greenhouse
+  identifier: vercel
+  company: Vercel
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 78
+  countries:
+    GB: 10
+    DE: 5
+    US: 2
+    AU: 1
+- family: greenhouse
+  identifier: verve
+  company: Verve
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 34
+  countries:
+    US: 13
+    IE: 9
+    DE: 8
+    GB: 2
+    IN: 2
+- family: greenhouse
+  identifier: wallapop
+  company: Wallapop
+  domains:
+  - data-analytics
+  - consumer-retail
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    ES: 5
+- family: greenhouse
+  identifier: wikimedia
+  company: Wikimedia
+  domains:
+  - data-analytics
+  - public-research
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 14
+  countries: {}
+- family: greenhouse
+  identifier: wolt
+  company: Wolt
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - consumer-retail
+  markets:
+  - de
+  - at
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 204
+  countries:
+    DE: 28
+    FI: 24
+    HU: 16
+    DK: 11
+    GR: 9
+    SE: 8
+    CZ: 7
+    GB: 7
+    HR: 6
+    PL: 5
+    SK: 5
+    LV: 4
+    'NO': 4
+    RO: 4
+    AT: 3
+    BG: 3
+    EE: 3
+    SI: 3
+    LT: 2
+- family: greenhouse
+  identifier: wooga
+  company: Wooga
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 3
+- family: lever
+  identifier: agicap
+  company: Agicap
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 22
+  countries:
+    DE: 9
+    FR: 8
+    IT: 2
+    ES: 1
+    US: 1
+- family: lever
+  identifier: anchorage
+  company: Anchorage
+  domains:
+  - finance
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 10
+  countries:
+    US: 6
+    SG: 3
+- family: lever
+  identifier: blablacar
+  company: BlaBlaCar
+  domains:
+  - mobility-industry
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 7
+  countries:
+    FR: 4
+    PL: 1
+- family: lever
+  identifier: cartrawler
+  company: CarTrawler
+  domains:
+  - data-analytics
+  - software
+  - mobility-industry
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 10
+  countries:
+    IE: 10
+- family: lever
+  identifier: farfetch
+  company: Farfetch
+  domains:
+  - data-analytics
+  - consumer-retail
+  markets:
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 46
+  countries:
+    PT: 29
+    GB: 11
+    US: 2
+    NL: 1
+- family: lever
+  identifier: insify
+  company: Insify
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 17
+  countries:
+    NL: 17
+- family: lever
+  identifier: jobandtalent
+  company: Jobandtalent
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 30
+  countries:
+    ES: 14
+    US: 7
+    GB: 3
+    SE: 1
+- family: lever
+  identifier: kinsta
+  company: Kinsta
+  domains:
+  - software
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    GB: 1
+- family: lever
+  identifier: malt
+  company: Malt
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 26
+  countries:
+    FR: 20
+    DE: 4
+    GB: 2
+- family: lever
+  identifier: neon
+  company: neon
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 7
+  countries: {}
+- family: lever
+  identifier: swile
+  company: Swile
+  domains:
+  - finance
+  markets:
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 22
+  countries:
+    FR: 13
+- family: lever
+  identifier: wepclinical
+  company: WEP Clinical
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - ie
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 27
+  countries:
+    US: 16
+    GB: 4
+    IE: 3
+    CA: 1
+    NL: 1
+    RO: 1
+- family: lever
+  identifier: zopa
+  company: Zopa
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 31
+  countries:
+    GB: 31
+- family: lever
+  identifier: lovehoneygroup
+  region: eu
+  company: Lovehoney Group
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - consumer-retail
+  markets:
+  - de
+  - ch
+  - eu
+  verified_on: '2026-12-11'
+  postings: 30
+  countries:
+    DE: 14
+    GB: 8
+    US: 5
+    CA: 1
+    CH: 1
+    FR: 1
+- family: lever
+  identifier: sportalliance
+  region: eu
+  company: Sport Alliance
+  domains:
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 8
+  countries:
+    DE: 5
+    PL: 3
+- family: personio
+  identifier: ada
+  company: Ada Health
+  domains:
+  - medtech
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 1
+  countries: {}
+- family: personio
+  identifier: areto
+  company: areto
+  domains:
+  - data-analytics
+  - consulting
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 8
+  countries:
+    DE: 1
+- family: personio
+  identifier: cargoboard
+  company: Cargoboard
+  domains:
+  - mobility-industry
+  markets:
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 11
+  countries: {}
+- family: personio
+  identifier: climedo
+  company: Climedo
+  domains:
+  - medtech
+  - life-sciences
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 3
+- family: personio
+  identifier: codecentric
+  company: codecentric
+  domains:
+  - data-analytics
+  - software
+  - consulting
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 14
+  countries:
+    DE: 14
+- family: personio
+  identifier: dataciders
+  company: dataciders
+  domains:
+  - data-analytics
+  - consulting
+  markets:
+  - de
+  - at
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 32
+  countries:
+    DE: 31
+    AT: 1
+- family: personio
+  identifier: doctorly
+  company: doctorly
+  domains:
+  - medtech
+  - software
+  markets:
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    NL: 1
+- family: personio
+  identifier: entrix
+  company: entrix
+  domains:
+  - climate-energy
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 12
+  countries:
+    DE: 10
+    IT: 1
+    PL: 1
+- family: personio
+  identifier: envelio
+  company: envelio
+  domains:
+  - software
+  - climate-energy
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 14
+  countries:
+    DE: 14
+    ES: 2
+    NL: 2
+- family: personio
+  identifier: everphone
+  company: everphone
+  domains:
+  - software
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 9
+  countries:
+    DE: 9
+- family: personio
+  identifier: feather
+  company: Feather
+  domains:
+  - finance
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 3
+- family: personio
+  identifier: finanzfluss
+  company: Finanzfluss
+  domains:
+  - finance
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 8
+  countries:
+    DE: 8
+- family: personio
+  identifier: floy
+  company: Floy
+  domains:
+  - medtech
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    DE: 2
+- family: personio
+  identifier: getquin
+  company: getquin
+  domains:
+  - finance
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 6
+  countries:
+    DE: 5
+- family: personio
+  identifier: helpling
+  company: Helpling
+  domains:
+  - consumer-retail
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 1
+    SG: 1
+- family: personio
+  identifier: hepster
+  company: hepster
+  domains:
+  - finance
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    DE: 4
+- family: personio
+  identifier: holidaycheck
+  company: HolidayCheck
+  domains:
+  - consumer-retail
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 7
+  countries:
+    DE: 5
+- family: personio
+  identifier: homeday
+  company: Homeday
+  domains:
+  - consumer-retail
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    DE: 1
+- family: personio
+  identifier: implantcast
+  company: implantcast
+  domains:
+  - medtech
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    DE: 3
+- family: personio
+  identifier: kardion-gmbh
+  company: Kardion
+  domains:
+  - medtech
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 2
+- family: personio
+  identifier: kinderwunsch
+  company: Kinderwunsch
+  domains:
+  - healthcare
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 2
+- family: personio
+  identifier: magazino
+  company: Magazino
+  domains:
+  - mobility-industry
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 13
+  countries:
+    DE: 13
+- family: personio
+  identifier: mavie
+  company: MAVIE
+  domains:
+  - healthcare
+  markets:
+  - at
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    AT: 4
+- family: personio
+  identifier: mediaire
+  company: mediaire
+  domains:
+  - medtech
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    DE: 1
+- family: personio
+  identifier: meierhofer
+  company: Meierhofer
+  domains:
+  - medtech
+  - software
+  markets:
+  - de
+  - at
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 15
+  countries:
+    DE: 11
+    AT: 1
+- family: personio
+  identifier: mynaric
+  company: Mynaric
+  domains:
+  - mobility-industry
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 28
+  countries:
+    DE: 26
+- family: personio
+  identifier: nanotemper
+  company: NanoTemper
+  domains:
+  - life-sciences
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 7
+  countries:
+    DE: 5
+    US: 1
+- family: personio
+  identifier: node-energy
+  company: node.energy
+  domains:
+  - climate-energy
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    DE: 4
+- family: personio
+  identifier: ottonova
+  company: ottonova
+  domains:
+  - healthcare
+  - finance
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 10
+  countries:
+    DE: 10
+- family: personio
+  identifier: paperless
+  company: Paperless
+  domains:
+  - software
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 3
+- family: personio
+  identifier: personio
+  company: Personio
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 58
+  countries:
+    DE: 45
+    IE: 9
+    ES: 4
+    GB: 4
+    NL: 2
+- family: personio
+  identifier: pflegix
+  company: Pflegix
+  domains:
+  - healthcare
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 15
+  countries:
+    DE: 13
+- family: personio
+  identifier: samedi
+  company: samedi
+  domains:
+  - medtech
+  - software
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    DE: 1
+- family: personio
+  identifier: snocks
+  company: SNOCKS
+  domains:
+  - consumer-retail
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 8
+  countries:
+    DE: 7
+- family: personio
+  identifier: staburo
+  company: Staburo
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 4
+  countries:
+    DE: 4
+- family: personio
+  identifier: sympatient
+  company: Sympatient
+  domains:
+  - healthcare
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 2
+- family: personio
+  identifier: synvert
+  company: synvert
+  domains:
+  - data-analytics
+  - consulting
+  markets:
+  - de
+  - eu
+  verified_on: '2026-12-11'
+  postings: 10
+  countries:
+    DE: 8
+    ES: 2
+- family: personio
+  identifier: tozero
+  company: tozero
+  domains:
+  - climate-energy
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 1
+- family: personio
+  identifier: trbo
+  company: trbo
+  domains:
+  - marketing-analytics
+  - software
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    DE: 1
+- family: personio
+  identifier: vivira
+  company: Vivira
+  domains:
+  - medtech
+  - healthcare
+  markets:
+  - de
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 6
+  countries:
+    DE: 5
+- family: personio
+  identifier: voltavision
+  company: Voltavision
+  domains:
+  - climate-energy
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 2
+- family: personio
+  identifier: westwing
+  company: Westwing
+  domains:
+  - data-analytics
+  - consumer-retail
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 57
+  countries:
+    DE: 52
+    GB: 1
+    PL: 1
+- family: personio
+  identifier: wirelane
+  company: Wirelane
+  domains:
+  - climate-energy
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 2
+- family: personio
+  identifier: elgin-energy
+  region: com
+  company: Elgin Energy
+  domains:
+  - data-analytics
+  - climate-energy
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 12
+  countries:
+    IE: 11
+    GB: 10
+- family: personio
+  identifier: screen-ireland
+  region: com
+  company: Screen Ireland
+  domains:
+  - data-analytics
+  - public-research
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    IE: 1
+- family: recruitee
+  identifier: arsipa
+  company: Arsipa
+  domains:
+  - data-analytics
+  - consulting
+  markets:
+  - de
+  - at
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 137
+  countries:
+    DE: 132
+    AT: 6
+- family: recruitee
+  identifier: distilled
+  company: Distilled
+  domains:
+  - software
+  - consumer-retail
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 9
+  countries:
+    IE: 7
+    GB: 2
+- family: recruitee
+  identifier: futurewhiz
+  company: Futurewhiz
+  domains:
+  - software
+  markets:
+  - nl
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    NL: 1
+- family: recruitee
+  identifier: luscii
+  company: Luscii
+  domains:
+  - medtech
+  markets:
+  - nl
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    NL: 3
+- family: recruitee
+  identifier: metyisag
+  company: Metyis
+  domains:
+  - data-analytics
+  - marketing-analytics
+  - consulting
+  markets:
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 65
+  countries:
+    NL: 35
+    PT: 13
+    IN: 7
+    ES: 6
+    GB: 3
+    IT: 1
+- family: recruitee
+  identifier: zorgdomein
+  company: ZorgDomein
+  domains:
+  - healthcare
+  - data-analytics
+  - software
+  markets:
+  - nl
+  verified_on: '2026-12-11'
+  postings: 7
+  countries:
+    NL: 7
+- family: softgarden
+  identifier: bewerbungsprozess-deeos-solutions
+  company: EOS
+  domains:
+  - data-analytics
+  - finance
+  markets:
+  - de
+  - at
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 42
+  countries:
+    DE: 36
+    AT: 4
+    NL: 1
+    SE: 1
+- family: softgarden
+  identifier: labor28
+  company: Labor 28
+  domains:
+  - healthcare
+  - life-sciences
+  markets:
+  - de
+  verified_on: '2026-12-11'
+  postings: 13
+  countries:
+    DE: 13
+- family: softgarden
+  identifier: merz-aesthetics
+  company: Merz Aesthetics
+  domains:
+  - medtech
+  - life-sciences
+  - data-analytics
+  markets:
+  - de
+  - at
+  - ch
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 20
+  countries:
+    DE: 12
+    FR: 2
+    IT: 2
+    AT: 1
+    CH: 1
+    ES: 1
+    NL: 1
+- family: teamtailor
+  identifier: buddy
+  company: Buddy Healthcare
+  domains:
+  - medtech
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 1
+  countries:
+    SE: 1
+- family: teamtailor
+  identifier: directmedics
+  company: Direct Medics
+  domains:
+  - healthcare
+  markets:
+  - ie
+  verified_on: '2026-12-11'
+  postings: 100
+  countries:
+    GB: 87
+    IE: 12
+- family: teamtailor
+  identifier: eitrawmaterialsgmbh
+  company: EIT RawMaterials
+  domains:
+  - data-analytics
+  - climate-energy
+  - public-research
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 3
+  countries:
+    DE: 3
+    BE: 2
+    FI: 1
+    HU: 1
+    IT: 1
+    LV: 1
+    PL: 1
+    SI: 1
+- family: teamtailor
+  identifier: linical
+  company: Linical
+  domains:
+  - life-sciences
+  markets:
+  - de
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 5
+  countries:
+    AU: 2
+    DE: 1
+    ES: 1
+    GB: 1
+    PL: 1
+    PT: 1
+- family: teamtailor
+  identifier: pharmanovia
+  company: Pharmanovia
+  domains:
+  - life-sciences
+  - data-analytics
+  markets:
+  - de
+  - nl
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 25
+  countries:
+    IN: 15
+    GB: 2
+    BE: 1
+    DE: 1
+    FR: 1
+    IT: 1
+    NL: 1
+- family: teamtailor
+  identifier: polestar
+  company: Polestar
+  domains:
+  - mobility-industry
+  markets:
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 13
+  countries:
+    BE: 2
+    GB: 2
+    NL: 2
+    'NO': 2
+    SE: 2
+    CA: 1
+    DK: 1
+    FR: 1
+- family: teamtailor
+  identifier: siili
+  company: Siili Solutions
+  domains:
+  - data-analytics
+  - consulting
+  markets:
+  - eu
+  verified_on: '2026-12-11'
+  postings: 11
+  countries:
+    FI: 11
+- family: teamtailor
+  identifier: templafy
+  company: Templafy
+  domains:
+  - software
+  markets:
+  - de
+  - nl
+  - eu
+  verified_on: '2026-12-11'
+  postings: 2
+  countries:
+    DE: 1
+    DK: 1
+    NL: 1
+    US: 1
+- family: workable
+  identifier: clinigen
+  company: Clinigen
+  domains:
+  - life-sciences
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 21
+  countries:
+    US: 9
+    GB: 2
+    IE: 2
+    BE: 1
+    DE: 1
+    SG: 1
+- family: workable
+  identifier: hilobyaktiia
+  company: Hilo by Aktiia
+  domains:
+  - medtech
+  - marketing-analytics
+  markets:
+  - de
+  - ch
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 30
+  countries:
+    DE: 5
+    FR: 5
+    ES: 4
+    GB: 4
+    IE: 4
+    IT: 4
+    CH: 2
+    PT: 2
+- family: workable
+  identifier: seeq
+  company: Seeq
+  domains:
+  - data-analytics
+  - software
+  markets:
+  - de
+  - ie
+  - eu
+  - remote-eu
+  verified_on: '2026-12-11'
+  postings: 33
+  countries:
+    US: 14
+    CA: 5
+    AU: 4
+    GB: 4
+    IE: 2
+    DE: 1
+    ES: 1
+    FR: 1
+    SG: 1
