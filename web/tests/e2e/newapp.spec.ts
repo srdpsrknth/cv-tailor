@@ -366,7 +366,8 @@ test('a posting from Jobs keeps its URL, date and pasted portal questions in the
   const url = page.getByLabel(/^Posting URL/);
   await expect(url).toHaveValue('https://jobs.lever.co/sample-board/8');
   await expect(page.getByLabel(/^Posted on/)).toHaveValue('2025-11-22');
-  await expect(page.locator('#np-url-help')).toHaveText('From lever:nordwind-e2e, via Jobs.');
+  // R19: the board in words, with when it was added; never the raw source id.
+  await expect(page.locator('#np-url-help')).toHaveText(/^From Nordwind Analytics GmbH \(Lever\), added \d{1,2} \w{3} \d{4}, \d{2}:\d{2}\.$/);
 
   // Portal questions are optional and pasted with the posting; the server reads them.
   await page.locator('.na-questions > summary').click();
@@ -379,7 +380,7 @@ test('a posting from Jobs keeps its URL, date and pasted portal questions in the
   const request_ = page.waitForRequest((r) => r.url().endsWith('/runs') && r.method() === 'POST');
   await page.getByRole('group', { name: 'This run is paid.' }).getByRole('button', { name: 'Start paid draft' }).click();
   const sent = JSON.parse((await request_).postData() ?? '{}');
-  expect(sent.provenance).toMatchObject({ source: 'lever:nordwind-e2e' });
+  expect(sent.provenance).toMatchObject({ source: 'Nordwind Analytics GmbH (Lever)' });
   expect(sent.provenance.url).toContain('jobs.lever.co');
   expect(sent.provenance.transferred_at).toMatch(/\+00:00$/);
   expect(sent.portal_questions).toEqual(['Why Nordwind Analytics?', 'What is your notice period?']);
@@ -391,7 +392,7 @@ test('a posting from Jobs keeps its URL, date and pasted portal questions in the
 
   // Saved with the application: the provenance, and the questions as its first answer sheet.
   const detail = await (await request.get(`/api/v2/profiles/analyst_a/applications/${job}`)).json();
-  expect(detail.posting_provenance.source).toBe('lever:nordwind-e2e');
+  expect(detail.posting_provenance.source).toBe('Nordwind Analytics GmbH (Lever)');
   expect(detail.posting_provenance.url).toBe(sent.provenance.url);
   expect(detail.posting_provenance.posted_at.slice(0, 10)).toBe('2025-11-22');
   const sheet = await (await request.get(`/api/v2/profiles/analyst_a/applications/${job}/answers`)).json();
@@ -402,7 +403,7 @@ test('a posting from Jobs keeps its URL, date and pasted portal questions in the
   await page.goto(`./${href}`);
   const source = page.locator('[data-provenance]');
   await expect(source).toContainText(`Posting: ${sent.provenance.url}`);
-  await expect(source).toContainText('posted 22 Nov 2025 · from lever:nordwind-e2e, via Jobs on');
+  await expect(source).toContainText('posted 22 Nov 2025 · from Nordwind Analytics GmbH (Lever), via Jobs on');
   await expect(source.locator('a')).toHaveCount(0);
 });
 
