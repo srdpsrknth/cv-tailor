@@ -63,20 +63,10 @@ def write_stage(folder, stage: str, *, now: Optional[datetime] = None) -> dict:
     stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     record = {"version": 1, "stage": stage, "stage_changed_at": stamp}
     path = source / FILENAME
-    temporary = path.with_name(path.name + ".tmp")
+    from services.safe_files import write_text
+
     with _lock:
-        try:
-            with open(temporary, "w", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, indent=2) + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        finally:
-            if temporary.exists():
-                try:
-                    temporary.unlink()
-                except OSError:
-                    pass
+        write_text(path, json.dumps(record, indent=2) + "\n")
     return {"stage": stage, "stage_changed_at": stamp}
 
 

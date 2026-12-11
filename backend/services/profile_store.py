@@ -26,7 +26,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
@@ -241,10 +240,9 @@ class ProfileStore:
                 f"A profile already exists at {path}. Re-run with --force to replace it."
             )
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            yaml.safe_dump(profile.model_dump(), sort_keys=False, allow_unicode=True),
-            encoding="utf-8",
-        )
+        from services.safe_files import write_text
+
+        write_text(path, yaml.safe_dump(profile.model_dump(), sort_keys=False, allow_unicode=True))
         return path
 
     def import_file(self, source, profile_id, *, overwrite: bool = False) -> Path:
@@ -271,7 +269,9 @@ class ProfileStore:
                 "Re-run with --force to replace it."
             )
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source_path, destination)
+        from services.safe_files import copy_file
+
+        copy_file(source_path, destination)
         return destination
 
 

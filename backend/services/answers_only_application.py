@@ -2,11 +2,11 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from services.application_store import ApplicationStore, make_job_id
 from services.posting import validate_posting
+from services.safe_files import publish_folder, staging
 from services.profile_store import validate_profile_id
 from utils.text import slugify
 
@@ -34,7 +34,8 @@ def create_answers_only_application(
     outputs.mkdir(parents=True, exist_ok=True)
 
     # Publish the whole application at once so history never sees a half-written record.
-    with TemporaryDirectory(dir=outputs, prefix=".answers-only ") as scratch:
+    # S3: built in the machine-local staging folder, then moved into the synced folder at once.
+    with staging(store.root, "answers") as scratch:
         application = ApplicationStore(Path(scratch), job_id, candidate)
         application.create(snapshot, posting)
         application.save_content({
@@ -47,5 +48,5 @@ def create_answers_only_application(
             "status": "answers_only",
             "created_at": datetime.now(timezone.utc).isoformat(),
         }, [])
-        application.job_folder.rename(outputs / job_id)
+        publish_folder(application.job_folder, outputs / job_id)
     return job_id

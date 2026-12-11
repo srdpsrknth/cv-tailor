@@ -449,7 +449,9 @@ def check_saved_word_layout(config, profile_id, job_id):
         report_by_name[path.name] = report
     manifest["word_layout"] = saved
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    from services.safe_files import write_json as _write_json_atomic
+
+    _write_json_atomic(manifest_path, manifest)
     return report_by_name
 
 

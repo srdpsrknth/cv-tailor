@@ -218,15 +218,43 @@ def _describe(attach_to: dict, path, new_category: Optional[str]) -> str:
 
 
 def _backup_path(profile_path: Path, now: datetime) -> Path:
+    """A new backup name in the machine-local ``<store>/.backups/<profile_id>/`` (S3, F9).
+
+    Backups never sync; the folder keeps the newest ``safe_files.KEEP_BACKUPS``. The name is free
+    in both the new folder and beside the profile (where older versions wrote them).
+    """
+    from services.safe_files import backup_folder
+
+    folder = backup_folder(profile_path)
+    folder.mkdir(parents=True, exist_ok=True)
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    candidate = profile_path.with_name(f"{profile_path.stem}.backup-{stamp}{profile_path.suffix}")
+    name = f"{profile_path.stem}.backup-{stamp}{profile_path.suffix}"
     counter = 1
-    while candidate.exists():
+    while (folder / name).exists() or profile_path.with_name(name).exists():
         counter += 1
-        candidate = profile_path.with_name(
-            f"{profile_path.stem}.backup-{stamp}-{counter}{profile_path.suffix}"
-        )
-    return candidate
+        name = f"{profile_path.stem}.backup-{stamp}-{counter}{profile_path.suffix}"
+    return folder / name
+
+
+def _write_backup(profile_path: Path, now: datetime) -> Path:
+    """Copy the profile to a new backup and prune the oldest beyond the limit."""
+    from services.safe_files import prune_backups
+
+    backup = _backup_path(profile_path, now)
+    shutil.copy2(profile_path, backup)  # machine-local, never synced: a plain copy is enough
+    if backup.parent != profile_path.parent:
+        prune_backups(backup.parent)
+    return backup
+
+
+def find_backup(profile_path: Path, name: str) -> Optional[Path]:
+    """The backup called ``name``: in the local backup folder, or beside the profile (older versions)."""
+    from services.safe_files import backup_candidates
+
+    for path in backup_candidates(profile_path, name):
+        if path.name == name and not path.is_symlink() and path.is_file():
+            return path
+    return None
 
 
 # --------------------------------------------------------------------------- planning
@@ -334,8 +362,7 @@ def accept_suggestions(
 
     profile_path = Path(profile_path)
     now = now or datetime.now(timezone.utc)
-    backup = _backup_path(profile_path, now)
-    shutil.copy2(profile_path, backup)
+    backup = _write_backup(profile_path, now)
     result.backup = backup
     temporary = profile_path.with_name(profile_path.name + ".tmp")
     try:
@@ -455,9 +482,9 @@ def undo_accepted_suggestion(
     if not backup_name or write.get("backup") != backup_name:
         raise ClaimError("That backup is not the one written when this suggestion was added.")
     profile_path = Path(profile_path)
-    backup = profile_path.with_name(backup_name)
-    if backup.name != backup_name or backup.is_symlink() or not backup.is_file():
-        raise ClaimError(f"The backup {backup_name} is no longer beside your profile.")
+    backup = find_backup(profile_path, backup_name) if Path(backup_name).name == backup_name else None
+    if backup is None:
+        raise ClaimError(f"The backup {backup_name} is no longer kept for your profile.")
     try:
         load_profile(str(backup))
     except Exception as error:  # noqa: BLE001 -- any load failure means it is not safe to restore
@@ -472,8 +499,7 @@ def undo_accepted_suggestion(
         )
 
     now = now or datetime.now(timezone.utc)
-    safety = _backup_path(profile_path, now)
-    shutil.copy2(profile_path, safety)
+    safety = _write_backup(profile_path, now)
     temporary = profile_path.with_name(profile_path.name + ".tmp")
     try:
         temporary.write_bytes(backup.read_bytes())

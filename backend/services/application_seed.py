@@ -175,9 +175,9 @@ def _read_json(path: Path) -> dict:
 
 
 def _write_json(path: Path, value: dict) -> None:
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
-    temporary.replace(path)
+    from services.safe_files import write_json
+
+    write_json(path, value, ensure_ascii=True)
 
 
 def _text(value) -> str:

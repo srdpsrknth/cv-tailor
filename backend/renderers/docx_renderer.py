@@ -20,6 +20,7 @@ from docx.oxml.ns import qn
 from models.profile import Profile
 from models.tailored_output import TailoredCoverLetter
 from renderers.cv_sections import MONTHS
+from services.safe_files import save_document
 from utils.calendar import calendar_today, configured_timezone_name
 from utils.text import COMPANY_PART_MAX, ROLE_PART_MAX, escape_latex, filename_part, slugify
 
@@ -86,7 +87,7 @@ class DocxRenderer:
         try:
             # Preserve XML-sensitive characters in company names and prose.
             doc.render(context, autoescape=True)
-            doc.save(output_path)
+            save_document(doc, output_path)
         except Exception as e:  # pragma: no cover - render/save issues
             raise DocxRendererError(f"Failed to render DOCX: {e}")
 
@@ -284,7 +285,7 @@ class DocxRenderer:
             subject_bits = [b for b in (role_title, f"at {company_name}" if company_name else "") if b]
             props.subject = f"Cover letter for {' '.join(subject_bits)}"
 
-        docx.save(str(docx_path))
+        save_document(docx, docx_path)
 
     def _apply_aptos_font(self, docx_path: Path) -> None:
         """Backwards-compatible alias for applying the standard DOCX font."""
@@ -307,7 +308,7 @@ class DocxRenderer:
                 if parent is not None:
                     parent.remove(p)
 
-        docx.save(str(docx_path))
+        save_document(docx, docx_path)
 
     def _generate_pdf_via_latex(
         self,

@@ -21,6 +21,7 @@ from services import suggested_claims as claims
 from services import tailor_service as service
 from services.profile_text_edit import Unsupported, add_mapping_list, insert_list_item
 from support import load_profile
+from services.safe_files import backup_folder
 
 FIXTURE = Path(__file__).parent / "fixtures" / "profiles" / "synthetic_analyst.yaml"
 
@@ -346,7 +347,7 @@ def test_accepting_inserts_into_the_right_places_and_keeps_the_rest_of_the_file(
     load_profile_ok = load_profile  # the real validator accepts the result
     assert load_profile_ok  # noqa: S101
 
-    backups = list(profile_path.parent.glob("profile.backup-*.yaml"))
+    backups = list(backup_folder(profile_path).glob("profile.backup-*.yaml"))
     assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == before
     assert result.backup == backups[0]
 
@@ -371,7 +372,7 @@ def test_dry_run_changes_nothing_and_accepting_twice_is_a_noop(workspace):
     plan = acceptance.accept_suggestions(content, profile_path, [1], dry_run=True)
     assert plan.dry_run and plan.accepted == [1] and plan.changes[0].description
     assert profile_path.read_bytes() == before
-    assert not list(profile_path.parent.glob("*.backup-*"))
+    assert not list(backup_folder(profile_path).glob("*.backup-*"))
 
     acceptance.accept_suggestions(content, profile_path, [1])
     again = acceptance.accept_suggestions(content, profile_path, [1])

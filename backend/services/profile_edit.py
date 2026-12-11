@@ -48,7 +48,7 @@ import yaml
 from pydantic import ValidationError
 
 from models.profile import Profile
-from services.claim_acceptance import _backup_path
+from services.claim_acceptance import _write_backup
 from services.profile_store import (
     ProfileStore,
     UnknownProfileError,
@@ -848,8 +848,7 @@ def apply_profile_edit(
         return result
 
     path = plan.profile_path
-    backup = _backup_path(path, now or datetime.now(timezone.utc))
-    shutil.copy2(path, backup)
+    backup = _write_backup(path, now or datetime.now(timezone.utc))
     result.backup = backup
     original_bytes = backup.read_bytes()
     intended = yaml.safe_load(plan.new_text.lstrip(_BOM))

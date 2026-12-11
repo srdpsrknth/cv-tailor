@@ -4,7 +4,6 @@ import json
 import re
 import time
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from models.profile import Profile
@@ -16,6 +15,7 @@ from services.application_layout_preview import layout_source_revision
 from services.application_review import application_folder, read_json
 from services.application_store import write_json
 from services.candidate_guidance import load_candidate_acronyms
+from services.safe_files import publish_folder, staging
 from services.revision_files import base_folder, publish_revision_quietly, resolve_base
 from services.claim_acceptance import _apply_to_data, _resolve, confirmed_claim_text
 from services.validation import ProfileRules, validate_cv
@@ -156,7 +156,7 @@ def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_
     root.mkdir(exist_ok=True)
     revision = f"{time.time_ns()}-{uuid4().hex[:10]}"
     acronyms = load_candidate_acronyms(config, profile_id)
-    with TemporaryDirectory(prefix=".draft-", dir=root) as scratch:
+    with staging(config.store.root, "claim") as scratch:
         stage = Path(scratch) / "revision"
         stage.mkdir()
         source = stage / "source"
@@ -188,6 +188,6 @@ def save_claim_cv_revision(config, profile_id, job_id, number, wording, replace_
             "parent": parent, "summary": summary})
         if claim_cv_options(config, profile_id, job_id, number, base_revision)[0] != source_id:
             raise ValueError("Another CV revision was saved. Review your edit against the latest version.")
-        stage.rename(root / revision)
+        publish_folder(stage, root / revision)
     publish_revision_quietly(config, profile_id, job_id, revision)
     return revision

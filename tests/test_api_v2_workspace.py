@@ -8,6 +8,7 @@ import hashlib
 import json
 
 from services.application_review import lines_spare
+from services.safe_files import backup_folder
 from test_api_v2 import (  # noqa: F401 -- fixtures
     CLAIM_TEXT, JOB, PROFILE, WRITE, app_url, client, code, fresh_runs, store,
 )
@@ -40,8 +41,8 @@ def test_undo_restores_the_backup_and_sets_the_claim_back_to_pending(client, sto
     assert "/" not in body["safety_backup"]
     assert _profile(store).read_bytes() == original
     # The profile as it was before the undo is kept, and the original backup is not consumed.
-    assert (_profile(store).parent / body["safety_backup"]).is_file()
-    assert (_profile(store).parent / backup).is_file()
+    assert (backup_folder(_profile(store)) / body["safety_backup"]).is_file()
+    assert (backup_folder(_profile(store)) / backup).is_file()
     claim = client.get(app_url("/claims")).json()[0]
     assert claim["status"] == "pending" and "accepted_text" not in claim and "write" not in claim
 
@@ -60,7 +61,7 @@ def test_undo_refuses_when_the_profile_changed_since_and_force_confirms(client, 
     forced = client.post(app_url("/claims/1/undo"), json={"backup": backup, "force": True}, headers=WRITE)
     assert forced.status_code == 200 and forced.json()["forced"] is True
     assert CLAIM_TEXT not in profile.read_text(encoding="utf-8")
-    safety = profile.parent / forced.json()["safety_backup"]
+    safety = backup_folder(profile) / forced.json()["safety_backup"]
     assert safety.read_text(encoding="utf-8") == edited  # the hand edit is recoverable
 
 
@@ -102,7 +103,7 @@ def test_undo_refuses_a_claim_that_is_not_in_the_profile(client, store):
 def test_undo_rolls_back_when_the_backup_is_no_longer_a_valid_profile(client, store):
     backup = _accept(client)
     profile = _profile(store)
-    (profile.parent / backup).write_text("identity: [not, a, mapping\n", encoding="utf-8")
+    (backup_folder(profile) / backup).write_text("identity: [not, a, mapping\n", encoding="utf-8")
     before = profile.read_bytes()
     response = client.post(app_url("/claims/1/undo"), json={"backup": backup, "force": True}, headers=WRITE)
     assert response.status_code == 422 and code(response) == "claim_error"

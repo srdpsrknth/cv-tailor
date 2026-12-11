@@ -51,6 +51,10 @@ def _register_device() -> None:
         from config import Config
         from services.sync_conflicts import register_device
 
-        register_device(Config.from_env().store.root)
+        root = Config.from_env().store.root
+        register_device(root)
+        from services.safe_files import clean_orphans
+
+        clean_orphans(root)  # S3: staging and temporary files a crash left behind (older than a day)
     except Exception:  # noqa: BLE001 -- never stop the server over this; matching still knows this computer
         logging.getLogger(__name__).warning("Could not register this device in the store.", exc_info=True)

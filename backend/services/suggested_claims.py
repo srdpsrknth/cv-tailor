@@ -22,6 +22,8 @@ import re
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from services import safe_files
+
 logger = logging.getLogger(__name__)
 
 SUGGESTIONS_FILENAME = "suggested_claims.json"
@@ -229,13 +231,10 @@ def save_suggestions(source_folder, kept: list[dict], dropped: list[dict]) -> Op
     if not kept and not dropped:
         return None
     path = Path(source_folder) / SUGGESTIONS_FILENAME
-    path.write_text(
-        json.dumps(
-            {"version": SCHEMA_VERSION, "suggestions": kept, "dropped": dropped},
-            ensure_ascii=False, indent=2, default=str,
-        ),
-        encoding="utf-8",
-    )
+    safe_files.write_text(path, json.dumps(
+        {"version": SCHEMA_VERSION, "suggestions": kept, "dropped": dropped},
+        ensure_ascii=False, indent=2, default=str,
+    ))
     return path
 
 
@@ -278,9 +277,8 @@ def load_suggestions(content_path) -> dict:
 
 
 def write_suggestions(content_path, record: dict) -> None:
-    suggestions_path(content_path).write_text(
-        json.dumps(record, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
-    )
+    safe_files.write_text(suggestions_path(content_path),
+                          json.dumps(record, ensure_ascii=False, indent=2, default=str))
 
 
 # --------------------------------------------------------------------------- the guard

@@ -64,8 +64,10 @@ def capture(store: Path, profile_id: str) -> None:
     }
     guidance = json.loads(json.dumps(guidance, ensure_ascii=False))
     # A new directory provides a no-overwrite backup of both existing private files.
-    backup = directory / ("before-candidate-isolation-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
-    backup.mkdir()
+    # S3 (F9): backups are machine-local (<store>/.backups/<id>/), never in the synced profile folder.
+    backup = store / ".backups" / candidate / (
+        "before-candidate-isolation-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
+    backup.mkdir(parents=True)
     shutil.copy2(profile_path, backup / profile_path.name)
     if voice_original is not None:
         shutil.copy2(voice_path, backup / voice_path.name)

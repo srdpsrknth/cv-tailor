@@ -82,7 +82,7 @@ def test_accept_with_yes_shows_the_changes_and_updates_the_profile(store, capsys
     data = yaml.safe_load(after)
     assert data["experience"][0]["selected_projects"][0]["bullets"][-1] == TEXT
     assert data["skills"]["core_analytics"][-1] == "Cohort definition"
-    assert len(list((store / "profiles" / "analyst_a").glob("profile.backup-*.yaml"))) == 1
+    assert len(list((store / ".backups" / "analyst_a").glob("profile.backup-*.yaml"))) == 1
     assert profile_text(store, "analyst_b") == before, "another candidate's profile is untouched"
     assert [s["status"] for s in claims.load_suggestions(content_of(store))["suggestions"]] == ["accepted"] * 2
 

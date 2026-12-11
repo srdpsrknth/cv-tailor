@@ -14,6 +14,7 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
 from models.tailored_output import TailoredCV
+from services.safe_files import copy_file
 from models.profile import Profile
 from models.profile import certification_label, entry_bullets, entry_text
 from renderers.cv_sections import (
@@ -399,14 +400,8 @@ class LaTeXRenderer:
             with ready.open("wb") as stream:
                 writer.write(stream)
             destination = self.outputs_dir / f"{base_name}.pdf"
-            # Copy into this filesystem before the atomic replacement.
-            with tempfile.NamedTemporaryFile(dir=self.outputs_dir, suffix=".pdf.tmp", delete=False) as staged:
-                staged_path = Path(staged.name)
-            try:
-                shutil.copyfile(ready, staged_path)
-                staged_path.replace(destination)
-            finally:
-                staged_path.unlink(missing_ok=True)
+            # Copy into this filesystem, then one atomic replacement (S3: never a partial PDF).
+            copy_file(ready, destination)
             self.last_layout = selected
         return str(destination)
 

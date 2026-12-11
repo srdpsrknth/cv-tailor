@@ -44,5 +44,7 @@ def export_saved_upload_cv(config, profile_id, job_id):
     saved_rows = saved_rows if isinstance(saved_rows, dict) else {}
     saved_rows.update(rows)
     manifest['artifact_provenance'] = saved_rows
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+    from services.safe_files import write_json as write_json_atomic
+
+    write_json_atomic(manifest_path, manifest)
     return paths

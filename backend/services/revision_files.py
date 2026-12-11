@@ -33,10 +33,10 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from services.application_review import application_folder
+from services.safe_files import copy_file, publish_folder, staging, write_json
 from services.sync_conflicts import is_sync_conflict, sibling_names
 
 logger = logging.getLogger(__name__)
@@ -179,9 +179,7 @@ def _publish(folder: Path, row: dict) -> list[str]:
         if destination.exists() or destination.is_symlink():
             continue  # never overwrite
         target.mkdir(exist_ok=True)
-        scratch = target / f".{name}.part"
-        shutil.copy2(source, scratch)
-        os.replace(scratch, destination)
+        copy_file(source, destination)
     return names
 
 
@@ -285,7 +283,7 @@ def restore_revision(config, profile_id, job_id, version: str) -> dict:
     root.mkdir(parents=True, exist_ok=True)
     revision = f"{time.time_ns()}-{uuid4().hex[:10]}"
     names = sorted({name for _, name in files})
-    with TemporaryDirectory(prefix=".draft-", dir=root) as scratch:
+    with staging(config.store.root, "restore") as scratch:
         stage = Path(scratch) / "revision"
         (stage / "source").mkdir(parents=True)
         for path, name in files:
@@ -302,8 +300,8 @@ def restore_revision(config, profile_id, job_id, version: str) -> dict:
             "warnings": [w for w in row.get("warnings") or () if isinstance(w, str)],
             "artifacts": names, "summary": f"Restored version {row['number']}",
         }
-        (stage / "revision.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
-        stage.rename(root / revision)
+        write_json(stage / "revision.json", record, ensure_ascii=True)
+        publish_folder(stage, root / revision)
     publish_revision_quietly(config, profile_id, job_id, revision)
     return record
 

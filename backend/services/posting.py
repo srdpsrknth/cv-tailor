@@ -110,6 +110,6 @@ def write_posting_provenance(source_folder, provenance: dict) -> None:
     import json
     from pathlib import Path
 
-    (Path(source_folder) / "posting_provenance.json").write_text(
-        json.dumps(provenance, indent=2), encoding="utf-8"
-    )
+    from services.safe_files import write_text
+
+    write_text(Path(source_folder) / "posting_provenance.json", json.dumps(provenance, indent=2))

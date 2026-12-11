@@ -540,7 +540,7 @@ prompt, so use it only after checking the list). Numbers are the 1-based numbers
 prints. Accepting adds the text to your **private** profile: a bullet on the named
 experience or project, or an item in the named skills category. A new skills category is
 created only if you name it with `--category <name>`. Before writing, a timestamped
-`profile.backup-<timestamp>.yaml` is saved beside the profile, the profile is
+`profile.backup-<timestamp>.yaml` is saved in the store's machine-local `.backups/<profile_id>/` folder (the newest 20 are kept; it does not sync), the profile is
 re-validated afterwards, and the backup is restored automatically if that fails. The
 edit is a targeted text insertion that keeps your comments and formatting; only for a
 layout it cannot edit safely does it fall back to rewriting the whole file (which drops

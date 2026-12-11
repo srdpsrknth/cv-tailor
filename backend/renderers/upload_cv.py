@@ -1,7 +1,6 @@
 """Sequential Word/text companions for resume autofill. No model or office calls."""
 
 from pathlib import Path
-import re
 
 from docx import Document
 from docx.oxml.ns import qn
@@ -14,6 +13,7 @@ from renderers.cv_sections import (
     project_meta, project_technologies_line, role_company_label,
 )
 from models.tailored_output import TailoredCV
+from services.safe_files import save_document, write_text
 from utils.calendar import calendar_year
 from utils.text import NAME_PART_MAX, ROLE_PART_MAX, filename_part, format_skill_category
 
@@ -189,10 +189,10 @@ def render_upload_cv(cv: TailoredCV, profile: Profile, outputs_dir, job_position
                     add(entry_text(entry), 'List Bullet')
                     for bullet in entry_bullets(entry):
                         add(bullet, NESTED_BULLET_STYLE)
-    doc.save(paths['cv_upload_docx_path'])
+    save_document(doc, paths['cv_upload_docx_path'])
     # The text copy is the paragraph text of the DOCX; a second-level bullet keeps its
     # nesting as an indented plain "  - " (no symbols an ATS parser could drop or garble).
-    Path(paths['cv_upload_text_path']).write_text(
+    write_text(Path(paths['cv_upload_text_path']),
         '\n'.join(TEXT_NESTED_PREFIX + p.text if p.style.name == NESTED_BULLET_STYLE else p.text
-                  for p in doc.paragraphs) + '\n', encoding='utf-8')
+                  for p in doc.paragraphs) + '\n')
     return paths

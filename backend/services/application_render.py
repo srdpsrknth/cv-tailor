@@ -17,12 +17,12 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from services.application_check import validate_content
 from services.application_review import application_folder, read_json
 from services.application_store import write_json
+from services.safe_files import publish_folder, staging
 
 CV_PAGE_TARGET = 2
 COVER_LETTER_PARAGRAPHS = 4
@@ -185,7 +185,7 @@ def update_manifest(path: Path, result: dict, folder: Path, *, artifact_provenan
         saved.update(artifact_provenance)
         manifest["artifact_provenance"] = saved
     manifest.setdefault("job_id", folder.name)
-    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    write_json(path, manifest)
 
 
 def record_render(project_root, data, profile, content_path: Path, result: dict, scopes) -> None:
@@ -357,7 +357,8 @@ def save_render_revision(
 
     root.mkdir(parents=True, exist_ok=True)
     revision = f"{time.time_ns()}-{uuid4().hex[:10]}"
-    with TemporaryDirectory(prefix=".draft-", dir=root) as scratch:
+    # S3 (F9): built in the machine-local staging folder, moved into the synced folder when complete.
+    with staging(config.store.root, "render") as scratch:
         stage = Path(scratch) / "revision"
         (stage / "source").mkdir(parents=True)
         try:
@@ -390,7 +391,7 @@ def save_render_revision(
             "warnings": problems, "artifacts": artifacts,
         }
         write_json(stage / "revision.json", record)
-        stage.rename(root / revision)
+        publish_folder(stage, root / revision)
     from services.revision_files import publish_revision_quietly
 
     publish_revision_quietly(config, profile_id, job_id, revision)

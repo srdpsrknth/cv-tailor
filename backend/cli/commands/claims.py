@@ -113,7 +113,7 @@ def _accept(args, content: Path, console: Console, config) -> int:
     console.out("These statements will be added to your PRIVATE profile:")
     for change in plan.changes:
         console.out(f"  + {change.description}")
-    console.out(f"Method: {plan.approach} (a timestamped backup is saved beside the profile first)")
+    console.out(f"Method: {plan.approach} (a timestamped backup is saved first, in the store's local .backups folder)")
     for warning in plan.warnings:
         console.warn(warning)
 

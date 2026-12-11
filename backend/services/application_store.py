@@ -25,7 +25,6 @@ name its candidate cannot isolate anything.
 
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 import time
@@ -37,6 +36,7 @@ from typing import Callable, Iterable, Iterator, Optional
 from utils.calendar import calendar_year
 from utils.text import LONGEST_DOCUMENT_NAME
 
+from services import safe_files
 from services.profile_store import validate_profile_id
 
 logger = logging.getLogger(__name__)
@@ -76,8 +76,8 @@ def after_create(callback: Callable[["ApplicationStore"], None]) -> Iterator[Non
 
 
 def write_json(path: Path, value) -> None:
-    """Write JSON with a stable, diff-friendly shape."""
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    """Write JSON with a stable, diff-friendly shape, atomically (F5: a half-written file never syncs)."""
+    safe_files.write_json(path, value)
 
 
 @dataclass
@@ -109,9 +109,7 @@ class ApplicationStore:
         """Create the job folder and write the inputs that must survive any failure."""
         self.source_folder.mkdir(parents=True)
         write_json(self.source_folder / "profile_snapshot.json", profile_dump)
-        (self.source_folder / "job_description.txt").write_text(
-            job_description, encoding="utf-8"
-        )
+        safe_files.write_text(self.source_folder / "job_description.txt", job_description)
         callback = _ON_CREATE.get()
         if callback is not None:
             try:
@@ -161,7 +159,7 @@ class ApplicationStore:
         if manifest.exists():
             target = Path(destination) / "source" / manifest.name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(manifest, target)
+            safe_files.copy_file(manifest, target)
 
     # --- mirroring (A-10) -------------------------------------------------------------
 
@@ -192,7 +190,7 @@ class ApplicationStore:
             original = Path(value)
             if not original.exists():
                 continue
-            shutil.copy2(original, destination / original.name)
+            safe_files.copy_file(original, destination / original.name)
             setattr(result, key, str(destination / original.name))
         shutil.copytree(self.source_folder, destination / "source", dirs_exist_ok=True)
         return destination

@@ -23,6 +23,7 @@ from services.profile_store import (  # noqa: E402
     InvalidProfileIdError, ProfileStore, UnknownProfileError,
 )
 from services import app_bridge as bridge  # noqa: E402
+from services.safe_files import backup_folder
 
 FIXTURE = ROOT / "tests" / "fixtures" / "profiles" / "synthetic_analyst.yaml"
 OTHER = ROOT / "tests" / "fixtures" / "profiles" / "synthetic_marketer.yaml"
@@ -56,7 +57,7 @@ def data_of(store, profile_id="analyst_a"):
 
 
 def backups(store, profile_id="analyst_a"):
-    return sorted(path_of(store, profile_id).parent.glob("profile.backup-*.yaml"))
+    return sorted(backup_folder(path_of(store, profile_id)).glob("profile.backup-*.yaml"))
 
 
 def apply(store, ops, **kwargs):

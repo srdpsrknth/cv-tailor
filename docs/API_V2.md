@@ -168,7 +168,7 @@ Runs are kept in memory, at most 50 finished runs, until the server restarts. Th
 ## Undo, restore and `lines_spare` (WP7)
 
 - **Undo an accepted addition** (`POST {a}/claims/{n}/undo`) restores `profile.backup-<timestamp>.yaml`, the file `claims/accept` wrote first.
-  - The backup must be the one recorded for that suggestion: a plain file beside the profile that still loads as a valid profile. Anything else is a 422.
+  - The backup must be the one recorded for that suggestion: a plain file in the store's machine-local `.backups/<profile_id>/` folder (or beside the profile, where older versions wrote it) that still loads as a valid profile. Anything else is a 422.
   - The restore has the accept's safety: the current profile is copied to a new backup first, the replace is atomic, and the previous profile comes back if the result does not load. The response names the `safety_backup`.
   - Each accept now records the SHA-256 of the profile it wrote. If the profile differs, or an older accept recorded none, the route answers 409 `profile_changed`; the UI asks, then sends `force: true`.
   - Restoring a backup also removes every addition made after it, so every suggestion of that application accepted in the same write or later goes back to pending (`reverted`). Additions accepted from other applications are not visible here; the safety backup keeps them.

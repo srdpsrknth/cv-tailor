@@ -25,7 +25,7 @@ def test_capture_preserves_profile_and_voice_and_never_overwrites(tmp_path):
     assert snapshot["cv"]["shared_prompt"]
     assert snapshot["cover_letter"]["shared_prompt"]
     assert snapshot["layout"]["retry_function"]
-    backup = next(directory.glob("before-candidate-isolation-*"))
+    backup = next((tmp_path / ".backups" / "synthetic").glob("before-candidate-isolation-*"))
     assert (backup / "profile.yaml").read_bytes() == original
     assert (backup / "writing_style.json").read_bytes() == voice.read_bytes()
     with pytest.raises(FileExistsError):
@@ -39,6 +39,7 @@ def test_capture_refuses_implicit_rules(tmp_path):
     with pytest.raises(ValueError, match="explicitly declare"):
         capture(tmp_path, "synthetic")
     assert not list(directory.glob("before-candidate-isolation-*"))
+    assert not (tmp_path / ".backups").exists()
 
 
 def test_failed_publication_can_be_retried(tmp_path, monkeypatch):
