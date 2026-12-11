@@ -178,8 +178,9 @@ def test_manifest_records_paths_pages_and_words(project):
     assert manifest['role_title'] == 'Analytical Engineer'
     assert manifest['cv_pages'] == page_count(cv_pdf(folder))
     assert manifest['cover_letter_pdf_pages'] == 1
-    assert Path(manifest['cv_path']).exists()
-    assert Path(manifest['cover_letter_path']).exists()
+    # S4 (F6): artifact paths are relative to the application folder.
+    assert manifest['cv_path'] == Path(manifest['cv_path']).name and (folder / manifest['cv_path']).exists()
+    assert (folder / manifest['cover_letter_path']).exists()
 
 
 def test_manifest_is_preserved_across_a_rerender(project):
