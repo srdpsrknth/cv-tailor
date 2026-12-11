@@ -3,7 +3,8 @@
   import type { ConfiguredSource, JobSourcesView, SourceFamily, SourceImportPreview } from '../../api/generated';
   import { ApiError } from '../../api/http';
   import type { JobsApi } from '../../api/types';
-  import { problemFor } from '../../lib/jobs';
+  import { problemFor, tone } from '../../lib/jobs';
+  import CatalogueBrowser from './CatalogueBrowser.svelte';
 
   /**
    * The candidate's job boards (R1): add one by family and name, remove, switch off, import a pasted
@@ -41,6 +42,7 @@
 
   let familySelect: HTMLSelectElement | undefined = $state();
   let addHeading: HTMLElement | undefined = $state();
+  let catalogue: CatalogueBrowser | undefined = $state();
 
   const addable = $derived(view?.families.filter((f) => f.addable) ?? []);
   const unavailable = $derived(view?.families.filter((f) => !f.addable) ?? []);
@@ -58,6 +60,7 @@
   function set(next: JobSourcesView): void {
     view = next;
     onchange(next);
+    catalogue?.refresh();
     if (!family || !next.families.some((f) => f.family === family && f.addable)) family = next.families.find((f) => f.addable)?.family ?? '';
   }
 
@@ -67,6 +70,21 @@
   export async function focusAdd(): Promise<void> {
     await tick();
     familySelect?.focus();
+  }
+
+  /** Reload the list, e.g. after a search updated each board's health. */
+  export function reload(): void {
+    void load();
+  }
+
+  /** Open the starter catalogue on one domain and market (a coverage gap's call to action). */
+  export async function showCatalogue(domain: string, market: string): Promise<void> {
+    await catalogue?.show(domain, market);
+  }
+
+  function added(next: JobSourcesView, text: string): void {
+    set(next);
+    message = text;
   }
 
   export async function focusImport(): Promise<void> {
@@ -217,6 +235,13 @@
               {:else if source.status === 'link_only'}
                 <span class="muted small">{source.reason}</span>
               {/if}
+              {#if source.health && source.enabled}
+                <span class="small jobs-health-line">
+                  <span class="chip {tone(source.health.tone)}">{source.health.label}</span>
+                  {#if source.health.cache_age_label}<span class="muted">{source.health.cache_age_label}</span>{/if}
+                  {#if source.health.fix_hint}<span>{source.health.fix_hint}</span>{/if}
+                </span>
+              {/if}
             </div>
             <div class="jobs-inline-actions">
               <label class="check">
@@ -324,6 +349,8 @@
         {/if}
       </div>
     </div>
+
+    <CatalogueBrowser bind:this={catalogue} {api} {profileId} revision={view.revision ?? null} onadded={added} />
 
     <details class="jobs-families">
       <summary>Unavailable sources ({unavailable.length})</summary>

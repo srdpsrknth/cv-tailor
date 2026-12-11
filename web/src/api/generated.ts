@@ -164,6 +164,7 @@ export interface BoardStatusView {
   retry_at?: string | null;
   complete: boolean;
   notes: string[];
+  health?: SourceHealthView | null;
 }
 
 export interface CacheCheck {
@@ -179,6 +180,41 @@ export interface CancelResponse {
   cancel_requested: boolean;
   finished: boolean;
   note: string;
+}
+
+export interface CatalogueAddBody {
+  ids: string[];
+  /** The list's revision as read; null when no list exists yet. */
+  expected_revision: string | null;
+}
+
+export interface CatalogueAdded {
+  sources: JobSourcesView;
+  added: string[];
+  skipped: string[];
+}
+
+export interface CatalogueEntryView {
+  id: string;
+  family: string;
+  family_name: string;
+  identifier: string;
+  company: string;
+  domains: Labelled[];
+  markets: Labelled[];
+  verified_on: string;
+  postings: number;
+  in_list: boolean;
+}
+
+/** Public starter boards by domain and market (R3). Never tied to a candidate. */
+export interface CatalogueView {
+  domains: DomainOption[];
+  markets: Labelled[];
+  entries: CatalogueEntryView[];
+  matching: number;
+  total: number;
+  verified_with: string;
 }
 
 export interface Claim {
@@ -291,6 +327,8 @@ export interface ConfiguredSource {
   status_label: string;
   available: boolean;
   reason?: string | null;
+  aggregator?: boolean;
+  health: SourceHealthView;
 }
 
 export interface CostCap {
@@ -329,6 +367,34 @@ export interface CoverLetterEstimate {
   label: string;
   prices?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface CoverageBoard {
+  source_id: string;
+  label: string;
+}
+
+export interface CoverageCellView {
+  domain: string;
+  domain_label: string;
+  market: string;
+  market_label: string;
+  boards: CoverageBoard[];
+  aggregators: CoverageBoard[];
+  count: number;
+  covered: boolean;
+  catalogue_available: number;
+  gap_message?: string | null;
+}
+
+/** Usable boards per chosen domain and market, and the gaps (R31). */
+export interface CoverageView {
+  domains: Labelled[];
+  markets: Labelled[];
+  cells: CoverageCellView[];
+  gaps: string[];
+  unclassified: CoverageBoard[];
+  note: string;
 }
 
 export interface CuratedModelOut {
@@ -406,6 +472,12 @@ export interface DiffSegment {
   op: "equal" | "delete" | "insert" | "replace";
   before: string;
   after: string;
+}
+
+export interface DomainOption {
+  value: string;
+  label: string;
+  hint?: string;
 }
 
 export interface DraftCvEstimateRequest {
@@ -626,6 +698,23 @@ export interface JobSourcesView {
   sources: ConfiguredSource[];
   enabled_count: number;
   families: SourceFamily[];
+}
+
+export interface JobTargetsSave {
+  domains: string[];
+  markets: string[];
+  expected_revision?: string | null;
+}
+
+/** The candidate's confirmed domains and markets, or suggestions to confirm (R31). */
+export interface JobTargetsView {
+  revision?: string | null;
+  confirmed: boolean;
+  domains: string[];
+  markets: string[];
+  domain_options: DomainOption[];
+  market_options: Labelled[];
+  suggestions?: TargetSuggestions | null;
 }
 
 export interface KeyState {
@@ -1164,6 +1253,20 @@ export interface SourceFamily {
   evidence_url?: string | null;
 }
 
+/** A board's health across searches (R32). */
+export interface SourceHealthView {
+  last_success?: string | null;
+  last_failure?: string | null;
+  failure_kind?: string | null;
+  consecutive_failures?: number;
+  failing?: boolean;
+  cache_age_seconds?: number | null;
+  cache_age_label?: string | null;
+  fix_hint?: string | null;
+  label: string;
+  tone: string;
+}
+
 export interface SourceId {
   source_id: string;
 }
@@ -1236,6 +1339,19 @@ export interface SplitQuestionsResponse {
 
 export interface StageRequest {
   stage: "in_progress" | "sent" | "not_sending";
+}
+
+export interface TargetSuggestion {
+  value: string;
+  label: string;
+  selected: boolean;
+  evidence: string[];
+}
+
+export interface TargetSuggestions {
+  domains: TargetSuggestion[];
+  markets: TargetSuggestion[];
+  titles: string[];
 }
 
 export interface UploadCvResponse {
@@ -1592,6 +1708,24 @@ export interface Operations {
     request: GenerationInput;
     response: Estimate;
   };
+  "job_catalogue": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/catalogue";
+    request: never;
+    response: CatalogueView;
+  };
+  "add_catalogue_boards": {
+    method: "POST";
+    path: "/api/v2/profiles/{profile_id}/jobs/catalogue/add";
+    request: CatalogueAddBody;
+    response: CatalogueAdded;
+  };
+  "job_coverage": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/coverage";
+    request: never;
+    response: CoverageView;
+  };
   "job_search_defaults": {
     method: "GET";
     path: "/api/v2/profiles/{profile_id}/jobs/defaults";
@@ -1687,6 +1821,18 @@ export interface Operations {
     path: "/api/v2/profiles/{profile_id}/jobs/sources/{source_id}";
     request: SourceToggle;
     response: JobSourcesView;
+  };
+  "job_targets": {
+    method: "GET";
+    path: "/api/v2/profiles/{profile_id}/jobs/targets";
+    request: never;
+    response: JobTargetsView;
+  };
+  "save_job_targets": {
+    method: "PUT";
+    path: "/api/v2/profiles/{profile_id}/jobs/targets";
+    request: JobTargetsSave;
+    response: JobTargetsView;
   };
   "library_health": {
     method: "GET";

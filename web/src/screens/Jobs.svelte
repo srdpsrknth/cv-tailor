@@ -10,6 +10,7 @@
   import SearchProgress from '../components/jobs/SearchProgress.svelte';
   import SearchReport from '../components/jobs/SearchReport.svelte';
   import SourcesEditor from '../components/jobs/SourcesEditor.svelte';
+  import TargetsPanel from '../components/jobs/TargetsPanel.svelte';
   import { setHandoff, stampHandoff } from '../lib/handoff';
   import { applyEvent, emptyProgress, formFrom, pageLabel, toStart, type FormValues, type Progress } from '../lib/jobs';
   import { watchRun, type RunWatch, type WatchState } from '../lib/runwatch';
@@ -53,6 +54,7 @@
   let announce = $state('');
   let resultsHeading: HTMLElement | undefined = $state();
   let editor: SourcesEditor | undefined = $state();
+  let targetsPanel: TargetsPanel | undefined = $state();
   let watch: RunWatch | null = null;
 
   const running = $derived(runId !== null && progress.finished === null && !searchError);
@@ -216,7 +218,10 @@
       page = next;
       selectedKey = next.results[0]?.key ?? null;
       announce = `${pageLabel(next.page)}.`;
-      if (cursor === null) cursors = [null];
+      if (cursor === null) {
+        cursors = [null];
+        editor?.reload(); // the finished search updated each board's health (R32)
+      }
       if (focus) {
         await tick();
         resultsHeading?.focus();
@@ -351,5 +356,7 @@
     <p class="muted jobs-wait">Set the query and filters, then search. Results appear here.</p>
   {/if}
 
-  <SourcesEditor bind:this={editor} {api} {profileId} {candidateName} onchange={(v) => (sources = v)} />
+  <TargetsPanel bind:this={targetsPanel} {api} {profileId} onshowcatalogue={(d, m) => editor?.showCatalogue(d, m)} />
+
+  <SourcesEditor bind:this={editor} {api} {profileId} {candidateName} onchange={(v) => { sources = v; targetsPanel?.refresh(); }} />
 </section>

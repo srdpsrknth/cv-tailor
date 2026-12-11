@@ -60,6 +60,10 @@ import type {
   JobSourcesView,
   SavedSearchCreate,
   SavedSearchesView,
+  CatalogueView,
+  CatalogueAdded,
+  JobTargetsView,
+  CoverageView,
   SearchEvent,
   SearchRunStatus,
   SearchStarted,
@@ -162,6 +166,13 @@ export interface JobsApi {
   removeJobSource(profileId: string, sourceId: string, expectedRevision: string | null): Promise<JobSourcesView>;
   previewJobSourceImport(profileId: string, text: string): Promise<SourceImportPreview>;
   importJobSources(profileId: string, text: string, expectedRevision: string | null): Promise<JobSourcesView>;
+  /** Public starter boards by domain and market (R3); `in_list` marks boards already added. */
+  getJobCatalogue(profileId: string, filters?: { domain?: string | null; market?: string | null; q?: string | null }): Promise<CatalogueView>;
+  addCatalogueBoards(profileId: string, ids: string[], expectedRevision: string | null): Promise<CatalogueAdded>;
+  /** The candidate's domains and markets, or suggestions from their profile until confirmed (R31). */
+  getJobTargets(profileId: string): Promise<JobTargetsView>;
+  saveJobTargets(profileId: string, domains: string[], markets: string[], expectedRevision: string | null): Promise<JobTargetsView>;
+  getJobCoverage(profileId: string): Promise<CoverageView>;
   listSavedSearches(profileId: string): Promise<SavedSearchesView>;
   createSavedSearch(profileId: string, body: SavedSearchCreate): Promise<SavedSearchesView>;
   deleteSavedSearch(profileId: string, searchId: string, expectedRevision: string | null): Promise<SavedSearchesView>;

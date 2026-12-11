@@ -8,6 +8,9 @@ recorded fails the board loudly instead of going online.
 The boards cover every state the screen shows: two that read in full (Lever, Greenhouse),
 one that fails (Personio answers HTTP 503), one held by policy (Ashby) and one link-only
 careers page (Workday). The second synthetic profile has no boards, for the empty state.
+
+The starter catalogue (WP10, R3) is replaced by two invented entries, so the screen's catalogue
+and coverage tests never depend on the tracked, live-verified catalogue.
 """
 from __future__ import annotations
 
@@ -65,11 +68,28 @@ def transport():
     }, robots=True)
 
 
+def catalogue():
+    from datetime import date
+
+    from jobsearch import catalogue as cat
+
+    entries = (
+        cat.CatalogueEntry("greenhouse:catalogue-e2e", "greenhouse", "catalogue-e2e", "Catalogue Example Analytics",
+                           ("data-analytics", "software"), ("de", "remote-eu"), date(2026, 12, 11), 6),
+        cat.CatalogueEntry("lever:clinic-e2e", "lever", "clinic-e2e", "Clinic Example Health",
+                           ("healthcare",), ("ie",), date(2026, 12, 11), 3),
+    )
+    return cat.Catalogue(entries, "tools/verify_catalogue.py")
+
+
 def install(store) -> None:
     from api_v2 import routes_jobs
+    from jobsearch import catalogue as catalogue_module
     from jobsearch.config import SourceConfig, save_sources
     from jobsearch.fetch import FakeClock
     from services.profile_store import ProfileStore
 
     save_sources(PROFILE_ID, SourceConfig(sources=boards()), expected_revision=None, store=ProfileStore.at(Path(store)))
     routes_jobs.SEARCH_RUNTIME.update({"transport": transport(), "clock": FakeClock()})
+    fixed = catalogue()
+    catalogue_module.default_catalogue = lambda: fixed

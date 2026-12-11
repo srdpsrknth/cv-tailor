@@ -141,3 +141,28 @@
 @media (min-width: 1200px) {
   .jobs-top { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px) }
 }
+
+/* WP10: domains and markets, coverage, starter catalogue, board health (R3, R31, R32) */
+.jobs-targets { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 12px; min-width: 0 }
+.jobs-targets h2 { font-size: var(--text-lg) }
+.jobs-targets h2:focus, .jobs-catalogue h3:focus { outline: none }
+.jobs-targets-form { display: grid; gap: 16px }
+.jobs-targets-form fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin: 0; min-width: 0 }
+.jobs-targets-form legend { font-weight: 600; padding: 0 4px }
+.jobs-target-options { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)) }
+.jobs-coverage-wrap { overflow-x: auto; max-width: 100%; width: fit-content; border: 1px solid var(--line); border-radius: var(--radius) }
+.jobs-coverage { border-collapse: collapse; font-size: var(--text-sm) }
+.jobs-coverage th, .jobs-coverage td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap }
+.jobs-coverage th[scope="row"], .jobs-coverage thead th:first-child { text-align: left }
+.jobs-coverage td { font-family: var(--num) }
+.jobs-gaps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px }
+.jobs-gaps > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between }
+.jobs-catalogue { display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0 }
+.jobs-catalogue-filters { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end }
+.jobs-catalogue-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 32rem; overflow-y: auto }
+.jobs-catalogue-list > li { border-bottom: 1px solid var(--line); padding-bottom: 8px; min-width: 0 }
+.jobs-catalogue-list > li.listed { color: var(--muted) }
+.jobs-catalogue-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+.jobs-health-line { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; align-items: center }
+.jobs-board-list .jobs-health-line { flex-basis: 100% }
+.jobs-catalogue-list .check, .jobs-target-options .check { align-items: flex-start } .jobs-catalogue-list .check input, .jobs-target-options .check input { margin-top: 2px; flex: none }

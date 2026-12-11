@@ -1,6 +1,7 @@
 import type {
   JobSearchDefaults, JobSearchPage, JobSearchStart, JobSourcesView, SavedSearchCreate, SavedSearchesView,
   SearchEvent, SearchRunStatus, SearchStarted, SourceImportPreview, SourceSpec, SourceValidation,
+  CatalogueAdded, CatalogueView, CoverageView, JobTargetsView,
 } from './generated';
 import type { JobsApi } from './types';
 
@@ -47,6 +48,16 @@ export function createJobsHttp(request: Request, base: string, openEvents: (url:
     previewJobSourceImport: (profileId, text) => request<SourceImportPreview>('POST', `${p(profileId)}/sources/import/preview`, { text }),
     importJobSources: (profileId, text, expectedRevision) =>
       request<JobSourcesView>('POST', `${p(profileId)}/sources/import`, { text, expected_revision: expectedRevision }),
+    getJobCatalogue(profileId, filters = {}) {
+      const query = Object.entries(filters).filter(([, v]) => v).map(([k, v]) => `${k}=${enc(String(v))}`).join('&');
+      return request<CatalogueView>('GET', `${p(profileId)}/catalogue${query ? `?${query}` : ''}`);
+    },
+    addCatalogueBoards: (profileId, ids, expectedRevision) =>
+      request<CatalogueAdded>('POST', `${p(profileId)}/catalogue/add`, { ids, expected_revision: expectedRevision }),
+    getJobTargets: (profileId) => request<JobTargetsView>('GET', `${p(profileId)}/targets`),
+    saveJobTargets: (profileId, domains, markets, expectedRevision) =>
+      request<JobTargetsView>('PUT', `${p(profileId)}/targets`, { domains, markets, expected_revision: expectedRevision }),
+    getJobCoverage: (profileId) => request<CoverageView>('GET', `${p(profileId)}/coverage`),
     listSavedSearches: (profileId) => request<SavedSearchesView>('GET', `${p(profileId)}/saved-searches`),
     createSavedSearch: (profileId, body: SavedSearchCreate) => request<SavedSearchesView>('POST', `${p(profileId)}/saved-searches`, body),
     deleteSavedSearch: (profileId, searchId, expectedRevision) =>

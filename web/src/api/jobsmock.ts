@@ -1,4 +1,5 @@
 import type {
+  CatalogueEntryView, CoverageView, JobTargetsView, SourceHealthView,
   BoardStatusView, ConfiguredSource, JobResultView, JobSearchDefaults, JobSearchPage, JobSearchStart, JobSourcesView,
   SavedSearchView, SearchEvent, SearchRunStatus, SearchValues, SourceFamily,
 } from './generated';
@@ -34,12 +35,46 @@ const EXCLUSIONS: [string, string][] = [
   ['eligibility_check_hidden', 'Marked check, hidden'], ['ineligible_hidden', 'Not eligible, hidden'],
 ];
 
+const NOT_YET: SourceHealthView = { label: 'Not searched yet', tone: 'neutral', consecutive_failures: 0, failing: false };
+const FAILING: SourceHealthView = {
+  label: 'Failing: 3 searches in a row', tone: 'bad', consecutive_failures: 3, failing: true, failure_kind: 'not_found',
+  last_failure: '2026-12-10T09:00:00+00:00', last_success: '2026-12-01T09:00:00+00:00',
+  fix_hint: 'The board was not found. The employer may have moved to another careers platform or renamed the board: check their careers page, then remove this board and add the new one.',
+};
+const WORKING: SourceHealthView = { label: 'Working', tone: 'ok', consecutive_failures: 0, failing: false, last_success: '2026-12-10T09:00:00+00:00', cache_age_seconds: 240, cache_age_label: 'Cached 4 min ago' };
+
+const DOMAINS = [
+  ['medtech', 'Medtech', 'Medical devices, diagnostics hardware and digital health products'],
+  ['healthcare', 'Healthcare and hospitals', 'Hospitals, clinics, care providers and health services'],
+  ['life-sciences', 'CRO, pharma and life sciences', 'Contract research, pharma, biotech and laboratories'],
+  ['data-analytics', 'Data and analytics roles', 'Employers with open data, BI, analytics or data science roles'],
+  ['marketing-analytics', 'Marketing analytics roles', 'Employers with open marketing analytics, growth or CRM data roles'],
+  ['software', 'Software and engineering', 'Software products, platforms and engineering teams'],
+].map(([value, label, hint]) => ({ value, label, hint }));
+const MARKETS = [['de', 'Germany'], ['at', 'Austria'], ['ch', 'Switzerland'], ['ie', 'Ireland'], ['nl', 'Netherlands'], ['eu', 'Rest of the EU'], ['remote-eu', 'Remote in Europe']]
+  .map(([value, label]) => ({ value, label }));
+const label = (rows: { value: string; label: string }[], value: string) => ({ value, label: rows.find((r) => r.value === value)!.label });
+
+const CATALOGUE: Omit<CatalogueEntryView, 'in_list'>[] = [
+  ['greenhouse', 'sample-medical', 'Sample Medical Devices', ['medtech', 'data-analytics'], ['ie', 'de'], 24],
+  ['lever', 'sample-clinical', 'Sample Clinical Research', ['life-sciences'], ['ie'], 9],
+  ['personio', 'sample-klinik', 'Sample Klinik', ['healthcare'], ['de'], 31],
+  ['teamtailor', 'sample-insights', 'Sample Insights', ['marketing-analytics', 'data-analytics'], ['nl', 'remote-eu'], 6],
+  ['recruitee', 'sample-labs', 'Sample Labs', ['life-sciences', 'data-analytics'], ['de', 'at', 'ch'], 12],
+].map(([family, identifier, company, domains, markets, postings]) => ({
+  id: `${family}:${identifier}`, family: family as string, family_name: (family as string)[0].toUpperCase() + (family as string).slice(1),
+  identifier: identifier as string, company: `Sample: ${company as string}`,
+  domains: (domains as string[]).map((d) => label(DOMAINS, d)), markets: (markets as string[]).map((m) => label(MARKETS, m)),
+  verified_on: '2026-12-11', postings: postings as number,
+}));
+
 function source(family: string, identifier: string | null, label: string, enabled = true): ConfiguredSource {
   const f = FAMILIES.find((x) => x.family === family)!;
   return {
     source_id: identifier ? `${family}:${identifier}` : family, family, family_name: f.name, label, identifier,
     company: null, country_hint: null, enabled, status: f.status, status_label: f.status_label,
     available: f.status === 'active' || f.status === 'link_only', reason: f.reason ?? null,
+    aggregator: false, health: family === 'personio' ? FAILING : family === 'lever' ? WORKING : NOT_YET,
   };
 }
 
@@ -69,6 +104,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
   ];
   let sourceRevision: string | null = 'mock-1';
   let saved: SavedSearchView[] = [];
+  let targets: { domains: string[]; markets: string[]; revision: string | null } | null = null;
   let savedRevision: string | null = null;
   const runs = new Map<string, { values: SearchValues; events: SearchEvent[]; cancelled: boolean; finished: boolean }>();
   let counter = 0;
@@ -94,7 +130,7 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
       source_id: s.source_id, family: s.family, family_name: s.family_name, label: s.label, state, state_label, group, tone,
       jobs: state === 'ok' ? 7 : 0, raw_records: state === 'ok' ? 7 : 0, requests: state === 'policy_blocked' ? 0 : 1,
       message: state === 'failed' ? 'The board answered HTTP 503 (sample).' : state === 'policy_blocked' ? s.reason : null,
-      retry_at: null, complete: state === 'ok', notes: [],
+      retry_at: null, complete: state === 'ok', notes: [], health: s.health,
     };
   }
 
@@ -253,6 +289,69 @@ export function createJobsMock(wait: () => Promise<void>): JobsApi {
       sources = [...sources, ...preview.added];
       bump();
       return view();
+    },
+    async getJobCatalogue(_profileId, filters = {}) {
+      await wait();
+      const listed = new Set(sources.map((x) => x.source_id));
+      const q = (filters.q ?? '').toLowerCase();
+      const rows = CATALOGUE.filter((e) => (!filters.domain || e.domains.some((d) => d.value === filters.domain))
+        && (!filters.market || e.markets.some((m) => m.value === filters.market)) && (!q || e.company.toLowerCase().includes(q)));
+      return { domains: DOMAINS, markets: MARKETS, entries: rows.map((e) => ({ ...e, in_list: listed.has(e.id) })), matching: rows.length, total: CATALOGUE.length, verified_with: 'tools/verify_catalogue.py' };
+    },
+    async addCatalogueBoards(_profileId, ids, expectedRevision) {
+      await wait();
+      check(expectedRevision);
+      const listed = new Set(sources.map((x) => x.source_id));
+      const added = ids.filter((id) => !listed.has(id));
+      if (!added.length) throw new ApiError(422, 'source_invalid', 'These boards are already in the list.');
+      for (const id of added) {
+        const e = CATALOGUE.find((x) => x.id === id)!;
+        sources = [...sources, { ...source('lever', e.identifier, e.company), source_id: e.id, family: e.family, family_name: e.family_name }];
+      }
+      bump();
+      return { sources: view(), added, skipped: ids.filter((id) => listed.has(id)) };
+    },
+    async getJobTargets(): Promise<JobTargetsView> {
+      await wait();
+      const base = { domain_options: DOMAINS, market_options: MARKETS };
+      if (targets) return { ...base, confirmed: true, revision: targets.revision, domains: targets.domains, markets: targets.markets, suggestions: null };
+      const pick = (rows: { value: string; label: string }[], chosen: Record<string, string>) => rows.map((r) => ({ value: r.value, label: r.label, selected: r.value in chosen, evidence: chosen[r.value] ? [chosen[r.value]] : [] }));
+      return {
+        ...base, confirmed: false, revision: null, domains: [], markets: [],
+        suggestions: {
+          domains: pick(DOMAINS, { 'data-analytics': 'Role: Analytical Engineer', 'life-sciences': 'Skills: Clinical data' }),
+          markets: pick(MARKETS, { de: 'Home country', ie: 'Country rule in the profile' }),
+          titles: ['Analytical Engineer'],
+        },
+      };
+    },
+    async saveJobTargets(_profileId, domains, markets, expectedRevision) {
+      await wait();
+      if ((targets?.revision ?? null) !== expectedRevision) throw new ApiError(409, 'stale_targets', 'The profile document changed. Reload it and review the edit.');
+      if (!domains.length || !markets.length) throw new ApiError(422, 'source_invalid', 'Choose at least one domain and one market.', [{ path: 'targets', message: 'Choose at least one domain and one market.' }]);
+      targets = { domains, markets, revision: `targets-${++counter}` };
+      return this.getJobTargets(_profileId);
+    },
+    async getJobCoverage(): Promise<CoverageView> {
+      await wait();
+      if (!targets) throw new ApiError(409, 'targets_unconfirmed', 'Choose the domains and markets first.');
+      const listed = new Set(sources.filter((x) => x.enabled && x.available).map((x) => x.source_id));
+      const cells = targets.domains.flatMap((domain) => targets!.markets.map((market) => {
+        const matching = CATALOGUE.filter((e) => e.domains.some((d) => d.value === domain) && e.markets.some((m) => m.value === market));
+        const boards = matching.filter((e) => listed.has(e.id)).map((e) => ({ source_id: e.id, label: e.company }));
+        const available = matching.filter((e) => !sources.some((x) => x.source_id === e.id)).length;
+        const d = label(DOMAINS, domain).label; const m = label(MARKETS, market).label;
+        return {
+          domain, domain_label: d, market, market_label: m, boards, aggregators: [], count: boards.length, covered: boards.length > 0,
+          catalogue_available: available,
+          gap_message: boards.length ? null : available ? `No boards for ${d} in ${m}. Add from the catalogue (${available} available).` : `No boards for ${d} in ${m}, and the catalogue has none yet. Add an employer's board by name, or a keyed aggregator for this market.`,
+        };
+      }));
+      return {
+        domains: targets.domains.map((d) => label(DOMAINS, d)), markets: targets.markets.map((m) => label(MARKETS, m)), cells,
+        gaps: cells.filter((c) => !c.covered).map((c) => c.gap_message!), unclassified: sources.filter((x) => listed.has(x.source_id) && !CATALOGUE.some((e) => e.id === x.source_id)).map((x) => ({ source_id: x.source_id, label: x.label })),
+        note: 'Boards count when they are switched on and can be read now. The catalogue says which domains and markets each board serves; boards you added by name are listed separately.',
+      };
     },
     async listSavedSearches() {
       await wait();

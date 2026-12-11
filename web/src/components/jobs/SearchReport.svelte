@@ -50,6 +50,9 @@
                 <span class="jobs-board-name">{board.label} <span class="muted small">{board.family_name}</span></span>
                 <span class="chip {tone(board.tone)}">{board.state_label}</span>
                 <span class="muted small">{board.jobs} {board.jobs === 1 ? 'posting' : 'postings'}</span>
+                {#if board.health?.failing}
+                  <span class="jobs-health-line small"><span class="chip {tone(board.health.tone)}">{board.health.label}</span> {board.health.fix_hint ?? ''}</span>
+                {/if}
               </li>
             {/each}
           </ul>

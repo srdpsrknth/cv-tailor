@@ -179,6 +179,59 @@ test('the board editor adds with inline errors, switches off, imports and remove
   expect(options.join(' ')).not.toMatch(/Ashby/);
 });
 
+test('confirms suggested domains and markets, shows the coverage gap and fills it from the catalogue (R3, R31)', async ({ page }) => {
+  await open(page, 1440);
+  const targets = page.getByRole('region', { name: 'What to search for' });
+  // First open offers suggestions from the profile; a retried run finds them confirmed already.
+  const change = targets.getByRole('button', { name: 'Change domains and markets' });
+  await expect(change.or(targets.getByRole('group', { name: 'Domains' }))).toBeVisible();
+  if (await change.isVisible()) await change.click();
+  const domains = targets.getByRole('group', { name: 'Domains' });
+  await domains.getByRole('checkbox', { name: /^Data and analytics roles/ }).check();
+  await targets.getByRole('group', { name: 'Markets' }).getByRole('checkbox', { name: /^Germany/ }).check();
+  await targets.getByRole('button', { name: /(Confirm|Save) domains and markets/ }).click();
+
+  // The analyst's boards are not in the catalogue, so Germany has a gap with a way to fill it.
+  const gaps = targets.getByRole('list', { name: 'Coverage gaps' });
+  await expect(gaps).toContainText('No boards for Data and analytics roles in Germany');
+  await gaps.getByRole('button', { name: 'Browse the catalogue for Data and analytics roles in Germany' }).click();
+  await expect(page.getByRole('heading', { name: 'Add from the starter catalogue' })).toBeFocused();
+  await expect(page.getByLabel('Domain', { exact: true })).toHaveValue('data-analytics');
+  await expect(page.getByLabel('Market', { exact: true })).toHaveValue('de');
+
+  // Choose the one board and add it; the gap closes and the board is marked as added.
+  const catalogue = page.getByRole('list', { name: 'Catalogue boards' });
+  await catalogue.getByRole('checkbox').first().check();
+  await page.getByRole('button', { name: 'Add 1 board' }).click();
+  const boards = page.getByRole('list', { name: 'Configured boards' });
+  await expect(boards).toContainText('Catalogue Example Analytics');
+  await expect(catalogue).toContainText('Already added');
+  await expect(targets.getByRole('table')).toBeVisible();
+  await expect(targets).not.toContainText('No boards for Data and analytics roles in Germany');
+
+  // Put the boards back for the other specs.
+  await page.getByRole('button', { name: 'Remove Catalogue Example Analytics' }).click();
+  await page.getByRole('button', { name: 'Remove board' }).click();
+  await expect(boards.locator('> li')).toHaveCount(5);
+});
+
+test('a board that failed shows its health in the board editor and the board-status list (R32)', async ({ page }) => {
+  await open(page, 1440);
+  // The board list reloads after the search, so its health is this search's, not the page load's.
+  const reloaded = page.waitForResponse((r) => r.request().method() === 'GET' && /\/jobs\/sources$/.test(new URL(r.url()).pathname));
+  await search(page);
+  await reloaded;
+  const row = page.getByRole('list', { name: 'Configured boards' }).locator('li', { hasText: 'Marktplatz Daten AG' });
+  await expect(row).toContainText(/Fail/);
+  await expect(page.getByRole('list', { name: 'Configured boards' }).locator('li', { hasText: 'Nordwind Analytics GmbH' })).toContainText('Working');
+  // The failing board is also marked in the board-status list once it has failed three times.
+  await search(page);
+  await search(page);
+  const funnel = page.getByTestId('funnel');
+  await funnel.locator('summary').click();
+  await expect(funnel.locator('li', { hasText: 'Marktplatz Daten AG' })).toContainText(/Failing: \d+ searches in a row/);
+});
+
 test('saves the current search, runs it and deletes it', async ({ page }) => {
   await open(page, 1440);
   await page.getByLabel('Query', { exact: true }).fill('title:analytics');
