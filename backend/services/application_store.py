@@ -197,19 +197,19 @@ class ApplicationStore:
         return destination
 
 
-#: F10 (OneDrive on Windows): the deepest path a new application can write,
-#: ``outputs/<profile_id>/<job_id>/source/render_revisions/<revision id>/<document>``,
-#: stays within this many characters relative to the store. With a typical OneDrive base
-#: (``C:\\Users\\<name>\\OneDrive\\CV Tailor\\``, about 40 characters) the whole path stays
-#: under 240, the plan's target, and under Windows' 260 (MiKTeX may not support longer
-#: paths even where Python does). ``cvtailor store doctor`` checks the real base on Windows.
-MAX_STORE_RELATIVE_PATH = 200
+#: F10 (OneDrive on Windows): the deepest path a new application can write stays within this many
+#: characters relative to the store. With a ~60-character OneDrive base
+#: (``C:\\Users\\<name>\\OneDrive - Personal\\CV Tailor\\``) the whole path stays near 210, under the
+#: ~218 characters Word and Acrobat open reliably and well under Windows' 260 (MiKTeX may not support
+#: longer paths even where Python does). ``cvtailor store doctor`` checks the real base on Windows.
+MAX_STORE_RELATIVE_PATH = 150
 #: ``<time_ns>-<10 hex>``, as written by application_render and claim_cv_revision.
 _REVISION_ID_LENGTH = 30
-#: The longest file name a revision folder holds: a rendered document, whose name parts
-#: the renderers cap (utils.text.LONGEST_DOCUMENT_NAME). Longer than any fixed-name file
-#: such as ``source/profile_snapshot.json``.
-_ARTIFACT_NAME_RESERVE = max(LONGEST_DOCUMENT_NAME, len("source/profile_snapshot.json"))
+#: The longest name a new render revision gives a document inside its folder: revisions keep
+#: short internal names (application_render.REVISION_FILE_NAMES); the readable name is recorded.
+_REVISION_FILE_RESERVE = len("cover_letter.docx")
+#: The longest copy name in ``Revisions/`` (revision_files caps new copies to this).
+REVISION_COPY_MAX = 73
 #: Profile id length the budget assumes. Fixed, not the actual id, so one posting gets the
 #: same slug for every candidate; ids longer than this use some of the OneDrive margin.
 _PROFILE_ID_RESERVE = 16
@@ -217,12 +217,22 @@ _PROFILE_ID_RESERVE = 16
 _MIN_JOB_ID_LENGTH = 28
 
 
+def deepest_suffixes() -> dict:
+    """Every deep file a new application can hold, as the part after ``<job_id>`` (F10)."""
+    revision = _REVISION_ID_LENGTH * "0"
+    return {
+        "rendered document": "/" + "x" * LONGEST_DOCUMENT_NAME,
+        "render revision document": f"/source/render_revisions/{revision}/" + "x" * _REVISION_FILE_RESERVE,
+        "render revision source": f"/source/render_revisions/{revision}/source/profile_snapshot.json",
+        "claim revision source": f"/source/cv_revisions/{revision}/source/profile_snapshot.json",
+        "Revisions copy": "/Revisions/" + "x" * REVISION_COPY_MAX,
+    }
+
+
 def max_job_id_length(profile_id: Optional[str] = None) -> int:
     """The longest new job id that keeps the deepest path within ``MAX_STORE_RELATIVE_PATH``."""
     del profile_id  # the budget is the same for every candidate (see _PROFILE_ID_RESERVE)
-    fixed = (len("outputs/") + _PROFILE_ID_RESERVE
-             + len("/") + len("/source/render_revisions/") + _REVISION_ID_LENGTH
-             + len("/") + _ARTIFACT_NAME_RESERVE)
+    fixed = len("outputs/") + _PROFILE_ID_RESERVE + len("/") + max(len(s) for s in deepest_suffixes().values())
     return max(_MIN_JOB_ID_LENGTH, MAX_STORE_RELATIVE_PATH - fixed)
 
 

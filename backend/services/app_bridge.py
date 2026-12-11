@@ -1088,6 +1088,13 @@ def render_revision_artifact(config, profile_id, job_id, revision, name) -> byte
     return read_render_artifact(config, profile_id, job_id, revision, name)
 
 
+def render_revision_artifact_name(config, profile_id, job_id, revision, name) -> str:
+    """The readable name a revision document is downloaded under (F10: files inside have short names)."""
+    from services.application_render import render_artifact_display_name
+
+    return render_artifact_display_name(config, profile_id, job_id, revision, name)
+
+
 # --- WP1: pre-run estimate, cache check, progress and cancel ---------------------------
 #
 # Added, not edited: WP0 changes other parts of this module in parallel. Every value

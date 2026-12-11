@@ -43,15 +43,70 @@ def test_the_latex_cv_name_uses_the_same_caps():
     assert "filename_part(job_pos, ROLE_PART_MAX)" in source
 
 
-@pytest.mark.parametrize("profile_id", ["analyst_a", "a", "sixteen_char_id_"])
-def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_id, longest_document_name):
-    job_id = make_job_id(LONG_COMPANY, LONG_ROLE, slugify, profile_id)
-    deepest = (f"outputs/{profile_id}/{job_id}/source/render_revisions/{REVISION_ID}/"
-               f"{longest_document_name}")
+def _render_revision(folder: Path, document: str, number: int = 99, label: str = "restored") -> dict:
+    """A render revision on disk whose file has its short name and records the readable one."""
+    from services.application_render import revision_file_name
 
+    short = revision_file_name(document)
+    revision = folder / "source" / "render_revisions" / REVISION_ID
+    revision.mkdir(parents=True)
+    (revision / short).write_bytes(b"x")
+    return {"number": number, "label": label, "store": "render", "id": REVISION_ID,
+            "artifacts": [short], "display_names": {short: document}}
+
+
+@pytest.mark.parametrize("profile_id", ["analyst_a", "a", "sixteen_char_id_"])
+def test_the_deepest_path_of_a_new_application_stays_within_the_budget(profile_id, longest_document_name,
+                                                                         tmp_path):
+    """F10: every deep file a new application can hold, with real names, is within 150 of the store."""
+    from services.application_render import revision_file_name
+    from services.revision_files import revision_file_names
+
+    job_id = make_job_id(LONG_COMPANY, LONG_ROLE, slugify, profile_id)
+    app = f"outputs/{profile_id}/{job_id}"
+    copies = revision_file_names(tmp_path, _render_revision(tmp_path, longest_document_name, 99, "suggestion"))
+    deepest = [
+        f"{app}/{longest_document_name}",
+        *(f"{app}/Revisions/{name}" for name in copies),
+        f"{app}/source/render_revisions/{REVISION_ID}/{revision_file_name(longest_document_name)}",
+        f"{app}/source/render_revisions/{REVISION_ID}/source/profile_snapshot.json",
+        f"{app}/source/cv_revisions/{REVISION_ID}/source/profile_snapshot.json",
+    ]
+
+    assert MAX_STORE_RELATIVE_PATH == 150
     assert JOB_ID.fullmatch(job_id)
     assert len(job_id) <= max_job_id_length(profile_id)
-    assert len(deepest) <= MAX_STORE_RELATIVE_PATH
+    assert max(len(path) for path in deepest) <= MAX_STORE_RELATIVE_PATH, max(deepest, key=len)
+
+
+def test_revisions_copies_keep_the_readable_name_and_are_capped(longest_document_name, tmp_path):
+    from services.application_store import REVISION_COPY_MAX
+    from services.revision_files import revision_file_names
+
+    [name] = revision_file_names(tmp_path, _render_revision(tmp_path, longest_document_name, 12, "suggestion"))
+    assert name.startswith(longest_document_name[:12]) and name.endswith("_rev12_suggestion" +
+                                                                         Path(longest_document_name).suffix)
+    assert len(name) <= REVISION_COPY_MAX
+
+
+def test_an_existing_long_copy_keeps_its_name(longest_document_name, tmp_path):
+    from services.revision_files import revision_file_names
+
+    row = _render_revision(tmp_path, longest_document_name, 3, "suggestion")
+    full = f"{Path(longest_document_name).stem}_rev03_suggestion{Path(longest_document_name).suffix}"
+    (tmp_path / "Revisions").mkdir()
+    (tmp_path / "Revisions" / full).write_bytes(b"x")
+    assert revision_file_names(tmp_path, row) == [full]
+
+
+def test_revision_folders_use_short_document_names():
+    from services.application_render import revision_file_name
+
+    assert revision_file_name("2026_CV_alex_sample_analytical_engineer.pdf") == "cv.pdf"
+    assert revision_file_name("2026_CV_alex_sample_analytical_engineer_upload.docx") == "cv_upload.docx"
+    assert revision_file_name("2026_CV_alex_sample_analytical_engineer_upload.txt") == "cv_upload.txt"
+    assert revision_file_name("2026_cover_letter_acme_analyst.docx") == "cover_letter.docx"
+    assert revision_file_name("2026_cover_letter_acme_analyst.pdf") == "cover_letter.pdf"
 
 
 def test_one_posting_gets_the_same_slug_for_every_candidate():
@@ -61,9 +116,10 @@ def test_one_posting_gets_the_same_slug_for_every_candidate():
         make_job_id(long_name, "Analyst", slugify, "a_much_longer_profile_id"))
 
 
-def test_ordinary_names_are_unchanged():
+def test_ordinary_names_keep_a_readable_start():
     job_id = make_job_id("Shared Posting Ltd", "Data Analyst", slugify, "analyst_a")
-    assert re.fullmatch(r"\d{4}_shared_posting_ltd_data_analyst_\d{13}", job_id)
+    assert re.fullmatch(r"\d{4}_shared_post\w*_data_anal\w*_\d{13}", job_id)
+    assert len(job_id) <= max_job_id_length("analyst_a")
 
 
 def test_short_names_are_unchanged():

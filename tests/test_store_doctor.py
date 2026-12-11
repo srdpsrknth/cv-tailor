@@ -18,7 +18,7 @@ import pytest
 from linked_store_support import build_store, link_directory
 from services import store_doctor
 from services.store_doctor import (
-    FAIL, OK, WARN, Host, StoreCheck, _Folder, check_path_length, check_tex, check_version,
+    FAIL, OK, WARN, Host, StoreCheck, _Folder, check_office_paths, check_path_length, check_tex, check_version,
     has_linked_folder, is_conflict_copy, is_online_only, iter_entries, known_devices, link_kind,
     looks_like_onedrive,
     run_checks,
@@ -325,6 +325,48 @@ def test_the_windows_report_includes_the_path_length(tmp_path):
                                                long_paths_enabled=lambda: True))
     assert "path length" in checks
     assert "Windows long paths are enabled" in checks["path length"].detail
+
+
+# --- F10: documents Word or Acrobat may not open ------------------------------------------
+
+def test_a_document_over_218_characters_is_named_in_words(tmp_path):
+    store = build_store(tmp_path, linked=True)
+    job = "2026_acme_data_analyst_1765360000000"
+    folder = store / "outputs" / "analyst_a" / job / ("deep_" + "x" * 200)
+    folder.mkdir(parents=True)
+    (folder / "2026_CV_alex_sample_data_analyst.pdf").write_bytes(b"%PDF-")
+    (folder / "notes.json").write_text("{}", encoding="utf-8")  # not a document: never listed
+    checks = doctor(store, tmp_path, host=host(tmp_path, platform="win32", long_paths_enabled=lambda: True))
+    check = checks["office paths"]
+    assert check.status == WARN
+    assert "Word or Acrobat may not open this file from here" in check.detail
+    assert "\u201c2026 acme data analyst\u201d" in check.detail and "PDF" in check.detail
+    assert str(tmp_path) not in check.detail and "deep_" not in check.detail
+    assert len(check.paths) == 1 and check.paths[0].endswith(".pdf")
+    assert "--show-paths" in check.fix
+
+
+def test_short_document_paths_pass_and_the_check_is_windows_only(tmp_path):
+    store = build_store(tmp_path, linked=True)
+    (store / "outputs" / "analyst_a" / "2026_acme_1765360000000").mkdir(parents=True)
+    (store / "outputs" / "analyst_a" / "2026_acme_1765360000000" / "cv.pdf").write_bytes(b"%PDF-")
+    windows = doctor(store, tmp_path, host=host(tmp_path, platform="win32", long_paths_enabled=lambda: True))
+    if len(str(tmp_path / "OneDrive" / "CV Tailor")) + 1 + 150 - len("outputs/") <= 218:
+        assert windows["office paths"].status == OK
+    assert "office paths" not in doctor(store, tmp_path)
+
+
+def test_a_deep_onedrive_base_warns_that_new_applications_may_not_open():
+    deep = "C:\\Users\\a\\OneDrive - Contoso\\" + "x" * 80
+    assert check_office_paths([], outputs_at(deep)).status == WARN
+    assert "A new application may reach" in check_office_paths([], outputs_at(deep)).detail
+    assert check_office_paths([], outputs_at("C:\\OneDrive\\CV")).status == OK
+
+
+def test_the_projection_uses_the_150_character_budget():
+    check = check_path_length(90, outputs_at("C:\\OneDrive\\CV"), Host(platform="win32", env={},
+                              long_paths_enabled=lambda: True), False)
+    assert f"may reach {len('C:/OneDrive/CV') + 1 + 150 - len('outputs/')}" in check.detail
 
 
 def test_the_registry_is_not_read_off_windows(monkeypatch):

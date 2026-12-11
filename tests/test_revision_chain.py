@@ -221,8 +221,11 @@ def test_restoring_a_revision_adds_a_copy_and_changes_nothing_else(application):
     saved = bridge.revision_content(config, PROFILE, JOB, record["id"])
     assert saved["content"] == {"cv": {"summary": ["claim"]}}
     # A claim revision's cv.* files come back under the application's own names, and are served.
-    assert sorted(record["artifacts"]) == [f"{STEM}.pdf", f"{STEM}_upload.docx", f"{STEM}_upload.txt"]
-    assert bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], f"{STEM}.pdf") == b"claim cv.pdf"
+    # F10: inside the revision folder they have short names; the readable names are recorded.
+    assert sorted(record["artifacts"]) == ["cv.pdf", "cv_upload.docx", "cv_upload.txt"]
+    assert record["display_names"]["cv.pdf"] == f"{STEM}.pdf"
+    assert bridge.render_revision_artifact(config, PROFILE, JOB, record["id"], "cv.pdf") == b"claim cv.pdf"
+    assert bridge.render_revision_artifact_name(config, PROFILE, JOB, record["id"], "cv.pdf") == f"{STEM}.pdf"
     assert (folder / "Revisions" / f"{STEM}_rev03_restored.pdf").read_bytes() == b"claim cv.pdf"
 
 

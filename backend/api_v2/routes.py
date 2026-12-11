@@ -722,7 +722,8 @@ def render_revision_artifact(revision: str, name: str, app: Application = Depend
     _safe_name(name)
     with translate():
         return _file(bridge.render_revision_artifact(app.config, app.profile_id, app.job_id, revision, name),
-                     name, inline=inline)
+                     bridge.render_revision_artifact_name(app.config, app.profile_id, app.job_id, revision, name),
+                     inline=inline)
 
 
 # --- every revision, newest first ---------------------------------------------------------

@@ -32,6 +32,38 @@ _REVISION = re.compile(r"\d{19}-[0-9a-f]{10}")
 EDITABLE_DOCUMENTS = ("cv", "cover_letter")
 
 
+def revision_file_name(name: str) -> str:
+    """The short name a document gets inside a new render revision's folder (F10).
+
+    The renderer's own name (``2026_CV_<name>_<role>.pdf``) is recorded in ``display_names`` and
+    used for the ``Revisions/`` copy and downloads; inside ``source/render_revisions/<id>/`` the
+    file is ``cv.pdf``, ``cv_upload.docx``, ``cv_upload.txt``, ``cover_letter.docx`` or
+    ``cover_letter.pdf`` so the deepest path stays short. Unknown names are kept.
+    """
+    lower = name.lower()
+    suffix = Path(lower).suffix
+    letter = "cover_letter" in lower
+    if suffix == ".pdf":
+        return "cover_letter.pdf" if letter else "cv.pdf"
+    if suffix == ".docx":
+        return "cover_letter.docx" if letter else "cv_upload.docx" if "_upload" in lower else "cv.docx"
+    if suffix == ".txt" and not letter:
+        return "cv_upload.txt"
+    return name
+
+
+def short_names(stage: Path) -> dict:
+    """Rename the documents in ``stage`` to their short names; returns ``{short: original}``."""
+    names = {}
+    for path in sorted(p for p in stage.iterdir() if p.is_file()):
+        short = revision_file_name(path.name)
+        if short == path.name or short in names or (stage / short).exists():
+            continue
+        path.rename(stage / short)
+        names[short] = path.name
+    return names
+
+
 class RenderValidationError(ValueError):
     """The edited content failed the current validators; ``messages`` lists every failure."""
 
@@ -241,6 +273,16 @@ def read_render_artifact(config, profile_id, job_id, revision: str, name: str) -
     return path.read_bytes()
 
 
+def render_artifact_display_name(config, profile_id, job_id, revision: str, name: str) -> str:
+    """The readable file name of a revision document (its download name); ``name`` when none is recorded."""
+    record = next((row for row in list_render_revisions(config, profile_id, job_id) if row["id"] == revision), None)
+    shown = (record or {}).get("display_names")
+    display = shown.get(name) if isinstance(shown, dict) else None
+    if isinstance(display, str) and Path(display).name == display and Path(display).suffix == Path(name).suffix:
+        return display
+    return name
+
+
 def _apply_edits(content: dict, edits: dict) -> dict:
     unknown = set(edits) - {*EDITABLE_DOCUMENTS, "role_title"}
     if unknown:
@@ -381,6 +423,7 @@ def save_render_revision(
             raise RenderValidationError(problems)
         write_json(stage / "source" / "content.json", edited)
         write_json(stage / "source" / "profile_snapshot.json", snapshot)
+        display_names = short_names(stage)
         artifacts = sorted(p.name for p in stage.iterdir() if p.is_file())
         record = {
             "id": revision, "kind": _kind, "parent": parent,
@@ -390,7 +433,7 @@ def save_render_revision(
             "layout_preset": layout_preset, "cv_pages": cv_step.pages,
             "cover_letter_pages": cl_step.cover_letter_pdf_pages,
             "cover_letter_words": cl_step.cover_letter_words,
-            "warnings": problems, "artifacts": artifacts,
+            "warnings": problems, "artifacts": artifacts, "display_names": display_names,
         }
         write_json(stage / "revision.json", record)
         publish_folder(stage, root / revision)

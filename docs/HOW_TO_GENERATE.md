@@ -877,10 +877,16 @@ OneDrive folder and choose **Always keep on this device**. The doctor warns abou
 online-only files.
 
 **Windows path length.** New application folders get shorter names so the deepest
-file stays within 200 characters of the store; document names shorten long names,
-companies and roles for the same reason. If the doctor still reports paths near 260,
-enable long paths (an administrator sets `LongPathsEnabled`) or move OneDrive closer to
-the drive root; MiKTeX may fail on long paths even when Windows allows them.
+file stays within 150 characters of the store (about 210 with a typical OneDrive base,
+under the ~218 that Word and Acrobat open reliably). Document names shorten long names,
+companies and roles; files inside saved versions (`source/render_revisions/`) are called
+`cv.pdf`, `cover_letter.docx` and so on, while downloads and the copies in `Revisions/`
+keep the readable name, shortened if long. Existing folders and files are never renamed.
+The doctor warns about any PDF, Word or text file whose full path is over 218 characters
+("Word or Acrobat may not open this file from here") and names the application; copy the
+file out to open it, or move OneDrive closer to the drive root. If the doctor reports
+paths near 260, enable long paths (an administrator sets `LongPathsEnabled`); MiKTeX may
+fail on long paths even when Windows allows them.
 
 ---
 

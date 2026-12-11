@@ -125,7 +125,8 @@ def test_a_render_is_staged_outside_the_synced_folder_and_moved_in_whole(applica
     staging = safe_files.staging_root(config.store.root)
     assert seen["stage"].is_relative_to(staging)
     revision = folder / "source" / "render_revisions" / record["id"]
-    assert (revision / "revision.json").is_file() and (revision / f"{STEM}.pdf").is_file()
+    assert (revision / "revision.json").is_file() and (revision / "cv.pdf").is_file()
+    assert record["display_names"]["cv.pdf"] == f"{STEM}.pdf"
     assert list(staging.iterdir()) == []
     assert leftovers(folder) == []
 

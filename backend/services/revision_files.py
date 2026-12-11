@@ -158,16 +158,34 @@ def _files(folder: Path, row: dict) -> list[tuple[Path, str]]:
         for name, suffix, tag in _CLAIM_FILES:
             out.append((source / name, f"{stem}{tag}{suffix}"))
     else:
+        shown = row.get("display_names") if isinstance(row.get("display_names"), dict) else {}
         for name in row.get("artifacts") or ():
             if isinstance(name, str) and Path(name).name == name and name.lower().endswith(DOCUMENT_SUFFIXES):
-                out.append((source / name, name))
+                display = shown.get(name)
+                valid = isinstance(display, str) and Path(display).name == display and \
+                    Path(display).suffix.lower() == Path(name).suffix.lower()
+                out.append((source / name, display if valid else name))
     return [(path, name) for path, name in out if path.is_file() and not path.is_symlink()]
 
 
 def revision_file_names(folder: Path, row: dict) -> list[str]:
-    """The names a revision's copies have in ``Revisions/``."""
+    """The names a revision's copies have in ``Revisions/``.
+
+    New copies are capped at ``REVISION_COPY_MAX`` characters by shortening the document's stem
+    (F10); a copy that already exists under its full name keeps it, so nothing is copied twice.
+    """
+    from services.application_store import REVISION_COPY_MAX
+
     tag = f"_rev{row['number']:02d}_{row['label']}"
-    return [f"{Path(name).stem}{tag}{Path(name).suffix}" for _, name in _files(folder, row)]
+    names = []
+    for _, name in _files(folder, row):
+        stem, suffix = Path(name).stem, Path(name).suffix
+        full = f"{stem}{tag}{suffix}"
+        if len(full) > REVISION_COPY_MAX and not (folder / FOLDER_NAME / full).exists():
+            room = max(1, REVISION_COPY_MAX - len(tag) - len(suffix))
+            full = f"{stem[:room].rstrip('_')}{tag}{suffix}"
+        names.append(full)
+    return names
 
 
 def _publish(folder: Path, row: dict) -> list[str]:
@@ -283,12 +301,22 @@ def restore_revision(config, profile_id, job_id, version: str) -> dict:
     root = _revision_root(folder)
     root.mkdir(parents=True, exist_ok=True)
     revision = f"{time.time_ns()}-{uuid4().hex[:10]}"
-    names = sorted({name for _, name in files})
+    from services.application_render import revision_file_name
+
+    # F10: short names inside the revision folder; the readable names are recorded for the copies.
+    display_names, used = {}, set()
+    for _, name in files:
+        short = revision_file_name(name)
+        short = short if short not in used else name
+        used.add(short)
+        display_names[short] = name
+    names = sorted(display_names)
     with staging(config.store.root, "restore") as scratch:
         stage = Path(scratch) / "revision"
         (stage / "source").mkdir(parents=True)
-        for path, name in files:
-            shutil.copy2(path, stage / name)
+        for short, name in display_names.items():
+            source_path = next(p for p, n in files if n == name)
+            shutil.copy2(source_path, stage / short)
         for name in ("content.json", "profile_snapshot.json"):
             shutil.copy2(source / "source" / name, stage / "source" / name)
         record = {
@@ -300,6 +328,7 @@ def restore_revision(config, profile_id, job_id, version: str) -> dict:
             "cover_letter_words": row.get("cover_letter_words"),
             "warnings": [w for w in row.get("warnings") or () if isinstance(w, str)],
             "artifacts": names, "summary": f"Restored version {row['number']}",
+            "display_names": {k: v for k, v in display_names.items() if k != v},
         }
         write_json(stage / "revision.json", record, ensure_ascii=True)
         publish_folder(stage, root / revision)

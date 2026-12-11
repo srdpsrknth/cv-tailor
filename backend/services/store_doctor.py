@@ -40,6 +40,10 @@ SYNCED_FOLDERS = (
 #: Windows' classic path limit. Python copes with longer paths when the registry allows
 #: it; MiKTeX and some other tools may not.
 WINDOWS_MAX_PATH = 260
+#: Word and Acrobat often refuse to open or save a file whose full path is longer than this,
+#: even where Windows long paths are enabled (F10).
+OFFICE_MAX_PATH = 218
+OFFICE_SUFFIXES = (".pdf", ".docx", ".txt")
 
 #: macOS: the file's content is in the cloud only (``SF_DATALESS`` in <sys/stat.h>).
 SF_DATALESS = getattr(stat, "SF_DATALESS", 0x40000000)
@@ -319,6 +323,7 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
     devices = known_devices(outputs)
     online_only: list[str] = []
     conflicts: list[str] = []
+    office: list[tuple[str, str]] = []
     listings: dict = {}
     longest = ("", 0)
     for folder in linked:
@@ -333,6 +338,8 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
                 continue
             if is_online_only(info, host.windows):
                 online_only.append(full)
+            if not is_dir and len(full) > OFFICE_MAX_PATH and path.suffix.lower() in OFFICE_SUFFIXES:
+                office.append((full, describe_application(path, base, folder.name)))
             parent = path.parent
             if parent not in listings:
                 from services.sync_conflicts import sibling_names
@@ -363,7 +370,45 @@ def scan_synced(folders: list[_Folder], host: Host, show_paths: bool) -> list[St
 
     if host.windows:
         checks.append(check_path_length(longest[1], folders, host, show_paths, longest[0]))
+        checks.append(check_office_paths(office, folders))
     return checks
+
+
+def describe_application(path: Path, base: Path, folder_name: str) -> str:
+    """The application a synced file belongs to, in words (no folder path): ``2026 acme data analyst``."""
+    try:
+        parts = path.relative_to(base).parts
+    except ValueError:
+        return "a file in the synced folders"
+    if folder_name != "outputs" or len(parts) < 3:
+        return f"a file in the synced {folder_name} folder"
+    job = re.sub(r"_\d{13}(_answers_[0-9a-f]{8})?$", "", parts[1]).replace("_", " ").strip()
+    kind = {".pdf": "PDF", ".docx": "Word file", ".txt": "text file"}[path.suffix.lower()]
+    where = " (a revision copy)" if "Revisions" in parts[2:-1] or "render_revisions" in parts else ""
+    return f"a {kind} of the application \u201c{job}\u201d{where}"
+
+
+def check_office_paths(office: list[tuple[str, str]], folders: list[_Folder]) -> StoreCheck:
+    """Windows only: documents whose full path is too long for Word or Acrobat to open (F10)."""
+    outputs = next((f for f in folders if f.name == "outputs" and f.target), None)
+    projected = len(outputs.target) + 1 + _new_application_budget() if outputs else 0
+    note = (f" A new application may reach {projected} characters, over the {OFFICE_MAX_PATH} Word and "
+            "Acrobat open reliably." if projected > OFFICE_MAX_PATH else "")
+    if not office:
+        return StoreCheck("office paths", WARN if note else OK,
+                          f"Every document's full path is within {OFFICE_MAX_PATH} characters." + note,
+                          "Move the OneDrive folder closer to the drive root, or shorten the CV Tailor "
+                          "folder name inside OneDrive." if note else "")
+    named = sorted({label for _, label in office})
+    shown = "; ".join(named[:5]) + (f"; and {len(named) - 5} more" if len(named) > 5 else "")
+    return StoreCheck(
+        "office paths", WARN,
+        f"{len(office)} document(s) have a full path over {OFFICE_MAX_PATH} characters: Word or Acrobat "
+        f"may not open this file from here. {shown}." + note,
+        "Copy the file out (for example to the Desktop) to open it, or move the OneDrive folder closer "
+        "to the drive root or shorten the CV Tailor folder name inside OneDrive. Run with "
+        "--show-paths to see where they are.",
+        [full for full, _ in office])
 
 
 #: The deepest path the app writes for a new application, relative to the outputs folder.
