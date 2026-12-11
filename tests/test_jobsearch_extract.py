@@ -152,3 +152,58 @@ def test_very_long_description_is_cut_with_a_note():
 def test_html_to_text_keeps_lists_and_paragraphs():
     assert html_to_text("<p>One</p><p>Two</p><ul><li>a</li><li>b</li></ul>") == "One\n\nTwo\n\n- a\n- b"
     assert html_to_text("plain &amp; simple") == "plain & simple"
+
+
+# --- hostile pages: every case must finish quickly (review of WP6) -----------------------------
+
+import time  # noqa: E402
+
+from jobsearch.extract import MAX_INPUT_CHARS, MAX_OPEN_TAGS  # noqa: E402
+
+HOSTILE = {
+    "long whitespace run": "<main>a" + " " * 3_000_000 + "b</main>",
+    "whitespace between many boundaries": "<main>" + ("<p> \n </p>" * 200_000) + "</main>",
+    "deeply nested main": "<main>x" * 50_000 + "</main>" * 50_000,
+    "deeply nested article with text": ("<article><p>text " * 20_000),
+    "unclosed divs and stray end tags": "<div>" * 100_000 + "</span>" * 100_000 + "<main>" + "word " * 100 + "</main>",
+    "deep JSON-LD": "<script type='application/ld+json'>" + "[" * 100_000 + "</script><main>" + "word " * 30 + "</main>",
+    "huge JSON-LD block": "<script type='application/ld+json'>{\"a\":\"" + "x" * 2_000_000 + "\"}</script><main>" + "word " * 30 + "</main>",
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_hostile_pages_finish_in_bounded_time(name):
+    started = time.perf_counter()
+    try:
+        extract_posting(HOSTILE[name], "https://x.example/")
+    except NoPostingFound:
+        pass
+    assert time.perf_counter() - started < 3.0, name
+
+
+def test_whitespace_cost_grows_linearly():
+    def cost(n):
+        started = time.perf_counter()
+        extract_posting("<main>a" + " " * n + "<p>b" + "x" * 60 + "</p></main>", "https://x.example/")
+        return time.perf_counter() - started
+    small, large = cost(100_000), cost(800_000)
+    assert large < max(small, 0.005) * 40  # 8x input, far below the 64x of quadratic growth
+
+
+def test_deep_json_ld_is_skipped_not_an_error():
+    body = "<script type='application/ld+json'>" + "[" * 100_000 + "</script><main>" + "A posting text. " * 10 + "</main>"
+    posting = extract_posting(body, "https://x.example/")
+    assert posting.method == "text"
+    assert any("could not be read" in note for note in posting.notes)
+
+
+def test_oversize_page_is_cut_with_a_note():
+    body = "<main>" + "A posting text line.\n" * 10 + "</main>" + "x" * (MAX_INPUT_CHARS + 10)
+    posting = extract_posting(body, "https://x.example/")
+    assert any("only its first part was read" in note for note in posting.notes)
+
+
+def test_tags_deeper_than_the_cap_still_break_lines():
+    body = "<div>" * (MAX_OPEN_TAGS + 5) + "<main><p>" + "First paragraph of the posting. " * 3 + "</p><p>Second.</p></main>"
+    posting = extract_posting(body, "https://x.example/")
+    assert "First paragraph" in posting.description and "\n\nSecond." in posting.description

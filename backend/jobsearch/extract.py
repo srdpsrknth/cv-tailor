@@ -49,6 +49,14 @@ MIN_DESCRIPTION = 50
 MAX_DESCRIPTION = 60_000
 #: JSON-LD nesting walked before giving up on a block (guards pathological pages).
 MAX_DEPTH = 12
+#: Page text read at most; the rest of a larger page is ignored and a note says so.
+MAX_INPUT_CHARS = 1024 * 1024
+#: One JSON-LD block read at most, and how deeply it may nest.
+MAX_JSON_CHARS = 1024 * 1024
+MAX_JSON_NESTING = 200
+#: Open tags tracked at most. Deeper tags still add line breaks but are not tracked, so
+#: matching an end tag never scans more than this many entries.
+MAX_OPEN_TAGS = 256
 
 _BLOCK_TAGS = frozenset({
     "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "fieldset",
@@ -130,9 +138,10 @@ class _TextCollector(HTMLParser):
         self.stack: list = []
         self.skip_depth = 0
         self.body: list = []
-        #: (kind, parts) for each <main>/<article>/role=main region, in document order.
+        #: Characters emitted so far; a region is a span of ``body`` with its character count.
+        self._chars = 0
+        #: [kind, first body index, start chars, end body index, end chars] per region.
         self.regions: list = []
-        self._open_regions: list = []
         self.json_ld: list = []
         self._json_buffer: Optional[list] = None
         self.meta: dict = {}
@@ -150,9 +159,9 @@ class _TextCollector(HTMLParser):
             if key and key not in self.meta and attributes.get("content"):
                 self.meta[key] = attributes["content"]
             return
-        if tag in _VOID_TAGS:
-            if tag in ("br", "hr"):
-                self._emit(_PARA if tag == "hr" else _BREAK)
+        if tag in _VOID_TAGS or len(self.stack) >= MAX_OPEN_TAGS:
+            if self.skip_depth == 0 and tag in _BLOCK_TAGS:
+                self._emit(_PARA if tag in _PARAGRAPH_TAGS else _BREAK)
             return
         if tag == "script":
             kind = attributes.get("type", "").split(";")[0].strip().lower()
@@ -191,10 +200,24 @@ class _TextCollector(HTMLParser):
             self.handle_endtag(tag)
 
     def _open_region(self, kind: str) -> int:
-        self.regions.append((kind, []))
-        index = len(self.regions) - 1
-        self._open_regions.append(index)
-        return index
+        self.regions.append([kind, len(self.body), self._chars, None, None])
+        return len(self.regions) - 1
+
+    def _close_region(self, index: int) -> None:
+        region = self.regions[index]
+        if region[3] is None:
+            region[3], region[4] = len(self.body), self._chars
+
+    def close(self) -> None:
+        super().close()
+        for index in range(len(self.regions)):
+            self._close_region(index)
+
+    def region_texts(self, kind: str) -> list:
+        """(characters, raw text) of each region of this kind, largest first."""
+        spans = [(region[4] - region[2], region) for region in self.regions if region[0] == kind]
+        spans.sort(key=lambda item: -item[0])
+        return [(size, "".join(self.body[region[1]:region[3]])) for size, region in spans]
 
     def handle_endtag(self, tag):
         tag = tag.lower()
@@ -209,8 +232,8 @@ class _TextCollector(HTMLParser):
             name, skips, region = self.stack.pop()
             if skips:
                 self.skip_depth -= 1
-            if region is not None and region in self._open_regions:
-                self._open_regions.remove(region)
+            if region is not None:
+                self._close_region(region)
             if self.skip_depth == 0 and name in _BLOCK_TAGS:
                 self._emit(_PARA if name in _PARAGRAPH_TAGS else _BREAK)
             if name == "h1" and self._h1_buffer is not None:
@@ -236,8 +259,7 @@ class _TextCollector(HTMLParser):
 
     def _emit(self, text: str) -> None:
         self.body.append(text)
-        for index in self._open_regions:
-            self.regions[index][1].append(text)
+        self._chars += len(text)
 
 
 def _squash(text: str) -> str:
@@ -245,14 +267,33 @@ def _squash(text: str) -> str:
 
 
 def _tidy(text: str) -> str:
-    """Collapse spaces within lines, keep line breaks, at most one blank line in a row."""
+    """Collapse spaces within lines, keep line breaks, at most one blank line in a row.
+
+    Linear in the input: block boundaries arrive as marker characters, and whitespace next
+    to a boundary is absorbed by one pass over the pieces between markers (no regex that
+    backtracks over long whitespace runs).
+    """
     text = text.replace("\xa0", " ").replace("\r", "")
-
-    def boundary(match) -> str:
-        # Source whitespace between tags is not meaningful; only the tags' own boundaries are.
-        return "\n\n" if _PARA in match.group(0) else "\n"
-
-    text = re.sub(r"[\s\x00\x01]*[\x00\x01][\s\x00\x01]*", boundary, text)
+    parts: list = []
+    boundary = ""
+    for piece in re.split("([\x00\x01])", text):
+        if piece == _PARA:
+            boundary = "\n\n"
+            continue
+        if piece == _BREAK:
+            boundary = boundary or "\n"
+            continue
+        if boundary:
+            if not piece.strip():
+                continue  # whitespace beside a boundary is absorbed by it
+            if parts:
+                parts[-1] = parts[-1].rstrip()
+                parts.append(boundary)
+            parts.append(piece.lstrip())
+            boundary = ""
+        else:
+            parts.append(piece)
+    text = "".join(parts)
     lines = [re.sub(r"[ \t\f\v]+", " ", line).strip() for line in text.split("\n")]
     out: list = []
     for line in lines:
@@ -277,7 +318,7 @@ def html_to_text(fragment: str) -> str:
     if "<" not in value:
         return _tidy(html.unescape(value))
     collector = _TextCollector(chrome=False)
-    collector.feed(value)
+    collector.feed(value[:MAX_INPUT_CHARS])
     collector.close()
     return _tidy("".join(collector.body))
 
@@ -285,19 +326,48 @@ def html_to_text(fragment: str) -> str:
 # --- JSON-LD ----------------------------------------------------------------------------------
 
 def _load_json(text: str):
+    if len(text) > MAX_JSON_CHARS:
+        return None
     cleaned = text.strip()
+    if _nesting(cleaned) > MAX_JSON_NESTING:
+        return None
     cleaned = re.sub(r"^\s*<!--|-->\s*$", "", cleaned)
     cleaned = re.sub(r"^\s*//\s*<!\[CDATA\[|//\s*\]\]>\s*$", "", cleaned).strip()
     if not cleaned:
         return None
     try:
         return json.loads(cleaned)
-    except ValueError:
+    except (ValueError, RecursionError):
         # Raw control characters inside strings are a common publisher mistake.
         try:
             return json.loads(cleaned, strict=False)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
+
+
+def _nesting(text: str) -> int:
+    """Deepest bracket nesting, ignoring brackets inside strings. Linear."""
+    depth = deepest = 0
+    in_string = escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > deepest:
+                deepest = depth
+                if deepest > MAX_JSON_NESTING:
+                    return deepest
+        elif char in "]}":
+            depth -= 1
+    return deepest
 
 
 def _is_posting(node) -> bool:
@@ -570,10 +640,14 @@ def extract_posting(body: str, page_url: str = "") -> ExtractedPosting:
     Raises :class:`NoPostingFound` when the page holds neither a JobPosting nor at least
     :data:`MIN_DESCRIPTION` characters of readable text.
     """
-    collector = _TextCollector(chrome=True)
-    collector.feed(body or "")
-    collector.close()
+    body = body or ""
     notes: list = []
+    if len(body) > MAX_INPUT_CHARS:
+        body = body[:MAX_INPUT_CHARS]
+        notes.append("The page was very large; only its first part was read.")
+    collector = _TextCollector(chrome=True)
+    collector.feed(body)
+    collector.close()
 
     postings: list = []
     unreadable = 0
@@ -624,12 +698,12 @@ def _page_title(collector: _TextCollector) -> str:
 
 
 def _from_text(collector: _TextCollector, page_url: str, notes: list) -> ExtractedPosting:
-    regions = [(kind, _tidy("".join(parts))) for kind, parts in collector.regions]
     chosen = ""
     for kind in ("main", "article"):
-        texts = [text for region_kind, text in regions if region_kind == kind and text]
-        if texts:
-            chosen = max(texts, key=len)
+        # The largest region of the kind, by its raw size; only that one is tidied.
+        for _, raw in collector.region_texts(kind)[:1]:
+            chosen = _tidy(raw)
+        if chosen:
             break
     if len(chosen) < MIN_DESCRIPTION:
         chosen = _tidy("".join(collector.body))
@@ -653,7 +727,7 @@ def iter_postings(body: str, page_url: str = "") -> Iterable[ExtractedPosting]:
     without a usable description is still returned (a listing often carries none).
     """
     collector = _TextCollector(chrome=True)
-    collector.feed(body or "")
+    collector.feed((body or "")[:MAX_INPUT_CHARS])
     collector.close()
     for block in collector.json_ld:
         data = _load_json(block)
