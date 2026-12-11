@@ -13,6 +13,18 @@ from datetime import datetime, timezone
 from typing import Iterable
 
 
+#: Shown instead of "stale" when only the renderer's code differs and it came from another commit (F7).
+OTHER_VERSION = "Rendered by another app version"
+#: ``status`` of such an artifact: current content, rendered by different code. Not stale.
+ADVISORY = "advisory"
+
+
+def _app_version(project_root) -> str | None:
+    from services.app_version import current
+
+    return current(project_root)
+
+
 def _digest_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -123,6 +135,7 @@ def record_artifact_provenance(
             "rendering_sha256": rendering_fingerprint(project_root, scope),
             "artifact_sha256": _digest_bytes(path.read_bytes()),
             "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "app_version": _app_version(project_root),
             "schema_version": 1,
         }
         if scope == "cv" and path.suffix.lower() == ".pdf":
@@ -195,6 +208,16 @@ def artifact_freshness(
         if row.get("render_context_sha256") != context:
             reasons.append("Rendering context changed since rendering")
         if row.get("rendering_sha256") != rendering_fingerprint(project_root, scope):
+            # S4 (F7): the other device may run another commit. When the renderer code is the only
+            # difference and the file was rendered by another (or an unrecorded) app version, it
+            # is advisory, not stale. The same version with different code is a real change, and
+            # so is any difference when this checkout cannot name its own version.
+            recorded = row.get("app_version")
+            running = _app_version(project_root)
+            if not reasons and running and recorded != running:
+                result[path.name] = {"status": ADVISORY, "reasons": [OTHER_VERSION],
+                                     "rendered_by": recorded}
+                continue
             reasons.append("Rendering dependencies changed since rendering")
         result[path.name] = {
             "status": "stale" if reasons else "current",

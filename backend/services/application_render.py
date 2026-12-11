@@ -185,7 +185,9 @@ def update_manifest(path: Path, result: dict, folder: Path, *, artifact_provenan
         saved.update(artifact_provenance)
         manifest["artifact_provenance"] = saved
     manifest.setdefault("job_id", folder.name)
-    write_json(path, manifest)
+    from services.manifest_paths import portable
+
+    write_json(path, portable(manifest, folder))
 
 
 def record_render(project_root, data, profile, content_path: Path, result: dict, scopes) -> None:

@@ -74,7 +74,7 @@
     additions: store.cards.filter((c) => !['dismissed', 'inprofile', 'incv', 'cvedit', 'cv-loading', 'cv-saving', 'undo-confirm', 'undoing'].includes(c.phase)).length,
     checks: checks(detail, fit).filter((c) => c.status !== 'Pass').length,
     tailoring: tailoring(detail).length,
-    profile: freshness(detail).filter((f) => f.status !== 'fresh').length,
+    profile: freshness(detail).filter((f) => !['fresh', 'current', 'advisory'].includes(f.status)).length,
   });
   const tabs: { id: Side; label: string }[] = [
     { id: 'additions', label: 'Additions' },

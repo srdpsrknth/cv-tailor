@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 from services.sync_conflict_report import application_conflicts
 from services.sync_conflicts import is_conflict_folder, is_sync_conflict, list_files
+from services.manifest_paths import artifact_name
 
 CURRENT = "current"
 STALE = "stale"
@@ -41,7 +42,7 @@ def _read_json(path: Path) -> dict:
 def _scope(path: Path, manifest: dict) -> str:
     for key, scope in (("cv_path", "cv"), ("cl_pdf_path", "cover_letter")):
         value = manifest.get(key)
-        if isinstance(value, str) and value.strip() and Path(value).name == path.name:
+        if artifact_name(value) == path.name:
             return scope
     return "cover_letter" if "cover_letter" in path.stem.lower() else "cv"
 

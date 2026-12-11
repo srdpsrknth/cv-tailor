@@ -350,14 +350,16 @@ def inspect_application_pdfs(folder, content, snapshot, manifest):
         "cv_path": "cv",
         "cl_pdf_path": "cover_letter",
     }
-    manifest_paths = {
-        Path(manifest[key]).resolve(): scope
+    from services.manifest_paths import artifact_name
+
+    manifest_names = {
+        artifact_name(manifest.get(key)): scope
         for key, scope in key_scopes.items()
-        if isinstance(manifest.get(key), str) and manifest[key].strip()
+        if artifact_name(manifest.get(key))
     }
     reports = {}
     for path in pdfs:
-        scope = manifest_paths.get(path.resolve())
+        scope = manifest_names.get(path.name)
         if scope is None:
             scope = "cover_letter" if "cover_letter" in path.stem.lower() else "cv"
         layout = None
@@ -439,7 +441,9 @@ def check_saved_word_layout(config, profile_id, job_id):
         saved = {}
     report_by_name = {}
     cover_letter_path = manifest.get("cover_letter_path")
-    cover_letter_name = Path(cover_letter_path).name if isinstance(cover_letter_path, str) else None
+    from services.manifest_paths import artifact_name
+
+    cover_letter_name = artifact_name(cover_letter_path)
     for path in sorted(folder.iterdir(), key=lambda item: item.name.casefold()):
         if not path.is_file() or path.suffix.lower() != ".docx":
             continue
@@ -484,8 +488,12 @@ def _quality_fingerprint(paths, content, snapshot, manifest):
                 pdfs[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
             except OSError:
                 return None
+    from services.manifest_paths import artifact_name
+
+    # S4: basenames, so the same application fingerprints the same on the Mac and on Windows.
     inputs = [
-        pdfs, content, snapshot, manifest.get("cv_path"), manifest.get("cl_pdf_path")
+        pdfs, content, snapshot, artifact_name(manifest.get("cv_path")),
+        artifact_name(manifest.get("cl_pdf_path")),
     ]
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode("utf-8")).hexdigest()
 

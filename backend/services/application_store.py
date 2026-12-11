@@ -42,7 +42,7 @@ from services.profile_store import validate_profile_id
 logger = logging.getLogger(__name__)
 
 #: Manifest keys holding artifact paths that mirroring rewrites.
-ARTIFACT_KEYS = ("cv_path", "cover_letter_path", "cl_pdf_path", "cv_upload_docx_path", "cv_upload_text_path")
+from services.manifest_paths import ARTIFACT_KEYS, portable  # noqa: E402 -- re-exported
 
 #: Files written into ``source/`` that are copied when mirroring.
 SOURCE_FILES = (
@@ -128,9 +128,10 @@ class ApplicationStore:
         write_json(self.source_folder / "content.json", content)
 
     def save_manifest(self, manifest: dict, page_history: list) -> None:
+        # S4 (F6): artifact paths relative to the application folder, readable on either OS.
         write_json(
             self.source_folder / "generation_result.json",
-            {**manifest, "cv_page_history": list(page_history)},
+            portable({**manifest, "cv_page_history": list(page_history)}, self.job_folder),
         )
 
     def save_failure(self, error: str, page_history: list, **metadata) -> None:

@@ -49,7 +49,7 @@
       {#each fresh as f (f.name)}
         <li>
           <svg width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--ctl)" stroke-width="1.5"/></svg>
-          <div><div class="t"><span class="st-word">{f.status === 'fresh' ? 'Current' : f.status === 'stale' ? 'Changed' : 'Not recorded'}:</span> <span class="num">{f.name}</span></div><div class="d">{f.reasons.join('; ') || 'Matches its source.'}</div></div>
+          <div><div class="t"><span class="st-word">{f.status === 'fresh' || f.status === 'current' ? 'Current' : f.status === 'stale' ? 'Changed' : f.status === 'advisory' ? 'Other app version' : 'Not recorded'}:</span> <span class="num">{f.name}</span></div><div class="d">{f.reasons.join('; ') || 'Matches its source.'}</div></div>
         </li>
       {/each}
     </ul>

@@ -36,6 +36,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from services.application_review import application_folder
+from services.manifest_paths import artifact_name
 from services.safe_files import copy_file, publish_folder, staging, write_json
 from services.sync_conflicts import is_sync_conflict, sibling_names
 
@@ -135,7 +136,7 @@ def _original_stem(folder: Path) -> str:
     """The stem of the application's own CV PDF, e.g. ``2026_CV_alex_sample_analytical_engineer``."""
     try:
         recorded = json.loads((folder / "source" / "generation_result.json").read_text(encoding="utf-8-sig"))
-        name = Path(str(recorded.get("cv_path") or "")).name
+        name = artifact_name(recorded.get("cv_path")) or ""
     except (OSError, ValueError, AttributeError):
         name = ""
     if name.lower().endswith(".pdf") and (folder / name).is_file():

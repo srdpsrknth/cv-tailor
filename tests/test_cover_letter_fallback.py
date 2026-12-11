@@ -152,7 +152,7 @@ def test_the_missing_letter_can_be_drafted_on_its_own(
     content = json.loads((folder / 'source' / 'content.json').read_text(encoding='utf-8'))
     manifest = json.loads((folder / 'source' / 'generation_result.json').read_text(encoding='utf-8'))
     assert content['cover_letter']['paragraphs'] and content['cv'] == cv_before, 'the CV is never changed'
-    assert manifest['cover_letter_error'] is None and Path(manifest['cl_pdf_path']).exists()
+    assert manifest['cover_letter_error'] is None and (folder / manifest['cl_pdf_path']).exists()
     assert manifest['cover_letter_drafted_separately']['previous_error'] == result.cover_letter_error
     assert letters.letter_status(folder)['missing'] is False
     # Both calls are counted in the month's spend, including the one whose reply failed.

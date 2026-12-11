@@ -46,5 +46,7 @@ def export_saved_upload_cv(config, profile_id, job_id):
     manifest['artifact_provenance'] = saved_rows
     from services.safe_files import write_json as write_json_atomic
 
-    write_json_atomic(manifest_path, manifest)
+    from services.manifest_paths import portable
+
+    write_json_atomic(manifest_path, portable(manifest, folder))
     return paths

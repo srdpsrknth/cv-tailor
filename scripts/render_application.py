@@ -155,7 +155,10 @@ def main():
             )
         )
         manifest['artifact_provenance'] = artifact_provenance
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    from services.manifest_paths import portable
+    from services.safe_files import write_json
+
+    write_json(manifest_path, portable(manifest, folder), ensure_ascii=True)  # S3 atomic, S4 relative
     # Keep compilation residue out of the deliverable folder.
     tex_path = next(iter(folder.glob('*_CV_*.tex')), None)
     if tex_path:

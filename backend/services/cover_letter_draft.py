@@ -185,7 +185,9 @@ def draft_letter(config, profile_id: str, job_id: str, *, service=None) -> dict:
         "message": f"{manifest.get('message', '').split(' The cover letter could not')[0]} "
                    f"Cover letter drafted separately: {pages} page, {words} words.".strip(),
     })
-    artifacts = [(Path(manifest[key]), scope) for key, scope in (
+    from services.manifest_paths import artifact_path, portable
+
+    artifacts = [(artifact_path(folder, manifest[key]), scope) for key, scope in (
         ("cv_path", "cv"), ("cv_upload_docx_path", "cv"), ("cv_upload_text_path", "cv"),
         ("cover_letter_path", "cover_letter"), ("cl_pdf_path", "cover_letter"),
     ) if manifest.get(key)]
@@ -193,7 +195,7 @@ def draft_letter(config, profile_id: str, job_id: str, *, service=None) -> dict:
         config.project_root, content, artifacts,
         profile_snapshot=_read_json(source / "profile_snapshot.json"),
     )
-    write_json(source / "generation_result.json", manifest)
+    write_json(source / "generation_result.json", portable(manifest, folder))
     return {
         "job_id": job_id,
         "cover_letter_page_count": pages,
