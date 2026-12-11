@@ -336,8 +336,15 @@ def test_source_labels_are_words():
 
 class _FakeSocket:
     def __init__(self, reply: bytes):
+        import io
         self.reply = reply
+        self.stream = io.BytesIO(reply)
         self.sent = b""
+
+    def recv_into(self, buffer):
+        data = self.stream.read(len(buffer))
+        buffer[:len(data)] = data
+        return len(data)
 
     def sendall(self, data):
         self.sent += data
@@ -367,7 +374,7 @@ def test_pinned_connector_connects_to_the_checked_ip_and_sends_the_host_name(mon
         headers={"User-Agent": "ua"}, timeout=5, max_bytes=100)
     assert calls == [(PUBLIC, 80)]
     assert fake.sent.startswith(b"GET /p?x=1 HTTP/1.1\r\n")
-    assert b"Host: jobs.example\r\n" in fake.sent
+    assert b"Host: jobs.example\r\n" in fake.sent and b"Host: jobs.example:" not in fake.sent
     assert response.status == 200 and response.body == b"<html>"
 
 
@@ -378,3 +385,40 @@ def test_pinned_connector_refuses_declared_oversize(monkeypatch):
         importer.PinnedConnector().request(scheme="http", host="jobs.example", port=80, ip=PUBLIC,
                                            target="/", headers={}, timeout=5, max_bytes=100)
     assert error.value.code == "too_large"
+
+
+def test_pinned_connector_never_writes_the_default_port_into_host(monkeypatch):
+    fake = _FakeSocket(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+    monkeypatch.setattr(importer.socket, "create_connection", lambda address, timeout=None: fake)
+
+    class _Context:
+        def wrap_socket(self, sock, server_hostname):
+            assert server_hostname == "jobs.example"
+            return sock
+    importer.PinnedConnector(context=_Context()).request(
+        scheme="https", host="jobs.example", port=443, ip=PUBLIC, target="/", headers={}, timeout=5, max_bytes=10)
+    assert b"Host: jobs.example\r\n" in fake.sent
+
+
+def test_each_checked_address_is_tried_in_turn_without_a_new_lookup():
+    class Flaky(FakeConnector):
+        def request(self, **kwargs):
+            if kwargs["ip"] == PUBLIC:
+                self.sent.append({"url": "x", "ip": PUBLIC, "headers": {}, "timeout": 1})
+                raise ImportRefused("unreachable")
+            return super().request(**kwargs)
+    dns = FakeDNS({"jobs.example": [PUBLIC, PUBLIC_2]})
+    connector = Flaky({"https://jobs.example/p": page_response()})
+    page = fetch_page("https://jobs.example/p", resolver=dns, connector=connector)
+    assert "Senior Data Analyst" in page.text
+    assert dns.calls == ["jobs.example"]
+    assert [sent["ip"] for sent in connector.sent][-1] == PUBLIC_2
+
+
+def test_unreachable_on_every_address_is_unreachable():
+    class Down(FakeConnector):
+        def request(self, **kwargs):
+            raise ImportRefused("unreachable")
+    with pytest.raises(ImportRefused) as error:
+        fetch_page("https://jobs.example/p", resolver=FakeDNS({"jobs.example": [PUBLIC, PUBLIC_2]}), connector=Down({}))
+    assert error.value.code == "robots_unavailable"  # robots.txt is the first request, and fails closed

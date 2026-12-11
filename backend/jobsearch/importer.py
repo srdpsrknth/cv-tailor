@@ -31,7 +31,9 @@ Network seams are injectable: ``resolver(host, port) -> [ip, ...]`` and a
 """
 from __future__ import annotations
 
+import codecs
 import http.client
+import io
 import ipaddress
 import re
 import socket
@@ -244,8 +246,9 @@ class FetchedPage:
 
 
 class _Operation:
-    def __init__(self, resolver, connector, clock, agent: str):
+    def __init__(self, resolver, connector, clock, agent: str, address_check: Callable[[str], bool]):
         self.resolver = resolver
+        self.address_check = address_check
         self.connector = connector
         self.clock = clock
         self.agent = agent
@@ -255,34 +258,44 @@ class _Operation:
         self.robots: dict = {}
         self.requests: list = []
 
-    def address_for(self, target: Target) -> str:
-        """Resolve once per host and check every answer; later hops reuse the checked IP."""
+    def addresses_for(self, target: Target) -> list:
+        """Resolve once per host and check every answer; later hops reuse the checked answers."""
         if target.host in self.addresses:
             return self.addresses[target.host]
         if _is_ip_literal(target.host):
             answers = [target.host]
         else:
-            answers = list(self.resolver(target.host, target.port) or [])
+            answers = [str(answer) for answer in (self.resolver(target.host, target.port) or [])]
         if not answers:
             raise ImportRefused("dns_failed")
-        if not all(is_public_address(str(answer)) for answer in answers):
+        if not all(self.address_check(answer) for answer in answers):
             raise ImportRefused("private_address")
-        self.addresses[target.host] = str(answers[0])
-        return self.addresses[target.host]
+        unique = list(dict.fromkeys(answers))
+        self.addresses[target.host] = unique
+        return unique
 
     def send(self, target: Target, *, max_bytes: int, accept: str) -> RawResponse:
-        ip = self.address_for(target)
-        remaining = self.deadline - self.clock()
-        if remaining <= 0:
-            raise ImportRefused("timeout")
+        """One GET, trying each checked address in turn while time is left (never a new lookup)."""
         headers = {"User-Agent": self.agent, "Accept": accept, "Accept-Encoding": "gzip, deflate"}
-        self.requests.append((target.url, ip))
-        response = self.connector.request(
-            scheme=target.scheme, host=target.host, port=target.port, ip=ip, target=target.path,
-            headers=headers, timeout=min(REQUEST_TIMEOUT, remaining), max_bytes=max_bytes)
-        if len(response.body) > max_bytes:
-            raise ImportRefused("too_large")
-        return response
+        last = ImportRefused("unreachable")
+        for ip in self.addresses_for(target):
+            remaining = self.deadline - self.clock()
+            if remaining <= 0:
+                raise ImportRefused("timeout")
+            self.requests.append((target.url, ip))
+            try:
+                response = self.connector.request(
+                    scheme=target.scheme, host=target.host, port=target.port, ip=ip, target=target.path,
+                    headers=headers, timeout=min(REQUEST_TIMEOUT, remaining), max_bytes=max_bytes)
+            except ImportRefused as refusal:
+                if refusal.code != "unreachable":
+                    raise
+                last = refusal
+                continue
+            if len(response.body) > max_bytes:
+                raise ImportRefused("too_large")
+            return response
+        raise last
 
     def follow(self, start: Target, *, max_bytes: int, accept: str, robots: bool) -> tuple:
         current, hops = start, 0
@@ -366,10 +379,16 @@ def _charset(content_type: str, body: bytes) -> str:
 
 
 def fetch_page(url: str, *, resolver: Callable = system_resolver, connector: Optional[Connector] = None,
-               clock: Callable[[], float] = time.monotonic, agent: Optional[str] = None) -> FetchedPage:
-    """One user-started fetch of a posting page under the rules in the module docstring."""
+               clock: Callable[[], float] = time.monotonic, agent: Optional[str] = None,
+               address_check: Callable[[str], bool] = is_public_address) -> FetchedPage:
+    """One user-started fetch of a posting page under the rules in the module docstring.
+
+    ``address_check`` exists only so a test can reach a local server; production code
+    never passes it.
+    """
     target = parse_target(url)
-    operation = _Operation(resolver, connector or PinnedConnector(), clock, agent or build_user_agent())
+    operation = _Operation(resolver, connector or PinnedConnector(), clock, agent or build_user_agent(),
+                           address_check)
     final, response, hops = operation.follow(
         target, max_bytes=MAX_BODY_BYTES, accept="text/html, application/xhtml+xml;q=0.9", robots=True)
     status = response.status
@@ -394,8 +413,59 @@ def fetch_page(url: str, *, resolver: Callable = system_resolver, connector: Opt
 
 # --- the real connector -----------------------------------------------------------------------
 
+class _DeadlineReader(io.RawIOBase):
+    """Socket reads that share one wall-clock deadline.
+
+    Every receive gets only the time left, so a server that drips one byte just inside
+    the socket timeout still cannot stretch a request past its deadline (headers or body).
+    """
+
+    def __init__(self, sock, deadline: float):
+        self.sock = sock
+        self.deadline = deadline
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        self.sock.settimeout(_left(self.deadline))
+        return self.sock.recv_into(buffer)
+
+
+def _left(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("deadline")
+    return max(0.01, remaining)
+
+
+class _DeadlineSocket:
+    """What ``http.client`` needs from a socket, with the deadline applied to every step."""
+
+    def __init__(self, sock, deadline: float):
+        self.sock = sock
+        self.deadline = deadline
+
+    def sendall(self, data) -> None:
+        self.sock.settimeout(_left(self.deadline))
+        self.sock.sendall(data)
+
+    def makefile(self, mode="rb", *args, **kwargs):
+        return io.BufferedReader(_DeadlineReader(self.sock, self.deadline), 8192)
+
+    def settimeout(self, value) -> None:
+        pass  # the deadline governs
+
+    def close(self) -> None:
+        self.sock.close()
+
+
 class PinnedConnector:
-    """``http.client`` over a socket opened to the checked IP. TLS verifies the host name."""
+    """``http.client`` over a socket opened to the checked IP. TLS verifies the host name.
+
+    One deadline covers connect, the TLS handshake, sending, the status line, the headers
+    and the body (``timeout`` seconds from the start of the request).
+    """
 
     def __init__(self, context: Optional[ssl.SSLContext] = None):
         self.context = context or ssl.create_default_context()
@@ -403,21 +473,24 @@ class PinnedConnector:
     def request(self, *, scheme, host, port, ip, target, headers, timeout, max_bytes) -> RawResponse:
         deadline = time.monotonic() + timeout
         connection = http.client.HTTPConnection(host, port, timeout=timeout)
+        raw = None
         try:
-            sock = socket.create_connection((ip, port), timeout=timeout)
+            raw = socket.create_connection((ip, port), timeout=_left(deadline))
             if scheme == "https":
-                sock = self.context.wrap_socket(sock, server_hostname=host)
-            connection.sock = sock
-            connection.request("GET", target, headers=headers)
+                raw.settimeout(_left(deadline))  # CPython bounds the whole handshake by this
+                raw = self.context.wrap_socket(raw, server_hostname=host)
+            connection.sock = _DeadlineSocket(raw, deadline)
+            # The default port is never written into Host (it would read `host:443`).
+            default = DEFAULT_PORTS.get(scheme) == port
+            sent = {**headers, "Host": host if default else f"{host}:{port}"}
+            connection.request("GET", target, headers=sent)
             response = connection.getresponse()
             declared = response.getheader("Content-Length")
             if declared and declared.isdigit() and int(declared) > max_bytes:
                 raise ImportRefused("too_large")
             chunks, size = [], 0
             while True:
-                if time.monotonic() > deadline:
-                    raise ImportRefused("timeout")
-                chunk = response.read(65536)
+                chunk = response.read1(8192)
                 if not chunk:
                     break
                 size += len(chunk)
@@ -431,10 +504,15 @@ class PinnedConnector:
             raise ImportRefused("timeout") from None
         except (ssl.SSLError, ssl.CertificateError):
             raise ImportRefused("tls") from None
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException, ValueError):
             raise ImportRefused("unreachable") from None
         finally:
             connection.close()
+            if raw is not None:
+                try:
+                    raw.close()
+                except OSError:
+                    pass
 
 
 # --- import: fetch and extract ----------------------------------------------------------------
