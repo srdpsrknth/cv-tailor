@@ -22,6 +22,7 @@ WRITE = {"X-CV-Tailor": "1"}
 @pytest.fixture(autouse=True)
 def known_devices(monkeypatch):
     monkeypatch.setattr(sc, "this_device_names", lambda: {"Janes-MacBook-Pro"})
+    monkeypatch.setattr(sc, "_mac_names", lambda: ())
     yield
     sc.forget_registered_devices()
 

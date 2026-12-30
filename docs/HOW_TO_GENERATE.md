@@ -772,8 +772,8 @@ spend without counting a call twice. A log too large to read is named in the spe
 
 A OneDrive name only counts as a copy when the added name is a computer CV Tailor knows: this
 one, one listed in the store's `outputs/.cvtailor-devices/` (each computer adds itself there
-when the app starts; the file holds only its name), or Windows' default `DESKTOP-`/`LAPTOP-`
-plus seven characters. So `CV_Jane-Doe.pdf` beside `CV_Jane.pdf` stays a document. Folders (a
+when the app starts; the file holds only its name, on a Mac the one from its Sharing
+settings), or Windows' default `DESKTOP-`/`LAPTOP-` plus seven characters. So `CV_Jane-Doe.pdf` beside `CV_Jane.pdf` stays a document. Folders (a
 profile such as `jane-doe`, an application) are only treated as copies for Syncthing's name.
 Start the app once on each computer so both names are known.
 

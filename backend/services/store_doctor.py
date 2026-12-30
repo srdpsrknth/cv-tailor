@@ -17,14 +17,14 @@ Rules:
 from __future__ import annotations
 
 import os
-import platform
-import re
 import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Callable, Iterable, Iterator, Mapping, Optional
+
+from services.sync_conflicts import is_device_name, this_device_names
 
 OK = "ok"
 WARN = "warn"
@@ -186,8 +186,6 @@ def iter_entries(folder: Path, lstat: Callable = os.lstat) -> Iterator[tuple[Pat
 # device name. Folders are never conflict copies here.
 
 _SYNCTHING = ".sync-conflict-"
-#: Windows' default computer names.
-_DEFAULT_WINDOWS_NAME = re.compile(r"(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}")
 DEVICES_FOLDER = ".cvtailor-devices"
 
 
@@ -198,8 +196,8 @@ def known_devices(outputs: Optional[Path] = None, hostname: Optional[str] = None
     ``outputs/.cvtailor-devices/`` (S5) when there are any.
     """
     names = set()
-    host = hostname if hostname is not None else platform.node()
-    if host:
+    hosts = this_device_names() if hostname is None else {hostname}
+    for host in filter(None, hosts):
         names.add(host.lower())
         names.add(host.split(".")[0].lower())
     if outputs is not None:
@@ -227,12 +225,12 @@ def is_conflict_copy(path: Path, devices: Iterable[str] = (), is_dir: bool = Fal
     stem, dot, ext = name.rpartition(".")
     if not dot or not stem:
         return False
-    devices = {device.lower() for device in devices}
+    devices = list(devices)
     for index, char in enumerate(stem):
         if char != "-" or index == 0:
             continue
         suffix = stem[index + 1:]
-        if not (suffix.lower() in devices or _DEFAULT_WINDOWS_NAME.fullmatch(suffix)):
+        if not is_device_name(suffix, devices):
             continue
         if path.with_name(f"{stem[:index]}.{ext}").is_file():
             return True

@@ -35,10 +35,13 @@ import os
 import platform
 import re
 import socket
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, List, Optional, Union
 
@@ -92,10 +95,41 @@ def _key(name: str) -> str:
     return re.sub(r"[^0-9a-z]", "", name.casefold())
 
 
+@lru_cache(maxsize=1)
+def _mac_names() -> tuple:
+    """The names set in a Mac's Sharing settings, best one to register first; empty elsewhere.
+
+    ``LocalHostName`` ("Janes-MacBook-Pro") and ``ComputerName`` ("Jane's MacBook Pro"). Unlike
+    these, a Mac's network host name can come from the router and change with the network.
+    """
+    if sys.platform != "darwin":
+        return ()
+    names = []
+    for key in ("LocalHostName", "ComputerName"):
+        try:
+            result = subprocess.run(["/usr/sbin/scutil", "--get", key], capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace", timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        name = result.stdout.strip()
+        if result.returncode == 0 and name:
+            names.append(name)
+    return tuple(names)
+
+
 def this_device_names() -> set:
     """This computer's names as a sync tool may write them, without any domain part."""
     names = {socket.gethostname(), platform.node(), os.environ.get("COMPUTERNAME", "")}
-    return {name.split(".")[0].strip() for name in names if name and name.split(".")[0].strip()}
+    network = {name.split(".")[0].strip() for name in names if name and name.split(".")[0].strip()}
+    return network | set(_mac_names())
+
+
+def _name_to_register() -> Optional[str]:
+    """The one name other devices learn: a Mac's own name when it has one, else the longest."""
+    mac = _mac_names()
+    if mac:
+        return mac[0]
+    return max(sorted(this_device_names()), key=len, default=None)
 
 
 class _Registry:
@@ -154,8 +188,7 @@ def register_device(store_root: Union[str, Path]) -> Optional[str]:
     or ``None`` when it could not be written (matching then still knows this computer's own name).
     """
     folder = devices_folder(store_root)
-    names = sorted(this_device_names(), key=len, reverse=True)
-    device = names[0] if names else None
+    device = _name_to_register()
     written = None
     if device and Path(store_root, "outputs").is_dir():
         safe = re.sub(r"[^A-Za-z0-9_-]", "_", device)[:64] or "device"

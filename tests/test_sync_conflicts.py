@@ -26,6 +26,7 @@ THIS_DEVICE = {"Janes-MacBook-Pro", "MacBook-Pro"}
 @pytest.fixture(autouse=True)
 def known_devices(monkeypatch):
     monkeypatch.setattr(sc, "this_device_names", lambda: set(THIS_DEVICE))
+    monkeypatch.setattr(sc, "_mac_names", lambda: ())
     sc.forget_registered_devices()
     yield
     sc.forget_registered_devices()
@@ -147,10 +148,46 @@ def test_a_registered_device_name_is_recognised_and_the_list_holds_only_names(tm
 
 def test_this_device_names_drop_the_domain(monkeypatch):
     monkeypatch.undo()
+    monkeypatch.setattr(sc, "_mac_names", lambda: ())
     monkeypatch.setattr(sc.socket, "gethostname", lambda: "Janes-MacBook-Pro.local")
     monkeypatch.setattr(sc.platform, "node", lambda: "Janes-MacBook-Pro.fritz.box")
     monkeypatch.setenv("COMPUTERNAME", "DESKTOP-AB12CD3")
     assert sc.this_device_names() == {"Janes-MacBook-Pro", "DESKTOP-AB12CD3"}
+
+
+def _fake_scutil(monkeypatch, answers):
+    """Pretend to be a Mac whose router calls it "tv-box", with these ``scutil --get`` answers."""
+    def run(command, **_):
+        name = answers.get(command[-1])
+        return sc.subprocess.CompletedProcess(command, 0 if name else 1, stdout=f"{name or ''}\n", stderr="")
+
+    monkeypatch.undo()
+    monkeypatch.setattr(sc.sys, "platform", "darwin")
+    monkeypatch.setattr(sc.socket, "gethostname", lambda: "tv-box.fritz.box")
+    monkeypatch.setattr(sc.platform, "node", lambda: "tv-box.fritz.box")
+    monkeypatch.delenv("COMPUTERNAME", raising=False)
+    monkeypatch.setattr(sc.subprocess, "run", run)
+    monkeypatch.setattr(sc, "_mac_names", sc._mac_names.__wrapped__)  # without the cache
+
+
+def test_a_mac_uses_its_own_name_and_not_the_one_the_router_gave_it(tmp_path, monkeypatch):
+    _fake_scutil(monkeypatch, {"LocalHostName": "J--Ks-MacBook-Pro", "ComputerName": "J & K's MacBook Pro"})
+    (tmp_path / "outputs").mkdir()
+
+    assert sc.this_device_names() == {"tv-box", "J--Ks-MacBook-Pro", "J & K's MacBook Pro"}
+    assert sc.register_device(tmp_path) == "J--Ks-MacBook-Pro"
+    assert [p.name for p in sc.devices_folder(tmp_path).iterdir()] == ["J--Ks-MacBook-Pro.json"]
+    for copy in ("content-J--Ks-MacBook-Pro.json", "content-J & K's MacBook Pro.json",
+                 "content-J--Ks-MacBook-Pro-1.json"):
+        assert sc.match(copy, None).original == "content.json"
+
+
+def test_a_mac_without_a_set_name_falls_back_to_the_network_name(tmp_path, monkeypatch):
+    _fake_scutil(monkeypatch, {})
+    (tmp_path / "outputs").mkdir()
+
+    assert sc.this_device_names() == {"tv-box"}
+    assert sc.register_device(tmp_path) == "tv-box"
 
 
 def test_find_conflicts_lists_files_only_and_never_follows_links(tmp_path):
