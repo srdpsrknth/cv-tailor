@@ -15,8 +15,8 @@ wrongly in the third:
 
 Two things this module deliberately does differently:
 
-1. **Price is per route.** OpenRouter lists ``google/gemini-3.8-flash`` at
-   $0.825/$4.125 per 1M while Google charges $0.75/$3.75 direct. Both are correct
+1. **Price is per route.** In October 2026 OpenRouter listed ``google/gemini-3.8-flash``
+   at $0.825/$4.125 per 1M while Google charged $0.75/$3.75 direct. Both were correct
    *for their route*, so a bare model name does not identify a price. Every row is
    therefore keyed by ``(provider, model)``.
 2. **Tiers are applied to the tokens, not to the total.** The long-context rate
@@ -35,25 +35,29 @@ from typing import Optional
 #: route has no entry here has not been verified and must not be trusted.
 PRICE_SOURCES = {
     "gemini": {
-        "verified_on": "2026-10-23",
+        "verified_on": "2026-12-30",
         "source": "ai.google.dev/gemini-api/docs/pricing",
-        "note": "Pruned and re-verified in Phase 1 (D-5).",
+        "note": (
+            "Re-read on 2026-12-30 (the page now redirects to aistudio.google.com/docs/pricing). "
+            "gemini-2.5-pro and gemini-2.5-flash were removed: since 2026-12-01 Google routes them "
+            "to other models at those models' rates (its deprecations page)."
+        ),
     },
     "openrouter": {
-        "verified_on": "2026-10-26",
+        "verified_on": "2026-12-30",
         "source": "https://openrouter.ai/api/v1/models",
         "note": (
-            "Read from OpenRouter's own listing during Phase 3 item 6. The 467-model "
-            "response was saved and hashed (SHA-256 "
-            "64B4A173A08F7027DD2F04778A85C5B5EFC4097331CF1529B502CBE249092BC7) so a "
-            "figure can be re-checked against exactly what was read. Long-context "
-            "tiers were confirmed from the listing's own 'overrides' entries."
+            "Read from OpenRouter's own listing: 491 models, SHA-256 "
+            "EB7E2A8472099A288588A38797DC377E6CBBA100BD2184288654B4FE278A5621. Long-context "
+            "tiers come from the listing's own 'overrides' entries. google/gemini-2.5-pro and "
+            "google/gemini-2.5-flash are no longer listed and were removed."
         ),
     },
 }
 
-#: Input-token threshold above which a model's long-context rates apply. Providers
-#: bill the long rate for the whole request once the prompt crosses this.
+#: Input-token threshold above which a model's long-context rates apply, unless its row
+#: names its own (``ModelPrice.long_threshold``). Providers bill the long rate for the
+#: whole request once the prompt crosses this.
 LONG_CONTEXT_THRESHOLD = 200_000
 
 #: How long a verified price may go unchecked before it is treated as stale. The project
@@ -78,6 +82,7 @@ class ModelPrice:
     output: float
     input_long: Optional[float] = None
     output_long: Optional[float] = None
+    long_threshold: int = LONG_CONTEXT_THRESHOLD
 
     @property
     def has_long_tier(self) -> bool:
@@ -96,27 +101,22 @@ DEFAULT_MODEL = "openai/gpt-6-luna"
 
 #: ``(provider, model) -> ModelPrice``. One table, one place (D-4).
 PRICING: dict[tuple[str, str], ModelPrice] = {
-    # --- Gemini, direct from Google (verified ai.google.dev, 2026-10-23) ---------
+    # --- Gemini, direct from Google (verified ai.google.dev, 2026-12-30) ---------
     ("gemini", "gemini-3.8-flash"): ModelPrice(
-        # Introductory pricing through December 31, 2026; then $1.50 / $7.50.
-        input=0.75, output=3.75,
+        # The rate from January 1, 2027. The introductory $0.75 / $3.75 ends on
+        # December 31, 2026, so an estimate made before then is high, never low.
+        input=1.50, output=7.50,
     ),
-    # gemini-3-pro-preview was shut down and has been removed rather than mispriced.
+    # Retired models are removed rather than mispriced: gemini-3-pro-preview,
+    # gemini-2.5-pro and gemini-2.5-flash.
     ("gemini", "gemini-3-flash-preview"): ModelPrice(input=0.50, output=3.00),
-    ("gemini", "gemini-2.5-pro"): ModelPrice(
-        input=1.25, output=10.00, input_long=2.50, output_long=15.00,
-    ),
-    ("gemini", "gemini-2.5-flash"): ModelPrice(input=0.30, output=2.50),
     ("gemini", "gemini-2.5-flash-lite"): ModelPrice(input=0.10, output=0.40),
 
-    # --- The same models through OpenRouter (verified from its listing, 2026-10-26)
-    # These differ from the direct route for gemini-3.8-flash, which is exactly why
-    # the route is part of the key: $0.825/$4.125 here versus $0.75/$3.75 direct.
+    # --- The same models through OpenRouter (verified from its listing, 2026-12-30)
+    # The price differs from the direct route for gemini-3.8-flash, which is exactly why
+    # the route is part of the key. Re-check this row after January 1, 2027: Google's own
+    # rate doubles then, and the listing did not say whether this one will follow.
     ("openrouter", "google/gemini-3.8-flash"): ModelPrice(input=0.825, output=4.125),
-    ("openrouter", "google/gemini-2.5-pro"): ModelPrice(
-        input=1.25, output=10.00, input_long=2.50, output_long=15.00,
-    ),
-    ("openrouter", "google/gemini-2.5-flash"): ModelPrice(input=0.30, output=2.50),
     ("openrouter", "google/gemini-2.5-flash-lite"): ModelPrice(input=0.10, output=0.40),
     ("openrouter", "google/gemini-3-flash-preview"): ModelPrice(input=0.50, output=3.00),
 
@@ -129,13 +129,17 @@ PRICING: dict[tuple[str, str], ModelPrice] = {
     # too low -- and rank them on it. `tests/test_pricing.py` asserts each curated id
     # is priced, so a model cannot be added to the set without its price.
     #
-    # Read from the live listing on 2026-10-26 (see PRICE_SOURCES["openrouter"]).
-    ("openrouter", "deepseek/deepseek-v4-flash"): ModelPrice(input=0.091, output=0.182),
+    # Re-read from the live listing on 2026-12-30 (see PRICE_SOURCES["openrouter"]).
+    ("openrouter", "deepseek/deepseek-v4-flash"): ModelPrice(input=0.090, output=0.180),
     ("openrouter", "qwen/qwen3.8-flash"): ModelPrice(input=0.150, output=0.470),
-    ("openrouter", "z-ai/glm-5.3-flash"): ModelPrice(input=0.150, output=0.500),
+    ("openrouter", "z-ai/glm-5.3-flash"): ModelPrice(input=0.075, output=0.250),
     ("openrouter", "mistralai/mistral-small-2603"): ModelPrice(input=0.150, output=0.600),
-    ("openrouter", "anthropic/claude-haiku-5.5"): ModelPrice(input=0.100, output=0.500),
-    ("openrouter", "openai/gpt-6-luna"): ModelPrice(input=0.100, output=0.500),
+    ("openrouter", "anthropic/claude-haiku-5.5"): ModelPrice(
+        input=0.100, output=0.500, input_long=0.500, output_long=2.500, long_threshold=100_000,
+    ),
+    ("openrouter", "openai/gpt-6-luna"): ModelPrice(
+        input=0.100, output=0.500, input_long=0.200, output_long=0.750, long_threshold=272_000,
+    ),
     ("openrouter", "anthropic/claude-sonnet-5"): ModelPrice(input=2.000, output=10.000),
 }
 
@@ -180,7 +184,7 @@ def estimate_cost(
     """
     price = price_for(model, provider)
 
-    if price.has_long_tier and input_tokens > LONG_CONTEXT_THRESHOLD:
+    if price.has_long_tier and input_tokens > price.long_threshold:
         input_rate = price.input_long
         output_rate = price.output_long
     else:
@@ -196,7 +200,7 @@ def describe_tier(input_tokens: int, model: str, provider: str = DEFAULT_PROVIDE
     Used by the UI so a user can see *why* a cost moved rather than only that it did.
     """
     price = price_for(model, provider)
-    if price.has_long_tier and input_tokens > LONG_CONTEXT_THRESHOLD:
+    if price.has_long_tier and input_tokens > price.long_threshold:
         return "long-context"
     return "standard"
 

@@ -1009,10 +1009,10 @@ def test_an_unknown_model_is_priced_without_crashing():
 
     service_double = object.__new__(LLMService)
     service_double.model = 'a-model-that-does-not-exist'
-    cost = service_double._estimate_cost(1_000_000, 1_000_000)
+    cost = service_double._estimate_cost(100_000, 100_000)  # below any long-context tier
 
     fallback = pricing.PRICING[(pricing.DEFAULT_PROVIDER, pricing.DEFAULT_MODEL)]
-    assert cost == fallback.input + fallback.output
+    assert cost == pytest.approx((fallback.input + fallback.output) / 10)
 
 
 def test_no_retired_model_rows_remain_in_pricing():

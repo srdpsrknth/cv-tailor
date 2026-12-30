@@ -812,8 +812,8 @@ def test_spend_is_accumulated_per_call_and_reported(monkeypatch):
     service._call_provider('b', kind='cover_letter')
 
     assert service.calls_made == 2
-    # 2 x 1M input tokens at $0.75/1M.
-    assert service.spent_usd == pytest.approx(1.5)
+    # 2 x 1M input tokens at $1.50/1M.
+    assert service.spent_usd == pytest.approx(3.0)
 
 
 def test_a_routed_model_is_priced_as_itself_not_as_the_default():
@@ -827,7 +827,7 @@ def test_a_routed_model_is_priced_as_itself_not_as_the_default():
 
     assert cheap < strong
     assert cheap == pytest.approx(0.10)
-    assert strong == pytest.approx(0.75)
+    assert strong == pytest.approx(1.50)
 
 
 # --- no fallback, and no bypass of validation ---------------------------------------------------
@@ -1189,4 +1189,4 @@ def test_a_run_with_no_report_falls_back_to_the_table():
     usage = service.calculate_token_usage(1000, 500, 0, 0)
 
     assert service.estimated_calls == 1
-    assert usage.estimated_cost_usd == pytest.approx(0.002625, abs=1e-6)
+    assert usage.estimated_cost_usd == pytest.approx(0.00525, abs=1e-6)
