@@ -164,6 +164,14 @@ def test_known_devices_include_this_machine_and_the_heartbeats(tmp_path):
     assert known_devices(tmp_path / "missing", hostname="") == set()
 
 
+def test_the_doctor_knows_a_mac_by_its_own_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(store_doctor, "this_device_names", lambda: {"tv-box", "J & K's MacBook Pro"})
+    for name in ("content.json", "content-J--Ks-MacBook-Pro.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+
+    assert is_conflict_copy(tmp_path / "content-J--Ks-MacBook-Pro.json", known_devices(tmp_path))
+
+
 def test_the_doctor_counts_conflict_copies_and_hides_their_paths_by_default(tmp_path):
     store = build_store(tmp_path, linked=True)
     folder = store / "profiles" / "analyst_a"
