@@ -44,6 +44,14 @@ def _require_the_pricing_module():
         )
 
 
+@pytest.fixture(autouse=True)
+def synthetic_rows(monkeypatch):
+    """Two made-up rows, so the tier tests do not depend on which real models still exist."""
+    monkeypatch.setitem(pricing.PRICING, ('gemini', 'tiered-model'), pricing.ModelPrice(
+        input=1.25, output=10.00, input_long=2.50, output_long=15.00))
+    monkeypatch.setitem(pricing.PRICING, ('gemini', 'flat-model'), pricing.ModelPrice(input=0.30, output=2.50))
+
+
 # --- D-3: the tier is applied to the tokens -------------------------------------------------
 
 def test_a_prompt_over_the_threshold_is_priced_at_the_long_rate():
@@ -59,8 +67,8 @@ def test_a_prompt_over_the_threshold_is_priced_at_the_long_rate():
     Naming the route is what the route-keyed table exists for, and it makes the test
     assert the Gemini row it is actually about instead of an accident of configuration.
     """
-    under = pricing.estimate_cost(100_000, 0, 'gemini-2.5-pro', provider='gemini')
-    over = pricing.estimate_cost(300_000, 0, 'gemini-2.5-pro', provider='gemini')
+    under = pricing.estimate_cost(100_000, 0, 'tiered-model', provider='gemini')
+    over = pricing.estimate_cost(300_000, 0, 'tiered-model', provider='gemini')
 
     # 3x the tokens at 2x the rate, so strictly more than 3x the cost.
     assert over > under * 3
@@ -75,7 +83,7 @@ def test_the_old_flat_rate_would_have_under_reported_the_long_case():
     is $0.75 -- the old estimate was **half** the real cost.
     """
     flat = (300_000 / 1_000_000) * 1.25
-    correct = pricing.estimate_cost(300_000, 0, 'gemini-2.5-pro', provider='gemini')
+    correct = pricing.estimate_cost(300_000, 0, 'tiered-model', provider='gemini')
 
     assert flat == pytest.approx(0.375)
     assert correct == pytest.approx(0.75)
@@ -91,8 +99,8 @@ def test_the_long_tier_also_applies_to_output():
     on OpenRouter made them price against a row with no long tier (see
     ``test_a_prompt_over_the_threshold_is_priced_at_the_long_rate``).
     """
-    short = pricing.estimate_cost(1_000, 100_000, 'gemini-2.5-pro', provider='gemini')
-    long = pricing.estimate_cost(300_000, 100_000, 'gemini-2.5-pro', provider='gemini')
+    short = pricing.estimate_cost(1_000, 100_000, 'tiered-model', provider='gemini')
+    long = pricing.estimate_cost(300_000, 100_000, 'tiered-model', provider='gemini')
 
     # Output: 100k at $15/1M = $1.50 on the long tier versus $1.00 on the short.
     assert short == pytest.approx(0.00125 + 1.00)
@@ -102,14 +110,25 @@ def test_the_long_tier_also_applies_to_output():
 def test_the_threshold_is_chosen_on_the_input_count_alone():
     """Providers re-rate the whole request when the *prompt* crosses the threshold."""
     # 200,000 exactly is not "over" it.
-    assert pricing.estimate_cost(200_000, 0, 'gemini-2.5-pro', provider='gemini') == pytest.approx(0.25)
-    assert pricing.estimate_cost(200_001, 0, 'gemini-2.5-pro', provider='gemini') == pytest.approx(0.5000025)
+    assert pricing.estimate_cost(200_000, 0, 'tiered-model', provider='gemini') == pytest.approx(0.25)
+    assert pricing.estimate_cost(200_001, 0, 'tiered-model', provider='gemini') == pytest.approx(0.5000025)
+
+
+def test_a_row_can_name_its_own_threshold():
+    """Not every provider re-rates at 200,000: OpenRouter lists 100,000 and 272,000 too."""
+    haiku, luna = 'anthropic/claude-haiku-5.5', 'openai/gpt-6-luna'
+
+    assert pricing.estimate_cost(100_000, 0, haiku, 'openrouter') == pytest.approx(0.01)
+    assert pricing.estimate_cost(150_000, 0, haiku, 'openrouter') == pytest.approx(0.075)
+    assert pricing.describe_tier(150_000, haiku, 'openrouter') == 'long-context'
+    assert pricing.describe_tier(250_000, luna, 'openrouter') == 'standard'
+    assert pricing.estimate_cost(300_000, 0, luna, 'openrouter') == pytest.approx(0.06)
 
 
 def test_a_model_with_no_long_tier_is_unaffected_by_the_threshold():
     """Most models have one rate; the tier logic must not invent a second."""
-    short = pricing.estimate_cost(1_000, 0, 'gemini-2.5-flash', provider='gemini')
-    long = pricing.estimate_cost(1_000_000, 0, 'gemini-2.5-flash', provider='gemini')
+    short = pricing.estimate_cost(1_000, 0, 'flat-model', provider='gemini')
+    long = pricing.estimate_cost(1_000_000, 0, 'flat-model', provider='gemini')
 
     assert short == pytest.approx(0.0003)
     assert long == pytest.approx(0.30)
@@ -124,9 +143,9 @@ def test_a_half_defined_long_pair_is_not_treated_as_a_tier():
 
 def test_the_tier_is_describable_for_the_user():
     """The UI shows why a cost moved, not only that it did."""
-    assert pricing.describe_tier(1_000, 'gemini-2.5-pro', provider='gemini') == 'standard'
-    assert pricing.describe_tier(300_000, 'gemini-2.5-pro', provider='gemini') == 'long-context'
-    assert pricing.describe_tier(300_000, 'gemini-2.5-flash', provider='gemini') == 'standard'
+    assert pricing.describe_tier(1_000, 'tiered-model', provider='gemini') == 'standard'
+    assert pricing.describe_tier(300_000, 'tiered-model', provider='gemini') == 'long-context'
+    assert pricing.describe_tier(300_000, 'flat-model', provider='gemini') == 'standard'
 
 
 def test_the_estimate_reaches_the_token_usage_record():
@@ -134,8 +153,8 @@ def test_the_estimate_reaches_the_token_usage_record():
 
     The service is given an explicit ``config`` naming the Gemini route. It previously
     had none, so ``_estimate_cost`` fell back to ``pricing.DEFAULT_PROVIDER`` -- which was
-    Gemini when this was written and is OpenRouter now, where ``gemini-2.5-pro`` has no
-    long tier. The test was asserting an accident of the default rather than the long-tier
+    Gemini when this was written and is OpenRouter now, where ``tiered-model`` has no
+    price. The test was asserting an accident of the default rather than the long-tier
     behaviour it is named for.
     """
     from services.llm_service import LLMService
@@ -144,7 +163,7 @@ def test_the_estimate_reaches_the_token_usage_record():
         provider = 'gemini'
 
     service = object.__new__(LLMService)
-    service.model = 'gemini-2.5-pro'
+    service.model = 'tiered-model'
     service.config = _Config()
 
     usage = service.calculate_token_usage(
@@ -160,15 +179,15 @@ def test_the_estimate_reaches_the_token_usage_record():
 def test_the_same_model_costs_different_amounts_on_different_routes():
     """A bare model name does not identify a price, which is why the route is keyed.
 
-    Verified 2026-10-26: OpenRouter lists google/gemini-3.8-flash at $0.825/$4.125
-    while Google charges $0.75/$3.75 direct.
+    Verified 2026-12-30: OpenRouter lists google/gemini-3.8-flash at $0.825/$4.125
+    while Google charges $1.50/$7.50 direct from January 1, 2027.
     """
     direct = pricing.price_for('gemini-3.8-flash', 'gemini')
     routed = pricing.price_for('google/gemini-3.8-flash', 'openrouter')
 
-    assert direct.input == 0.75
+    assert direct.input == 1.50
     assert routed.input == 0.825
-    assert routed.input > direct.input
+    assert routed.input != direct.input
 
 
 def test_an_unpriced_route_is_distinguishable_from_a_priced_one():
@@ -191,6 +210,8 @@ def test_no_retired_rows_remain():
     for route, model in pricing.PRICING:
         for retired in ('gemini-1.5-pro', 'gemini-1.5-flash', 'gemini-3-pro-preview'):
             assert retired not in model, f'{model} is retired and must not be priced'
+        # Exact names: gemini-2.5-flash-lite is still offered.
+        assert model.split('/')[-1] not in ('gemini-2.5-pro', 'gemini-2.5-flash'), model
 
 
 def test_every_row_names_a_verified_source():
@@ -367,7 +388,7 @@ def test_an_old_date_is_reported_as_stale():
     assert message is not None
     assert 're-verify' in message.lower()
     # The date and the source are named, so the fix is actionable rather than a nag.
-    assert '2026-10-26' in message
+    assert pricing.PRICE_SOURCES['openrouter']['verified_on'] in message
     assert 'openrouter.ai' in message
 
 
@@ -376,7 +397,7 @@ def test_a_fresh_table_produces_no_warning():
 
     from services import pricing
 
-    assert pricing.staleness_message('openrouter', today=date(2026, 10, 26)) is None
+    assert pricing.staleness_message('openrouter', today=date(2026, 12, 30)) is None
 
 
 def test_every_curated_model_is_priced_on_the_route_the_run_uses():
